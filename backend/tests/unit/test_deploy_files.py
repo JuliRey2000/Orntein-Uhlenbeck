@@ -67,6 +67,11 @@ def test_dockerfile_base_user_and_command():
     assert words.index("USER") > max(i for i, (w, r) in enumerate(steps) if "pip install" in r)
     health = [r for w, r in steps if w == "HEALTHCHECK"]
     assert health and "/api/health" in health[0]
+    assert "get('status') == 'ok'" in health[0]  # «degradado» = no saludable (F35)
+    # uid/gid configurables aunque ya existan en la imagen base; nunca root (F36).
+    users = next(r for w, r in steps if w == "RUN" and "useradd" in r)
+    assert "getent group" in users and "--non-unique" in users
+    assert '"${MRLAB_UID}" = "0"' in users and "exit 1" in users
     assert any(w == "EXPOSE" and r == "8000" for w, r in steps)
     cmd = [r for w, r in steps if w == "CMD"][-1]
     assert '"uvicorn", "mrlab.api.main:app"' in cmd
@@ -132,6 +137,22 @@ def test_makefile_targets():
     assert "--host $(HOST) --port $(PORT)" in dev.group(0)
     assert re.search(r"^HOST \?= 127\.0\.0\.1$", text, flags=re.M)
     assert re.search(r"^PORT \?= 8000$", text, flags=re.M)
+    # El hash que make docker-up pasa a la imagen lleva «-dirty» con cambios sin confirmar.
+    assert re.search(r"^GIT_COMMIT \?=.*git diff --quiet HEAD.*-dirty", text, flags=re.M)
+
+
+def test_docs_match_the_pinned_installation():
+    """Regresión (F23): el README decía «instalación con backend[api,dev]» al arrancar la API y
+    F21 describía `pip install ".[api]"`, distinto de lo que hacen make install y la imagen."""
+    readme = (MAKEFILE.parent / "README.md").read_text(encoding="utf-8")
+    api_section = readme.split("### Arrancar la API", 1)[1].split("```", 1)[0]
+    assert "backend[api,dev]" not in api_section and "make install" in api_section
+    assert "exporta antes" not in readme
+    decisions = (MAKEFILE.parent / "docs" / "DECISIONS.md").read_text(encoding="utf-8")
+    f21 = decisions.split("### F21", 1)[1].split("### F22", 1)[0]
+    assert 'pip install ".[api]"' not in f21 and "--no-deps" in f21
+    env = (MAKEFILE.parent / ".env.example").read_text(encoding="utf-8")
+    assert "NO tiene efecto" in env.split("GIT_COMMIT=", 1)[0].rsplit("\n\n", 1)[-1]
 
 
 def test_lock_files_pin_every_dependency_and_the_numeric_stack():

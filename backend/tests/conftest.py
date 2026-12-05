@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Sequence
 from datetime import date
 
@@ -9,7 +10,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from mrlab.domain.models import (
+# El cliente de pruebas de Starlette llama «testserver» al servidor (cabecera Host).
+os.environ.setdefault("MRLAB_ALLOWED_HOSTS", "localhost,127.0.0.1,::1,testserver")
+
+from mrlab.domain.models import (  # noqa: E402
     AssetClass,
     AssetInfo,
     DataOrigin,

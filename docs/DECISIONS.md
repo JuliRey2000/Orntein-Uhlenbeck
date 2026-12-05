@@ -1326,6 +1326,7 @@ el responsable del proyecto.
 - **Justificación:** S10 exige una marca permanente. Límite declarado: los mismos
   precios subidos como CSV con otro símbolo no se detectan.
 - **Fecha:** 2026-10-10
+- **Modificada por:** F24 (el corte temporal es la primera ejecución propia de la prueba).
 
 ### F4 — `/pairs/analyze` ejecuta el análisis con los backtests de formación y validación
 - **Decisión:** `/pairs/analyze` usa `run_pair` sin la prueba (el mismo cálculo que
@@ -1359,6 +1360,7 @@ el responsable del proyecto.
   escrito a mano con otros umbrales no puede ejecutar una prueba nueva fuera de un
   estudio: reproducir es volver a ver la misma prueba, no evaluarla de nuevo.
 - **Fecha:** 2026-10-10
+- **Modificada por:** F26 (la verificación usa el registro persistente, no `test_history`).
 
 ### F7 — Cambios parciales de un estudio
 - **Decisión:** `PUT /studies/{id}/config` cambia solo los campos enviados de cada
@@ -1545,8 +1547,9 @@ el responsable del proyecto.
 - **Fecha:** 2026-10-10
 
 ### F21 — Imagen Docker del backend
-- **Decisión:** `backend/Dockerfile` sobre `python:3.12-slim` (I1) instala el
-  paquete con `pip install ".[api]"` (no editable) y fija por variables de entorno
+- **Decisión:** `backend/Dockerfile` sobre `python:3.12-slim` (I1) instala
+  `requirements.lock` y luego el paquete con `pip install --no-deps .` (no editable;
+  ver F23) y fija por variables de entorno
   las rutas del contenedor (`MRLAB_DATA_DIR=/app/data`, caché, estudios, subidas y
   `MRLAB_PROVIDERS_FILE=/app/providers.toml`, porque instalado fuera del repositorio
   `BACKEND_ROOT` apunta a `site-packages`). Usuario sin privilegios con uid/gid
@@ -1584,4 +1587,299 @@ el responsable del proyecto.
   código. Lo mismo puede pasar con numpy, pandas o statsmodels en los resultados numéricos y
   en los bytes de la exportación, que la sección 15 exige idénticos. `pip freeze` no añade
   herramientas nuevas; pip-tools o uv pueden adoptarse después sin cambiar el formato.
+- **Fecha:** 2026-12-05
+
+## Revisión adversarial de la fase 2
+
+### F24 — La prueba de un par y periodo se evalúa una sola vez (modifica F3)
+- **Decisión:** al ejecutar la prueba en un estudio se importan las ejecuciones de la
+  prueba de otros estudios del mismo par con periodo de prueba solapado ocurridas
+  ANTES de la primera ejecución propia de ese estudio (o de ahora, si aún no la
+  tiene), aunque su configuración se hubiera fijado antes. Si alguna usó otra
+  configuración, el estudio queda contaminado, con el motivo «la prueba de un par y
+  periodo se evalúa una sola vez». Las ejecuciones ajenas posteriores a la primera
+  propia no lo afectan: su evaluación fue la primera.
+- **Alternativas:** el corte de F3 (ejecuciones anteriores a fijar la configuración):
+  permitía pre-registrar N estudios con umbrales distintos, ver la prueba N veces y
+  quedarse con el mejor, todos «no contaminados»; prohibir un segundo estudio del
+  mismo par.
+- **Justificación:** 8.1 («prueba una vez con configuración congelada») y sección 17
+  (no optimizar umbrales sobre la prueba): elegir entre N configuraciones evaluadas
+  en el mismo periodo de prueba es optimizar sobre la prueba aunque cada una se
+  fijara antes.
+- **Fecha:** 2026-12-05
+
+### F25 — Periodo de prueba reservado mientras el estudio no ejecuta su prueba
+- **Decisión:** ninguna ejecución SIN la prueba (`/pairs/analyze`, `/backtest`,
+  `/export`, filas de `/backtest/compare`, `/runs/replay` sin prueba, y la formación
+  y la validación de otro estudio) puede mostrar o simular fechas del periodo de
+  prueba de un estudio del mismo par (mismo criterio que F3) cuya prueba aún no se
+  ejecutó: 400 `PERIODO_DE_PRUEBA_RESERVADO`, con el estudio, sus fechas y cómo
+  seguir (rango que termine antes, ejecutar la prueba o eliminar el estudio). El rango
+  «mostrado» va desde la primera fecha alineada hasta el final de la validación (o
+  hasta el final de los datos si la división no tiene prueba). Tras ejecutar la
+  prueba, el periodo deja de estar reservado: los estudios nuevos con otros umbrales
+  quedan contaminados por F3/F24.
+- **Alternativas:** registrar esas ejecuciones como «vistas» de la prueba del estudio
+  (contaminaría estudios sin avisar antes); exigir que `frozen_split` coincida con la
+  división calculada (no impide ver la prueba eligiendo fechas y fracciones); no
+  hacer nada (con `frozen_split` o `analysis.split` manipulados se veía la prueba como
+  «validación» tantas veces como se quisiera y el estudio seguía limpio).
+- **Justificación:** S10 y 8.1. Límites declarados: lo que se vio antes de crear el
+  estudio (o tras eliminar un estudio sin prueba, que se borra del todo) no se puede
+  detectar; los precios crudos (`/data/series`, `/correlations`) no se restringen,
+  porque son datos públicos: la regla protege el análisis y la simulación.
+- **Fecha:** 2026-12-05
+
+### F26 — Reproducir la prueba exige el registro persistente (modifica F6)
+- **Decisión:** `/runs/replay` y `/runs/replay/json` con `include_test = true` solo
+  reproducen si algún estudio (también eliminado) del mismo par registra una
+  ejecución REAL de la prueba (origen `prueba` o `exportacion`) con ese mismo hash
+  (`StudyStore.replay_test`). El `test_history` del archivo se sustituye por el
+  historial del estudio, y la marca y su nota salen del registro; nada nuevo se
+  registra. El ZIP se llama como el del estudio y es idéntico al de
+  `GET /studies/{id}/export` con la misma configuración.
+- **Alternativas:** confiar en el `test_history` del archivo (F6): está fuera del hash
+  y lo escribe el usuario, así que bastaba con añadir el hash propio para ejecutar una
+  prueba nueva fuera de un estudio, o recortarlo para «lavar» una marca; firmar el
+  archivo (añade claves y no cubre los archivos ya exportados).
+- **Justificación:** S10/F2 (el registro persistente es la autoridad) y sección 14
+  (misma configuración + misma caché = mismo ZIP).
+- **Fecha:** 2026-12-05
+
+### F27 — Exportar un estudio cuya configuración actual bloquea la estrategia
+- **Decisión:** si la prueba ya se ejecutó en el estudio pero la configuración actual
+  bloquea la estrategia (p. ej. `min_train_obs` mayor tras ver la prueba), la
+  exportación se genera sin el segmento de prueba y la nota del LEEME dice por qué y
+  conserva la marca del registro. `POST /studies/{id}/test` en ese caso responde 422
+  `PRUEBA_NO_SIMULABLE` con un mensaje que reconoce las ejecuciones registradas.
+- **Alternativas:** responder 422 en la exportación (la marca dejaba de «viajar en las
+  exportaciones», S10); exportar la última configuración probada (ocultaría la actual).
+- **Justificación:** S10 y F9; el mensaje anterior («el estudio no registra ninguna
+  ejecución… amplía el rango de fechas») contradecía el registro.
+- **Fecha:** 2026-12-05
+
+### F28 — Python 3.12 como versión mínima (modifica la sección «Backend» de la especificación)
+- **Decisión:** `requires-python = ">=3.12"`, ruff con `target-version = "py312"`, el
+  README pide 3.12 o superior y `make install` lo comprueba con un mensaje en español.
+- **Alternativas:** locks distintos por versión de Python (rompe F23: los resultados
+  numéricos dependerían de la versión); fijar numpy/scipy compatibles con 3.11.
+- **Justificación:** las versiones fijadas (numpy 2.5.5, scipy 1.18.1) exigen 3.12; con
+  3.11 la instalación documentada fallaba. La imagen Docker ya usaba 3.12 (I1).
+- **Fecha:** 2026-12-05
+
+### F29 — Origen de las peticiones que cambian datos y preflight en español
+- **Decisión:** `OriginGuardMiddleware` responde 403 `ORIGEN_NO_PERMITIDO` a las
+  peticiones POST, PUT, PATCH o DELETE con cabecera `Origin` que no es la propia API
+  ni uno de `MRLAB_CORS_ORIGINS`. Sin `Origin` (curl, Python, PowerShell) se aceptan.
+  El preflight CORS rechazado responde con el formato de error de la API (400
+  `ORIGEN_NO_PERMITIDO` o `PREFLIGHT_RECHAZADO`).
+- **Alternativas:** una cabecera propia obligatoria (rompe `curl` y los formularios de
+  `/docs`); autenticación (fuera del alcance: herramienta local, F21).
+- **Justificación:** CORS solo impide LEER la respuesta; un formulario multipart de
+  otra página llegaba a `/data/csv` sin preflight y reemplazaba un CSV del usuario.
+  Publicar en 127.0.0.1 no protege de eso. F15 exige errores en español.
+- **Fecha:** 2026-12-05
+
+### F30 — Límites de las entradas JSON
+- **Decisión:** `BodyLimitMiddleware` limita a 1 MB el cuerpo de toda ruta que no sea
+  de subida de archivos (413 `CUERPO_DEMASIADO_GRANDE`). Las entradas `…In` limitan
+  `test_history` (1.000 hashes de 64 caracteres), `series` (4), `seeds` (20),
+  proveedor, símbolo y `snapshot_id`; rechazan NaN e infinitos
+  (`allow_inf_nan=False`, también en los cambios de un estudio); y `SeriesRefIn`
+  valida `start`/`end` (AAAA-MM-DD real, orden, obligatorias sin `snapshot_id`) con 422
+  `PETICION_INVALIDA` y el campo exacto, declarándolas `format: date` en el esquema.
+  Los modelos del núcleo y el hash no cambian.
+- **Alternativas:** validar en el núcleo (cambiaría su comportamiento en la línea de
+  comandos); dejar que el runner falle con 400 sin campo.
+- **Justificación:** un `POST /studies` de 13,6 MB dejaba un estudio de 40 MB que se
+  copiaba a cada estudio nuevo del mismo par; `1e999` pasaba `gt=0` y fallaba al
+  calcular el hash con texto en inglés; F15 pide 422 con el campo.
+- **Fecha:** 2026-12-05
+
+### F31 — JSON con `charset=utf-8`
+- **Decisión:** todas las respuestas JSON llevan `Content-Type: application/json;
+  charset=utf-8`: los errores con `UTF8JSONResponse` y el resto con
+  `JSONCharsetMiddleware`, que solo reescribe la cabecera. El `media_type` sigue siendo
+  `application/json`, así que el esquema OpenAPI no cambia. No se usa
+  `default_response_class`: con una clase propia FastAPI deja de serializar con
+  pydantic (que escribe NaN/±inf como `null`) y un `-inf` (estadístico de
+  Engle–Granger de un par colineal) daba 500 (regresión detectada en la verificación
+  final; prueba `test_non_finite_values_are_null_not_500`).
+- **Alternativas:** solo documentar el problema de Windows PowerShell 5.1.
+- **Justificación:** sin `charset`, PowerShell 5.1 decodifica como ISO-8859-1 y los
+  mensajes en español salen con tildes rotas.
+- **Fecha:** 2026-12-05
+
+### F32 — Fin futuro y cobertura de la caché
+- **Decisión:** una descarga de un proveedor en línea guarda como `requested_end` el
+  mínimo entre el fin pedido y el día de la descarga (`retrieved_at`), y la búsqueda en
+  caché trata un fin futuro como «hoy». Los CSV (que se releen siempre) no se recortan:
+  su `retrieved_at` es la fecha del archivo y no debe cambiar la instantánea.
+  `/data/load` avisa cuando el fin es posterior a hoy. El día de la descarga solo
+  cuenta como cubierto si los datos ya traen su barra: si no (descarga antes del
+  cierre), la instantánea cubre hasta el día anterior y una carga posterior con ese fin
+  vuelve a descargar.
+- **Alternativas:** rechazar con 422 un fin futuro (muchos alumnos piden «hasta 2030»
+  para decir «hasta hoy»); recortar solo en la API.
+- **Justificación:** una instantánea pedida hasta 2030 «cubría» para siempre fechas
+  que no existían al descargarla y servía datos viejos sin aviso.
+- **Fecha:** 2026-12-05
+
+### F33 — Fallo rápido sin conexión en operaciones con varias series
+- **Decisión:** `/data/load` y el trabajo de `/backtest/compare` usan
+  `FailFastDataService`: tras un `ERROR_RED` o `LIMITE_PETICIONES` de un proveedor,
+  las demás descargas de ese proveedor en la misma operación fallan de inmediato con
+  el mismo error (`no_intentado: true`); lo que está en caché se carga igual.
+- **Alternativas:** cortar todo al primer error (perdería lo que está en caché);
+  reducir los reintentos (empeora los cortes transitorios).
+- **Justificación:** sin red, 30 símbolos tardaban unos 9 minutos (18,6 s por símbolo)
+  y ante un límite de peticiones se seguía insistiendo.
+- **Fecha:** 2026-12-05
+
+### F34 — Tamaño de la respuesta de `/ou/simulate` (complementa F17)
+- **Decisión:** `paths_returned` admite como máximo 100 trayectorias (las estadísticas
+  siguen usando hasta 500) y la API comprime con gzip las respuestas de más de 1 KB si
+  el cliente lo acepta.
+- **Alternativas:** submuestrear la malla temporal o redondear los valores (cambiaría
+  las trayectorias devueltas respecto del núcleo).
+- **Justificación:** con 500 trayectorias y el horizonte máximo la respuesta pesaba
+  26,6 MB sin comprimir, contra el objetivo de F17.
+- **Fecha:** 2026-12-05
+
+### F35 — Carpetas de datos sin permisos
+- **Decisión:** `/api/health` comprueba, sin crear nada (F20), que la caché, los
+  estudios y las subidas se pueden escribir; si no, `status = "degradado"` con
+  `problems` en español, y el `HEALTHCHECK` de la imagen exige `status == "ok"`. Un
+  `PermissionError` (o `EROFS`) al escribir responde 503
+  `CARPETA_DATOS_SIN_PERMISOS` (también en los trabajos), con la carpeta etiquetada
+  (F16) y qué hacer con `MRLAB_UID`/`MRLAB_GID`.
+- **Alternativas:** 500 genérico (antes); comprobar al arrancar (F20 lo impide).
+- **Justificación:** con `./data` de otro usuario, el contenedor quedaba «healthy» y
+  toda escritura daba 500 sin pista de la causa.
+- **Fecha:** 2026-12-05
+
+### F36 — Usuario de la imagen con ids ya existentes (complementa F21)
+- **Decisión:** el Dockerfile reutiliza el grupo si `MRLAB_GID` ya existe en la imagen
+  base, crea el usuario con `--non-unique`, cambia el dueño de `/app/data` por uid:gid
+  y rechaza `0` con un mensaje en español.
+- **Alternativas:** documentar qué ids no se pueden usar.
+- **Justificación:** gid 100 («users»), 20 («staff» en macOS) o 0 rompían la
+  construcción con un error en inglés.
+- **Fecha:** 2026-12-05
+
+### F37 — Configuración: carpetas derivadas, nivel de registro y validación
+- **Decisión:** si solo se define `MRLAB_DATA_DIR`, la caché, los estudios y las
+  subidas son sus subcarpetas; `MRLAB_LOG_LEVEL` fija el nivel de `mrlab.*` (con un
+  manejador de consola si no hay otro); `job_workers` ∈ [1, 32], `max_upload_mb` > 0 y
+  `log_level` ∈ {DEBUG, INFO, WARNING, ERROR, CRITICAL}; un valor no válido da
+  `ConfigError` `CONFIGURACION_INVALIDA` con el nombre de la variable.
+- **Alternativas:** retirar las variables sin efecto.
+- **Justificación:** dos variables de `.env.example` no tenían efecto y
+  `MRLAB_JOB_WORKERS=0` impedía arrancar con una traza en inglés.
+- **Fecha:** 2026-12-05
+
+### F38 — Detener el servidor con trabajos en curso
+- **Decisión:** `JobManager.shutdown()` marca `cancel_requested` en los trabajos en curso
+  (se detienen en su siguiente punto de control) y lo registra, en lugar de esperar a
+  que terminen.
+- **Alternativas:** esperar (antes; 29 s observados); abandonar los hilos.
+- **Justificación:** Ctrl+C, la recarga de `make dev` y `docker stop` quedaban
+  bloqueados sin explicación.
+- **Fecha:** 2026-12-05
+
+### F39 — División congelada verificada (`DIVISION_INCOHERENTE`)
+- **Decisión:** `analyze_pair` verifica un `frozen_split` recibido (`check_frozen_split`):
+  orden cronológico formación < validación < prueba sin solapamientos, segmentos
+  vacíos con fechas nulas y `n_*` iguales a las fechas alineadas de cada tramo. Si no,
+  400 `DIVISION_INCOHERENTE`. Una división coherente distinta de la calculada se
+  acepta (equivale a elegir fechas y fracciones; F25 protege el periodo de prueba).
+- **Alternativas:** recalcular siempre la división (rompe la reproducción cuando se
+  añaden datos después del corte); exigir igualdad con `compute_split`.
+- **Justificación:** se aceptaba una «prueba» igual a la formación (el estudio la
+  certificaba como limpia) y `n_test = 0` con fechas de prueba mostraba los gráficos
+  completos.
+- **Fecha:** 2026-12-05
+
+### F40 — Resubir un CSV sin dejar el símbolo sin archivo
+- **Decisión:** `CSVProvider.register` publica la versión nueva sobre la ruta anterior
+  (`os.replace`) y solo después borra los archivos viejos con otra ruta; una lectura
+  que encuentra el archivo cambiado vuelve a buscarlo una vez (409 `CSV_EN_CAMBIO` si
+  sigue sin poder).
+- **Alternativas:** tomar el lock de subidas también al leer (serializa todas las
+  lecturas de CSV).
+- **Justificación:** borrar antes de escribir producía 500 `FileNotFoundError` o un
+  404 «Disponibles: ninguno» con lecturas simultáneas.
+- **Fecha:** 2026-12-05
+
+### F41 — Resultado tipado de los trabajos y marca SINTÉTICO en estudios y trabajos
+- **Decisión:** `JobOut.result` se declara `CompareResult | objeto` (unión evaluada en
+  orden) y `error` como `ErrorBody`, así que `CompareResult` y `CompareItem` están en
+  el esquema; `Job` y `JobSummary` llevan `synthetic`. `StudyOut` y `StudyTestOut`
+  heredan `disclaimer` y `synthetic` y llevan `data_origin`, también el listado de
+  estudios.
+- **Alternativas:** un endpoint propio para el resultado de la comparación; unión
+  discriminada por `kind` (hoy solo hay un tipo de trabajo).
+- **Justificación:** F19 (la fase 3 genera sus tipos del esquema) y D5/secciones 2.1 y
+  17 (los datos SINTÉTICOS se etiquetan en toda la interfaz).
+- **Fecha:** 2026-12-05
+
+### F42 — Otras correcciones de la revisión adversarial
+- **Decisión:** `BacktestOut.analysis_warnings` y `CompareItem.warnings` llevan los
+  avisos del análisis (riesgo de base con proxy, D1 y A2); `/correlations` devuelve la
+  matriz por pares aunque no haya fechas comunes a TODAS las series (base 100 vacía
+  con aviso; 422 solo si el par elegido no tiene fechas comunes); ADF y KPSS
+  convierten los fallos numéricos de magnitudes extremas en `DataError`
+  `CALCULO_NUMERICO_NO_POSIBLE` (el análisis responde 200 con la causa); el inicio de
+  un par SINTÉTICO va de 1900-01-01 a 2100-12-31; `run_config.json` se lee con o sin
+  BOM y sus errores de lectura, los de `csv` y los valores no finitos se explican en
+  español sin copiar el texto de Python (`details.motivo`, `details.campos`,
+  `error_tipo`); el Makefile calcula `GIT_COMMIT` con `-dirty`, y `.env.example` aclara
+  que `GIT_COMMIT` solo lo usa `docker compose` (la precedencia de A5 se mantiene).
+- **Alternativas:** limitar el rango de precios de los CSV (excluiría criptos y
+  monedas legítimas); dar preferencia a git sobre `GIT_COMMIT` (rompe la
+  reproducibilidad de las pruebas y de la demo, que fijan la versión con la variable).
+- **Justificación:** contrato de la API (4xx en español en lugar de 500; F15) y
+  secciones 14, 15 y 17.
+- **Fecha:** 2026-12-05
+
+### F43 — Nombres de host permitidos (DNS rebinding; complementa F29)
+- **Decisión:** `TrustedHostGuard` (el middleware más externo) responde 400
+  `HOST_NO_PERMITIDO` en español si la cabecera `Host` no es uno de
+  `MRLAB_ALLOWED_HOSTS` (por defecto `localhost,127.0.0.1,::1`; `*` desactiva la
+  comprobación). Quien publique la API en la red local añade la IP o el nombre del
+  equipo. Las pruebas añaden `testserver`, el nombre que usa el cliente de pruebas.
+- **Alternativas:** comprobar solo el `Origin` de las peticiones que cambian datos (con
+  DNS rebinding `Origin` y `Host` son los del atacante y coinciden); autenticación
+  (fuera del alcance, F21).
+- **Justificación:** una página cuyo dominio resuelve a 127.0.0.1 es «mismo origen»
+  para el navegador: pasaba `OriginGuardMiddleware` y podía subir CSV, crear o borrar
+  estudios y leer las respuestas.
+- **Fecha:** 2026-12-05
+
+### F44 — La prueba de un estudio nuevo no puede estar ya mostrada (complementa F25)
+- **Decisión:** al crear un estudio, si su periodo de prueba se solapa con la
+  formación o la validación de otro estudio del mismo par (también eliminado), 400
+  `PRUEBA_YA_MOSTRADA` con el estudio y las fechas. Un estudio antiguo que ya estuviera
+  en esa situación no reserva su periodo de prueba (F25): no bloquea la prueba, la
+  exportación ni el `/backtest` del estudio anterior.
+- **Alternativas:** crear el estudio contaminado desde el inicio (la contaminación
+  describe ejecuciones de la prueba, no fechas ya vistas); no hacer nada (un estudio
+  creado después bloqueaba al anterior hasta ejecutar su propia prueba).
+- **Justificación:** esas fechas ya se mostraron al crear y analizar el otro estudio:
+  la prueba no sería fuera de muestra (8.1) y reservarla no protegía nada.
+- **Fecha:** 2026-12-05
+
+### F45 — Contrato de errores completo en `/docs` y texto técnico fuera de la respuesta
+- **Decisión:** las operaciones que ejecutan un par (`/pairs/analyze`, `/backtest`,
+  `/backtest/compare`, `/export`, crear, probar y exportar un estudio) describen en su
+  400 los códigos `PERIODO_DE_PRUEBA_RESERVADO`, `PRUEBA_YA_MOSTRADA`,
+  `DIVISION_INCOHERENTE` y `PRUEBA_SOLO_EN_ESTUDIO`; toda operación que cambia datos
+  documenta el 403 `ORIGEN_NO_PERMITIDO`, y las de cuerpo JSON el 413
+  `CUERPO_DEMASIADO_GRANDE` (`openapi_docs._add_http_layer_errors`). Los errores de
+  Yahoo Finance ya no copian el texto de la excepción (curl, yfinance: en inglés) en
+  `details`: queda `error_tipo` y el texto va al registro del servidor con nivel DEBUG.
+- **Alternativas:** documentar solo en el README (la fase 3 genera tipos y textos desde
+  `openapi.json`).
+- **Justificación:** F15 (errores en español) y F19 (contrato completo para la fase 3).
 - **Fecha:** 2026-12-05

@@ -389,21 +389,25 @@ def test_reversed_pair_counts_as_same_pair(
     assert created.test_viewed and created.contaminated
 
 
-def test_test_seen_after_config_was_fixed_does_not_contaminate(
+def test_pre_registered_studies_evaluate_the_test_only_once(
     store: StudyStore, data: DataService
 ) -> None:
-    """Un estudio cuya configuración se fijó ANTES de que otro estudio viera la prueba conserva
-    una evaluación válida; cambiarlo después sí lo contamina."""
+    """La prueba de un par y periodo se evalúa una sola vez (decisión F24): un estudio creado
+    ANTES de que otro viera la prueba, con otra configuración, queda contaminado al ejecutarla
+    después; el primero que la evaluó conserva una evaluación válida."""
     first = store.create(_config(), data, name="primero")
     second = store.create(_config(strategy=StrategyParams(entry_z=2.5)), data, name="segundo")
     store.run_test(first.id, data)
     _, result = store.run_test(second.id, data)
-    assert result.test_contaminated is False
-    assert [r.source for r in store.get(second.id).test_runs] == ["prueba"]
+    assert result.test_contaminated is True
+    reason = store.get(second.id).contamination_reason or ""
+    assert "«primero»" in reason and "se evalúa una sola vez" in reason
+    assert [r.source for r in store.get(second.id).test_runs] == ["otro_estudio", "prueba"]
+    # La ejecución posterior del segundo no contamina al primero.
+    _, again = store.run_test(first.id, data)
+    assert again.test_contaminated is False and not store.get(first.id).contaminated
     third = store.create(_config(strategy=StrategyParams(entry_z=2.25)), data, name="tercero")
     assert third.contaminated  # creado después de ver la prueba en los otros dos
-    later = store.update_config(second.id, strategy=StrategyParams(entry_z=2.75))
-    assert later.contaminated
 
 
 def test_other_pair_or_other_test_period_is_independent(

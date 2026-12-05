@@ -16,10 +16,17 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
 from mrlab import DISCLAIMER, __version__
 from mrlab.api.errors import register_exception_handlers
+from mrlab.api.middleware import (
+    BodyLimitMiddleware,
+    JSONCharsetMiddleware,
+    OriginGuardMiddleware,
+    SpanishCORSMiddleware,
+    TrustedHostGuard,
+)
 from mrlab.api.openapi_docs import install_openapi
 from mrlab.api.routers import (
     analysis,
@@ -33,7 +40,7 @@ from mrlab.api.routers import (
     studies,
 )
 from mrlab.api.state import AppState, build_state
-from mrlab.config import Settings, get_settings
+from mrlab.config import Settings, configure_logging, get_settings
 from mrlab.data.registry import ProviderRegistry
 
 API_PREFIX = "/api"
@@ -88,6 +95,7 @@ def create_app(
     settings: Settings | None = None, registry: ProviderRegistry | None = None
 ) -> FastAPI:
     settings = settings or get_settings()
+    configure_logging(settings.log_level)
     state: AppState = build_state(settings, registry)
 
     @asynccontextmanager
@@ -104,13 +112,23 @@ def create_app(
     )
     app.state.lab = state
     origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
+    # Orden: el último añadido es el más externo. CORS responde primero a los preflight; luego se
+    # comprueba el origen de las peticiones que cambian datos y el tamaño del cuerpo (F29, F30).
+    # La clase de respuesta por defecto se mantiene (pydantic escribe NaN/±inf como null); el
+    # charset lo añade un middleware (F31).
+    app.add_middleware(JSONCharsetMiddleware)
+    app.add_middleware(GZipMiddleware, minimum_size=1000)
+    app.add_middleware(BodyLimitMiddleware)
+    app.add_middleware(OriginGuardMiddleware, allowed_origins=origins)
     app.add_middleware(
-        CORSMiddleware,
+        SpanishCORSMiddleware,
         allow_origins=origins,
         allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["*"],
         expose_headers=["Content-Disposition"],
     )
+    # El más externo: el nombre con el que se llega a la API (DNS rebinding, F43).
+    app.add_middleware(TrustedHostGuard, allowed_hosts=settings.allowed_hosts.split(","))
     register_exception_handlers(app)
     for module in (meta, assets, data, analysis, simulation, backtest, studies, exports, jobs):
         app.include_router(module.router, prefix=API_PREFIX)

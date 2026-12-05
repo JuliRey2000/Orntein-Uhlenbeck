@@ -64,6 +64,23 @@ Precisiones de la implementación (decisiones de la fase 2 sobre estudios; ver D
 - Lock: uno por proceso y carpeta para leer y escribir archivos, y otro por estudio que
   serializa las operaciones de lectura-modificación-escritura (incluido el cálculo de
   ``run_test``) sin bloquear los demás estudios.
+
+Revisión adversarial de la fase 2 (decisiones F24–F27):
+- La prueba de un par y periodo se evalúa una sola vez (F24): al ejecutarla se importan las
+  ejecuciones ajenas anteriores a la PRIMERA ejecución propia (``_test_cutoff``), no solo las
+  anteriores a fijar la configuración. Varios estudios pre-registrados con umbrales distintos ya
+  no quedan todos «no contaminados».
+- Periodo de prueba reservado (F25, ``guard_reserved_test``): mientras un estudio no ejecutó su
+  prueba, ninguna ejecución sin la prueba del mismo par (fuera de ese estudio, o la formación y la
+  validación de otro estudio) puede mostrar fechas de su periodo de prueba
+  (``PERIODO_DE_PRUEBA_RESERVADO``). Y al revés: un estudio nuevo no puede tener su prueba en
+  fechas que otro estudio del par (también eliminado) ya mostró como formación o validación
+  (``PRUEBA_YA_MOSTRADA``); un estudio antiguo en esa situación no reserva su periodo.
+- Reproducir la prueba (F26, ``replay_test``): solo si el registro tiene una ejecución REAL
+  (``prueba`` o ``exportacion``) con ese hash; el historial, la marca y la nota salen del
+  registro, no del ``test_history`` del archivo.
+- Exportar con la estrategia bloqueada (F27): ``result(include_test=True)`` exporta sin la prueba
+  y con la marca del registro en lugar de fallar.
 """
 
 from __future__ import annotations
@@ -76,9 +93,9 @@ import tempfile
 import threading
 import uuid
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, NamedTuple
 
 from pydantic import BaseModel, Field, ValidationError
 
@@ -261,9 +278,61 @@ def _test_overlaps(x: RunConfig, y: RunConfig) -> bool:
     return sx.test_start <= sy.test_end and sy.test_start <= sx.test_end  # type: ignore[operator]
 
 
-def _config_fixed_at(study: Study) -> datetime:
-    """Momento en que se fijó la configuración actual (creación o último cambio)."""
-    return study.changes[-1].at if study.changes else study.created_at
+def _test_cutoff(study: Study, now: datetime) -> datetime:
+    """Hasta cuándo cuentan las ejecuciones de la prueba de OTROS estudios del mismo par.
+
+    La prueba de un par y periodo se evalúa una sola vez: cuenta toda ejecución ajena anterior a
+    la primera ejecución PROPIA de este estudio (o a ahora, si aún no la tiene), aunque la
+    configuración de este estudio se hubiera fijado antes. Las ejecuciones ajenas posteriores no
+    afectan a este estudio: su evaluación fue la primera (decisión F24)."""
+    own = [r.at for r in study.test_runs if r.source in ("prueba", "exportacion")]
+    return min(own) if own else now
+
+
+def shown_range(result: RunResult) -> tuple[date, date] | None:
+    """Fechas que una ejecución SIN la prueba muestra o simula (gráficos, formación y validación).
+
+    Si la división tiene periodo de prueba, los gráficos terminan al final de la validación (F5);
+    si no lo tiene (p. ej. 80/20/0), muestran todos los datos. None si no hubo división."""
+    analysis = result.analysis
+    split = analysis.split
+    if split is None:
+        return None
+    index = analysis.aligned.prices.index if analysis.aligned is not None else None
+    has_index = index is not None and len(index) > 0
+    start = index[0].date() if has_index else split.train_start
+    if split.n_test > 0 and split.test_start is not None:
+        end = split.validation_end or split.train_end
+    else:
+        end = index[-1].date() if has_index else (split.validation_end or split.train_end)
+    return start, end
+
+
+def _study_shown_range(study: Study) -> tuple[date, date] | None:
+    """Fechas que un estudio muestra sin la prueba: de la formación al final de la validación."""
+    split = study.config.frozen_split
+    if split is None:
+        return None
+    return split.train_start, split.validation_end or split.train_end
+
+
+class _StoredStudy(NamedTuple):
+    study: Study
+    deleted: bool
+
+
+def _shown_by_older(target: _StoredStudy, same_pair: list[_StoredStudy]) -> _StoredStudy | None:
+    """Estudio anterior del mismo par cuya formación/validación incluye la prueba de ``target``."""
+    split = target.study.config.frozen_split
+    if split is None or split.test_start is None or split.test_end is None:
+        return None
+    for other in same_pair:
+        if other.study.id == target.study.id or other.study.created_at >= target.study.created_at:
+            continue
+        shown = _study_shown_range(other.study)
+        if shown is not None and split.test_start <= shown[1] and shown[0] <= split.test_end:
+            return other
+    return None
 
 
 _locks: dict[tuple[str, str], threading.RLock] = {}
@@ -306,8 +375,10 @@ class StudyStore:
             raw = path.read_text(encoding="utf-8")
         except FileNotFoundError:
             raise _not_found(study_id) from None
-        except (OSError, UnicodeDecodeError) as exc:
-            raise self._corrupt(study_id, str(exc)) from exc
+        except UnicodeDecodeError as exc:
+            raise self._corrupt(study_id, "el archivo no está en UTF-8") from exc
+        except OSError as exc:
+            raise self._corrupt(study_id, f"no se pudo leer ({type(exc).__name__})") from exc
         try:
             study = Study.model_validate_json(raw)
         except (ValidationError, ValueError, LabError) as exc:
@@ -464,8 +535,10 @@ class StudyStore:
             study.contamination_reason = (
                 f"La prueba de este mismo par, en un periodo que se solapa, ya se había visto en "
                 f"el estudio {other_name} el {_date_text(foreign.at)} con otra configuración: "
-                "los parámetros de este estudio se fijaron después de verla, así que sus "
-                "resultados de prueba no son una evaluación fuera de muestra."
+                "la prueba de un par y periodo se evalúa una sola vez, y evaluarla de nuevo con "
+                "otros parámetros (aunque se hayan fijado antes) permitiría quedarse con la "
+                "configuración que mejor salió en la prueba, así que los resultados de prueba de "
+                "este estudio no son una evaluación fuera de muestra."
             )
         else:
             study.contamination_reason = (
@@ -488,6 +561,160 @@ class StudyStore:
                 return f"«{other.name}» ({study_id}){deleted}"
         return f"({study_id})"
 
+    # ------------------------------------------------------------------ periodo reservado
+
+    def guard_reserved_test(self, result: RunResult, *, exclude: str | None = None) -> None:
+        """Rechaza una ejecución SIN la prueba que mostraría el periodo de prueba de un estudio
+        del mismo par cuya prueba aún no se ejecutó (decisión F25).
+
+        Ver ese periodo con otros umbrales antes de ejecutar la prueba permitiría elegir los
+        umbrales con la prueba (8.1 y sección 17). ``exclude``: el propio estudio."""
+        shown = shown_range(result)
+        if shown is None:
+            return
+        start, end = shown
+        key = _pair_key(result.config)
+        with self._files_lock:
+            same_pair = self._same_pair_studies(key)
+        for stored in same_pair:
+            other = stored.study
+            if other.id == exclude or stored.deleted:
+                continue
+            split = other.config.frozen_split
+            if other.test_viewed or split is None:
+                continue
+            if split.test_start is None or split.test_end is None:
+                continue
+            if not (split.test_start <= end and start <= split.test_end):
+                continue
+            if _shown_by_older(stored, same_pair) is not None:
+                # Su prueba ya se mostró como formación/validación de un estudio anterior: no es
+                # fuera de muestra y reservarla no protege nada (solo bloquearía al anterior).
+                continue
+            raise self._reserved(other, start, end)
+
+    def _same_pair_studies(self, key: frozenset[tuple[str, str]]) -> list[_StoredStudy]:
+        """Estudios del par (también los eliminados: sus fechas ya se mostraron)."""
+        found: list[_StoredStudy] = []
+        for path, other_id in self._study_files():
+            try:
+                other = self._read(path, other_id)
+            except DataError:
+                continue
+            if _pair_key(other.config) == key:
+                found.append(_StoredStudy(other, path.parent.name == DELETED_DIR))
+        return found
+
+    def _guard_test_not_shown(self, frozen: RunConfig) -> None:
+        """Al crear: la prueba del estudio nuevo no puede caer en fechas que otro estudio del
+        mismo par ya mostró como formación o validación (decisión F25)."""
+        split = frozen.frozen_split
+        if split is None or split.test_start is None or split.test_end is None:
+            return
+        with self._files_lock:
+            same_pair = self._same_pair_studies(_pair_key(frozen))
+        for other in same_pair:
+            shown = _study_shown_range(other.study)
+            if shown is None or not (split.test_start <= shown[1] and shown[0] <= split.test_end):
+                continue
+            deleted = " (eliminado)" if other.deleted else ""
+            raise ConfigError(
+                f"El periodo de prueba de este estudio ({split.test_start.isoformat()} a "
+                f"{split.test_end.isoformat()}) cae dentro de fechas que el estudio "
+                f"«{other.study.name}»{deleted} ya mostró como formación o validación "
+                f"({shown[0].isoformat()} a {shown[1].isoformat()}): no sería una evaluación "
+                "fuera de muestra. Usa un rango cuyo periodo de prueba empiece después del "
+                f"{shown[1].isoformat()}.",
+                code="PRUEBA_YA_MOSTRADA",
+                details={
+                    "study_id": other.study.id,
+                    "estudio": other.study.name,
+                    "test_start": split.test_start.isoformat(),
+                    "test_end": split.test_end.isoformat(),
+                    "rango_mostrado": [shown[0].isoformat(), shown[1].isoformat()],
+                },
+            )
+
+    @staticmethod
+    def _reserved(study: Study, start: date, end: date) -> ConfigError:
+        split = study.config.frozen_split
+        assert split is not None and split.test_start is not None and split.test_end is not None
+        return ConfigError(
+            f"Las fechas que se mostrarían ({start.isoformat()} a {end.isoformat()}) incluyen el "
+            f"periodo de prueba del estudio «{study.name}» ({split.test_start.isoformat()} a "
+            f"{split.test_end.isoformat()}), cuya prueba aún no se ha ejecutado. Fuera de ese "
+            "estudio no se puede analizar ni simular ese periodo: verlo con otros umbrales antes "
+            "de ejecutar la prueba permitiría elegirlos con la prueba. Usa un rango que termine "
+            f"antes del {split.test_start.isoformat()}, ejecuta primero la prueba del estudio "
+            f"(POST /api/studies/{study.id}/test) o elimina el estudio si ya no lo necesitas.",
+            code="PERIODO_DE_PRUEBA_RESERVADO",
+            details={
+                "study_id": study.id,
+                "estudio": study.name,
+                "test_start": split.test_start.isoformat(),
+                "test_end": split.test_end.isoformat(),
+                "rango_mostrado": [start.isoformat(), end.isoformat()],
+            },
+        )
+
+    # ------------------------------------------------------------------ reproducir la prueba
+
+    def tested_study_for(self, config: RunConfig) -> Study | None:
+        """Estudio (también eliminado) que registra una ejecución REAL de la prueba (origen
+        ``prueba`` o ``exportacion``) con exactamente esta configuración y este par.
+
+        Las ejecuciones importadas del ``test_history`` de un archivo no cuentan: ese historial
+        lo escribe el usuario. Si hay varios, el más antiguo (determinista)."""
+        target = config.config_hash or config_hash(config)
+        key = _pair_key(config)
+        found: list[Study] = []
+        with self._files_lock:
+            for path, other_id in self._study_files():
+                try:
+                    other = self._read(path, other_id)
+                except DataError:
+                    continue
+                if _pair_key(other.config) != key:
+                    continue
+                if any(
+                    r.config_hash == target and r.source in ("prueba", "exportacion")
+                    for r in other.test_runs
+                ):
+                    found.append(other)
+        return min(found, key=lambda s: (s.created_at, s.id)) if found else None
+
+    def replay_test(self, config: RunConfig, data: DataService) -> tuple[Study, RunResult]:
+        """Reproduce una ejecución de la prueba ya registrada (``run_config.json`` con
+        ``include_test = true``), sin registrar nada nuevo (decisión F26).
+
+        Solo se acepta si el registro persistente tiene esa ejecución (``tested_study_for``); el
+        ``test_history`` del archivo se sustituye por el historial del estudio, así que la marca
+        de contaminación y su nota son las del registro (no se pueden «lavar» editando el
+        archivo) y el ZIP es el mismo que exporta el estudio."""
+        study = self.tested_study_for(config)
+        if study is None:
+            raise ConfigError(
+                "Este run_config.json pide el periodo de prueba, pero ningún estudio de este "
+                "servidor registra una ejecución de la prueba con esta configuración: "
+                "reproducirlo sería una evaluación nueva de la prueba fuera de un estudio. La "
+                "prueba se ejecuta una sola vez, dentro de un estudio (POST /api/studies y POST "
+                "/api/studies/{id}/test); el ZIP de un estudio se descarga con GET "
+                "/api/studies/{id}/export.",
+                code="PRUEBA_SOLO_EN_ESTUDIO",
+                details={"include_test": True},
+            )
+        result = run_pair(
+            config.model_copy(update={"test_history": study.history_hashes()}),
+            data,
+            include_test=True,
+        )
+        self.guard_reserved_test(result, exclude=study.id)
+        result.test_contaminated = study.contaminated if Segment.TEST in result.backtests else None
+        result.test_contamination_note = contamination_note(study)
+        return study, result
+
+    # ------------------------------------------------------------------ crear y cambiar
+
     def create(self, config: RunConfig, data: DataService, name: str = "") -> Study:
         if config.include_test:
             raise ConfigError(
@@ -499,8 +726,10 @@ class StudyStore:
             )
         imported = list(dict.fromkeys(config.test_history))
         result = run_pair(config, data, include_test=False)
+        self.guard_reserved_test(result)
         frozen = result.config.model_copy(update={"include_test": False, "test_history": []})
         frozen = frozen.model_copy(update={"config_hash": config_hash(frozen)})
+        self._guard_test_not_shown(frozen)
         now = _now()
         a, b = frozen.pair.a.symbol, frozen.pair.b.symbol
         study = Study(
@@ -597,10 +826,21 @@ class StudyStore:
                         code="PRUEBA_NO_EJECUTADA",
                         details={"study_id": study_id},
                     )
-                return self._execute_test(study, data, source="exportacion")[1]
+                try:
+                    return self._execute_test(study, data, source="exportacion")[1]
+                except AnalysisBlocked:
+                    # La configuración actual bloquea la estrategia (p. ej. un cambio hecho
+                    # después de ver la prueba): se exporta sin la prueba, con la marca del
+                    # registro, en lugar de impedir la exportación (decisión F27).
+                    blocked = True
+            else:
+                blocked = False
             config = study.config.model_copy(update={"test_history": study.history_hashes()})
             result = run_pair(config, data, include_test=False)
-            result.test_contamination_note = contamination_note(study, included=False)
+            self.guard_reserved_test(result, exclude=study.id)
+            result.test_contamination_note = contamination_note(
+                study, included=False, blocked=blocked
+            )
             return result
 
     # ------------------------------------------------------------------ prueba
@@ -624,13 +864,15 @@ class StudyStore:
         analysis = result.analysis
         attempted = Segment.TEST in result.backtests or Segment.TEST in result.segment_errors
         if not analysis.strategy_allowed or not attempted:
-            raise self._not_testable(result)
+            raise self._not_testable(result, study)
+        self.guard_reserved_test(result, exclude=study.id)
         current = result.config.config_hash
         assert current is not None
         now = _now()
         with self._files_lock:
-            # Ejecuciones de otros estudios del mismo par vistas ANTES de fijar esta configuración.
-            synced = self._sync_foreign_runs(study, _config_fixed_at(study))
+            # Ejecuciones de otros estudios del mismo par anteriores a la primera ejecución
+            # propia de la prueba (o a ahora): la prueba de un par y periodo se evalúa una vez.
+            synced = self._sync_foreign_runs(study, _test_cutoff(study, now))
             recorded = {r.config_hash for r in study.test_runs}
             if source == "prueba" or current not in recorded or synced:
                 self._mark_other_config(study, current, now)
@@ -652,7 +894,7 @@ class StudyStore:
         return study, result
 
     @staticmethod
-    def _not_testable(result: RunResult) -> AnalysisBlocked:
+    def _not_testable(result: RunResult, study: Study) -> AnalysisBlocked:
         analysis = result.analysis
         if analysis.status == PairStatus.INSUFFICIENT_DATA:
             reasons = [c.message for c in analysis.causes]
@@ -661,12 +903,29 @@ class StudyStore:
                 d.message for d in analysis.discard_reasons if d.code in STRATEGY_BLOCKING_CODES
             ]
         detail = " ".join(reasons)
+        details = {"codigos": [d.code for d in analysis.discard_reasons]}
+        if study.test_viewed:
+            state = (
+                "el estudio está marcado como contaminado"
+                if study.contaminated
+                else "la marca del registro no cambia"
+            )
+            return AnalysisBlocked(
+                f"La prueba de este estudio ya se ejecutó {_times(study, '1 vez')} y queda "
+                "registrada, pero con la configuración actual la simulación de la estrategia está "
+                f"bloqueada, así que no se puede volver a ejecutar ({state}). Los datos del "
+                "estudio no cambian: si el bloqueo se debe a un parámetro que cambiaste, vuelve "
+                "a su valor anterior (el estudio seguirá marcado como contaminado si lo estaba)."
+                + (f" Motivo: {detail}" if detail else ""),
+                code="PRUEBA_NO_SIMULABLE",
+                details={**details, "ejecuciones_registradas": len(study.test_runs)},
+            )
         return AnalysisBlocked(
             "No hay prueba que ejecutar: la simulación de la estrategia está bloqueada para este "
             "par, así que el estudio no registra ninguna ejecución de la prueba."
             + (f" Motivo: {detail}" if detail else ""),
             code="PRUEBA_NO_SIMULABLE",
-            details={"codigos": [d.code for d in analysis.discard_reasons]},
+            details=details,
         )
 
 
@@ -683,10 +942,11 @@ def _times(study: Study, once: str) -> str:
     return text
 
 
-def contamination_note(study: Study, *, included: bool = True) -> str:
+def contamination_note(study: Study, *, included: bool = True, blocked: bool = False) -> str:
     """Origen y motivo de la marca, para la exportación (línea «Prueba contaminada: …»).
 
-    ``included`` = la exportación incluye el segmento de prueba."""
+    ``included`` = la exportación incluye el segmento de prueba; ``blocked`` = no la incluye
+    porque la configuración actual bloquea la estrategia."""
     where = f"según el registro persistente del estudio «{study.name}» ({study.id})"
     times = _times(study, "1 vez")
     reason = study.contamination_reason or "La configuración cambió después de ver la prueba."
@@ -698,7 +958,13 @@ def contamination_note(study: Study, *, included: bool = True) -> str:
             if study.contaminated
             else "."
         )
-        return f"esta exportación no incluye la prueba; {where}, ya se ejecutó {times}{state}"
+        why = (
+            " (con la configuración actual la estrategia está bloqueada, así que no se puede "
+            "simular)"
+            if blocked
+            else ""
+        )
+        return f"esta exportación no incluye la prueba{why}; {where}, ya se ejecutó {times}{state}"
     if study.contaminated:
         return f"{where}: {_lower_first(reason)}"
     return (

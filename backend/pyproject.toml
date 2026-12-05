@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "mrlab"
 version = "0.1.0"
 description = "Laboratorio de Reversión a la Media: herramienta educativa de pairs trading (cointegración + Ornstein–Uhlenbeck)."
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
     "numpy>=1.26",
     "pandas>=2.2",
@@ -35,7 +35,7 @@ markers = [
 
 [tool.ruff]
 line-length = 100
-target-version = "py311"
+target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]

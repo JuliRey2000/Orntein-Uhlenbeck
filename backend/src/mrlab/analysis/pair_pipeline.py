@@ -115,7 +115,13 @@ import numpy as np
 import pandas as pd
 from pydantic import BaseModel, Field, model_validator
 
-from mrlab.backtest.split import SampleSplit, SplitConfig, compute_split, segment_slice
+from mrlab.backtest.split import (
+    SampleSplit,
+    SplitConfig,
+    check_frozen_split,
+    compute_split,
+    segment_slice,
+)
 from mrlab.data.calendar import CLOSE_TIME_MISMATCH_WARNING, calendar_type, time_unit_label
 from mrlab.data.validation import (
     EXECUTABLE_ISSUE_KEY,
@@ -1076,6 +1082,8 @@ def analyze_pair(
         )
         return _finish(out, causes, discards, warnings)
     exec_blocking = [c for c in causes if c.status == PairStatus.INSUFFICIENT_DATA]
+    if frozen_split is not None:
+        check_frozen_split(frozen_split, prices.index)
     split = frozen_split or compute_split(prices.index, cfg.split)
     out.split = split
     train = segment_slice(prices, split, Segment.TRAIN)

@@ -115,8 +115,10 @@ def test_partial_failures_are_reported_per_symbol(client):
     assert errors["NOPE"]["error"]["code"] == "SIMBOLO_SIN_DATOS"
     assert errors["FALLA_RED"]["status"] == 503
     assert errors["FALLA_RED"]["error"]["code"] == "ERROR_RED"
-    assert errors["LIMITE"]["status"] == 429
-    assert errors["LIMITE"]["error"]["code"] == "LIMITE_PETICIONES"
+    # Tras un error de red, las demás descargas del proveedor no se intentan (F33).
+    assert errors["LIMITE"]["status"] == 503
+    assert errors["LIMITE"]["error"]["code"] == "ERROR_RED"
+    assert errors["LIMITE"]["error"]["details"]["no_intentado"] is True
     for e in errors.values():
         assert e["error"]["message"]  # en español, del proveedor
         assert set(e["error"]) == {"code", "message", "details"}

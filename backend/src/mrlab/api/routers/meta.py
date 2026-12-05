@@ -17,6 +17,7 @@ from __future__ import annotations
 import os
 import re
 from functools import lru_cache
+from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends
@@ -24,6 +25,7 @@ from pydantic import BaseModel, Field
 
 from mrlab import DISCLAIMER, __version__
 from mrlab.analysis.pair_pipeline import STATUS_LABELS
+from mrlab.api.errors import PERMISSION_ADVICE
 from mrlab.api.openapi_models import ExampleOut, ProxySuggestionOut
 from mrlab.api.schemas import ERROR_RESPONSES
 from mrlab.api.state import AppState, get_state
@@ -65,7 +67,17 @@ CORRELATION_NOTE = (
 class HealthOut(BaseModel):
     """Estado del servicio y versión del código."""
 
-    status: Literal["ok"] = Field("ok", description="«ok» si el servicio responde.")
+    status: Literal["ok", "degradado"] = Field(
+        "ok",
+        description=(
+            "«ok» si el servicio responde y puede escribir en sus carpetas de datos; «degradado» "
+            "si alguna no se puede escribir (ver «problems»): cargar datos, subir archivos o "
+            "crear estudios fallaría."
+        ),
+    )
+    problems: list[str] = Field(
+        default_factory=list, description="Problemas detectados, en español (vacío si «ok»)."
+    )
     version: str = Field(description="Versión del laboratorio.")
     code_version: str = Field(
         description=(
@@ -182,12 +194,50 @@ def _notices(name: str, kind: str) -> list[str]:
     "/health",
     response_model=HealthOut,
     summary="Estado del servicio",
-    description="Comprueba que la API responde y devuelve la versión del laboratorio y del código.",
+    description=(
+        "Comprueba que la API responde y que puede escribir en sus carpetas de datos (caché, "
+        "estudios y archivos subidos), y devuelve la versión del laboratorio y del código. Si "
+        "alguna carpeta no se puede escribir, «status» es «degradado» y «problems» explica qué "
+        "hacer (la comprobación de Docker marca entonces el contenedor como no saludable)."
+    ),
     response_description=OK,
     responses={500: ERROR_RESPONSES[500]},
 )
-def health() -> HealthOut:
-    return HealthOut(version=__version__, code_version=_code_version())
+def health(state: AppState = Depends(get_state)) -> HealthOut:
+    problems = folder_problems(state.settings)
+    return HealthOut(
+        status="degradado" if problems else "ok",
+        problems=problems,
+        version=__version__,
+        code_version=_code_version(),
+    )
+
+
+#: Carpetas de datos que la API necesita escribir, con su etiqueta para el usuario.
+DATA_FOLDERS = (
+    ("cache_dir", "[caché del servidor]"),
+    ("studies_dir", "[estudios del servidor]"),
+    ("uploads_dir", "[archivos subidos al servidor]"),
+)
+
+
+def _writable(path: Path) -> bool:
+    """¿Se puede escribir en ``path`` (o crearla)? Sin crear nada (decisión F20)."""
+    current = path
+    while not current.exists():
+        if current.parent == current:
+            return False
+        current = current.parent
+    return current.is_dir() and os.access(current, os.W_OK | os.X_OK)
+
+
+def folder_problems(settings: Any) -> list[str]:
+    """Carpetas de datos en las que el proceso no puede escribir (decisión F35)."""
+    problems = []
+    for attr, label in DATA_FOLDERS:
+        if not _writable(Path(getattr(settings, attr))):
+            problems.append(f"No se puede escribir en la carpeta {label}. {PERMISSION_ADVICE}")
+    return problems
 
 
 @router.get(

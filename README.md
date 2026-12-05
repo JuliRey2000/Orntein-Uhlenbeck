@@ -102,8 +102,11 @@ API (`make dev` y `/docs`), desde Python o desde la demo.
 
 ## Requisitos
 
-- **Python 3.11 o superior** (verificado con Python 3.13, pandas 3 y
-  statsmodels 0.15).
+- **Python 3.12 o superior** (verificado con Python 3.12 en Docker y con 3.13).
+  Las versiones fijadas de las dependencias (`backend/requirements*.lock`,
+  decisión F23) exigen 3.12: con Python 3.11 la instalación falla. Comprueba tu
+  versión antes de crear el entorno virtual con `python3 --version` (Linux y
+  macOS) o `py -3 --version` (Windows); `make install` también la comprueba.
 - `pip` (viene con Python).
 - **Git** (opcional, pero recomendado): el laboratorio registra el hash del
   commit en cada `run_config.json`. Sin git se registra «desconocido».
@@ -194,8 +197,8 @@ python -m pytest
 - Las pruebas son deterministas (semillas fijas) y **no necesitan internet**: las
   del proveedor de Yahoo usan respuestas simuladas, y las de la API (carpeta
   `backend/tests/api/`) un proveedor falso con `fastapi.testclient`.
-- La suite completa (1.113 pruebas) tarda unos cuatro minutos (4 min 8 s en el
-  equipo donde se verificó). Algo más de dos minutos corresponden a las pruebas de
+- La suite completa (más de 1.100 pruebas) tarda unos cuatro minutos en el equipo
+  donde se verificó. Algo más de dos minutos corresponden a las pruebas de
   la demo, que la ejecutan de punta a punta varias veces (también la reproducción
   byte a byte), y buena parte del resto a las pruebas de Monte Carlo de la
   cointegración y del OU: cada ajuste OU incluye una prueba de Dickey–Fuller
@@ -373,7 +376,8 @@ desde `curl` o desde PowerShell.
 
 ### Arrancar la API
 
-Con el entorno virtual activado (instalación con `backend[api,dev]`):
+Con el entorno virtual activado e instalado como en
+[Instalación sin Docker](#instalación-sin-docker) (`make install`):
 
 ```bash
 make dev
@@ -407,17 +411,36 @@ python -m uvicorn mrlab.api.main:app --reload --reload-dir backend/src --host 12
   {"error": {"code": "PRUEBA_SOLO_EN_ESTUDIO", "message": "El backtest no ejecuta el periodo de prueba…", "details": {}}}
   ```
 
-  Códigos HTTP: 400 configuración no válida, 404 recurso inexistente, 409 trabajo
-  ya terminado, 413 archivo demasiado grande, 422 datos no válidos o análisis
-  bloqueado, 429 límite de peticiones del proveedor (con `Retry-After`), 502 fallo
-  del proveedor, 503 sin conexión con el proveedor.
+  Códigos HTTP: 400 configuración no válida, 403 petición que cambia datos enviada
+  desde una página no autorizada (`ORIGEN_NO_PERMITIDO`), 404 recurso inexistente,
+  409 trabajo ya terminado, 413 archivo o cuerpo demasiado grande, 422 datos no
+  válidos o análisis bloqueado, 429 límite de peticiones del proveedor (con
+  `Retry-After`), 502 fallo del proveedor, 503 sin conexión con el proveedor o
+  carpeta de datos sin permisos de escritura (`CARPETA_DATOS_SIN_PERMISOS`).
+- Las respuestas JSON declaran `charset=utf-8` (las tildes se ven bien también en
+  Windows PowerShell 5.1) y se comprimen si el cliente lo acepta. Un cuerpo JSON
+  admite como máximo 1 MB.
+- Las peticiones que cambian datos (POST, PUT, DELETE) desde un navegador solo se
+  aceptan si la página es la propia API o uno de los orígenes de
+  `MRLAB_CORS_ORIGINS`; desde `curl`, Python o PowerShell (sin cabecera `Origin`) no
+  hay restricción.
+- La API solo responde a los nombres de `MRLAB_ALLOWED_HOSTS` (por defecto
+  `localhost`, `127.0.0.1` y `::1`; 400 `HOST_NO_PERMITIDO` con cualquier otro). Si la
+  publicas en tu red local, añade la IP o el nombre del equipo.
 - Las peticiones de análisis, backtest y exportación llevan la configuración
   completa (`RunConfig`, la misma de `run_config.json`). La respuesta devuelve la
   configuración **fijada** (instantáneas de datos y fechas de corte) para
   reproducir el resultado.
 - El periodo de **prueba** nunca se ejecuta fuera de un estudio:
   `include_test: true` en `/api/pairs/analyze`, `/api/backtest` o `/api/export`
-  responde 400 `PRUEBA_SOLO_EN_ESTUDIO`.
+  responde 400 `PRUEBA_SOLO_EN_ESTUDIO`. Mientras un estudio no haya ejecutado su
+  prueba, ningún análisis, backtest o exportación del mismo par (fuera de ese
+  estudio) puede mostrar fechas de su periodo de prueba: responde 400
+  `PERIODO_DE_PRUEBA_RESERVADO` y explica cómo seguir. Tampoco se puede crear un
+  estudio cuya prueba caiga en fechas que otro estudio del par ya mostró como
+  formación o validación (400 `PRUEBA_YA_MOSTRADA`). Una división congelada
+  (`frozen_split`) manipulada o incoherente con los datos responde 400
+  `DIVISION_INCOHERENTE`.
 
 ### Rutas principales
 
@@ -538,6 +561,16 @@ ni borrando el estudio y volviéndolo a crear: un estudio nuevo importa las
 ejecuciones de la prueba de otros estudios del mismo par cuyo periodo de prueba
 se solapa (también de los eliminados, cuyo registro se conserva en
 `data/studies/eliminados/`) y nace contaminado si alguna usó otra configuración.
+La prueba de un par y periodo se evalúa **una sola vez**: si creas varios estudios
+del mismo par con umbrales distintos antes de ver la prueba, solo el primero que la
+ejecuta queda limpio; los demás quedan contaminados al ejecutarla.
+
+Reproducir con `/api/runs/replay` un `run_config.json` que incluye la prueba solo
+funciona si un estudio de este servidor registra esa ejecución: la marca y su motivo
+salen del registro del estudio (no del archivo, que se puede editar), y el ZIP es el
+mismo que descarga `GET /api/studies/{id}/export`. Si después de ver la prueba un
+cambio bloquea la estrategia, la exportación del estudio sigue funcionando, sin el
+segmento de prueba y con la marca en el LEEME.
 
 ### Trabajos en segundo plano
 
@@ -564,14 +597,23 @@ docker compose up --build
   `.env` la abre a la red local.
 - La carpeta `./data` del repositorio se monta en `/app/data`: la caché, los
   estudios y los CSV subidos persisten entre reinicios. En Linux, el usuario del
-  contenedor tiene uid 1000; si `./data` es de otro usuario, ajusta `MRLAB_UID` y
-  `MRLAB_GID` en `.env`.
+  contenedor tiene uid 1000; si `./data` es de otro usuario, pon en `.env`
+  `MRLAB_UID` y `MRLAB_GID` con los valores de `id -u` e `id -g` (se admiten ids que
+  ya existen en la imagen, como 100 o 20; no se admite 0) y reconstruye. En macOS y
+  Windows con Docker Desktop normalmente no hace falta. Si el contenedor no puede
+  escribir en `./data`, `/api/health` responde `"status": "degradado"` con el motivo
+  y Docker lo marca como no saludable (*unhealthy*). Si `./data` no existe al
+  arrancar, Docker la crea como root: créala tú antes.
 - La configuración opcional va en `.env` (copia `.env.example`): por ejemplo
   `MRLAB_JOB_WORKERS` o `MRLAB_MAX_UPLOAD_MB`. Las carpetas de datos del contenedor
   son fijas.
-- `make docker-up` pasa el hash de git a la imagen (`GIT_COMMIT`), que se registra
-  en cada `run_config.json`; con `docker compose up` directamente, exporta antes
-  `GIT_COMMIT=$(git rev-parse HEAD)` o se registrará «desconocido».
+- `make docker-up` pasa el hash de git a la imagen (`GIT_COMMIT`, con `-dirty` si
+  hay cambios sin confirmar), que se registra en cada `run_config.json`. Con
+  `docker compose` directamente, pásalo en el mismo comando, sin exportarlo en la
+  terminal (si no, `make demo` o `make dev` en esa terminal registrarían ese hash en
+  lugar del real): `GIT_COMMIT=$(git rev-parse HEAD) docker compose up --build`; en
+  PowerShell, `$env:GIT_COMMIT = git rev-parse HEAD; docker compose up --build;
+  Remove-Item Env:GIT_COMMIT`. Sin él se registra «desconocido».
 - `make docker-config` valida `docker-compose.yml` sin necesidad del daemon. El
   servicio de la interfaz web se añadirá en la fase 3 (está indicado, comentado,
   en `docker-compose.yml`).

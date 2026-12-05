@@ -514,3 +514,91 @@ def test_seed_is_recorded_and_implies_synthetic_data(tmp_path):
     provider.register(CONTENT, meta)
     assert provider.get_history("SINT-X", date(2020, 1, 1), date(2020, 12, 31)).meta.seed == 7
     assert parse_csv(CONTENT, META).meta.seed is None
+
+
+# --------------------------------------------------------------------------- resubir y leer a la vez
+
+CSV_V1 = "date,close\n2020-01-01,10\n2020-01-02,11\n2020-01-03,12\n"
+CSV_V2 = "date,close\n2020-01-01,20\n2020-01-02,21\n2020-01-03,22\n"
+
+
+def test_reupload_never_leaves_the_symbol_missing(tmp_path, monkeypatch):
+    """Regresión: register borraba el CSV del símbolo ANTES de escribir el nuevo, y una lectura
+    simultánea fallaba (500 FileNotFoundError o un 404 «Disponibles: ninguno»)."""
+    import mrlab.data.providers.csv_provider as module
+
+    provider = CSVProvider(tmp_path)
+    provider.register(CSV_V1, META)
+    real_write = module._write_atomic
+    seen: list[list[str]] = []
+
+    def spy(path, payload):  # en cada escritura, el símbolo debe seguir disponible y legible
+        seen.append(provider.list_symbols())
+        provider.get_history("KO", date(2020, 1, 1), date(2020, 1, 3))
+        real_write(path, payload)
+
+    monkeypatch.setattr(module, "_write_atomic", spy)
+    provider.register(CSV_V2, META)
+    assert seen and all(symbols == ["KO"] for symbols in seen)
+    assert (
+        provider.get_history("KO", date(2020, 1, 1), date(2020, 1, 3)).data["close"].iloc[0] == 20
+    )
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["KO.csv", "KO.meta.json"]
+
+
+def test_reupload_as_synthetic_moves_the_file_after_publishing(tmp_path):
+    provider = CSVProvider(tmp_path)
+    provider.register(CSV_V1, META)
+    provider.register(CSV_V2, META, filename="SINTETICO_ko.csv")
+    names = sorted(p.name for p in tmp_path.iterdir())
+    assert names == ["SINTETICO_KO.csv", "SINTETICO_KO.meta.json"]
+    assert provider.get_metadata("KO").origin == DataOrigin.SYNTHETIC
+
+
+def test_file_replaced_while_reading_is_retried(tmp_path, monkeypatch):
+    provider = CSVProvider(tmp_path)
+    provider.register(CSV_V1, META)
+    real_load = CSVProvider._load
+    calls = {"n": 0}
+
+    def flaky(self, csv_path, meta):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise FileNotFoundError(csv_path)
+        return real_load(self, csv_path, meta)
+
+    monkeypatch.setattr(CSVProvider, "_load", flaky)
+    series = provider.get_history("KO", date(2020, 1, 1), date(2020, 1, 3))
+    assert series.meta.n_obs == 3 and calls["n"] == 2
+
+
+def test_concurrent_reupload_and_read(tmp_path):
+    import threading
+    import time
+
+    provider = CSVProvider(tmp_path)
+    provider.register(CSV_V1, META)
+    errors: list[BaseException] = []
+    stop = time.monotonic() + 1.5
+
+    def writer():
+        i = 0
+        while time.monotonic() < stop:
+            provider.register(CSV_V1 if i % 2 else CSV_V2, META)
+            i += 1
+
+    def reader():
+        while time.monotonic() < stop:
+            try:
+                provider.get_history("KO", date(2020, 1, 1), date(2020, 1, 3))
+            except BaseException as exc:  # noqa: BLE001 - se informa abajo
+                errors.append(exc)
+
+    threads = [threading.Thread(target=writer)] + [
+        threading.Thread(target=reader) for _ in range(3)
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errors == []

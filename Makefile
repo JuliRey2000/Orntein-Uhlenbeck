@@ -5,7 +5,9 @@
 PYTHON ?= python
 HOST ?= 127.0.0.1
 PORT ?= 8000
-GIT_COMMIT ?= $(shell git rev-parse HEAD 2>/dev/null)
+# Hash de git con «-dirty» si hay cambios sin confirmar en archivos versionados
+# (la misma regla que git_version()).
+GIT_COMMIT ?= $(shell h=$$(git rev-parse HEAD 2>/dev/null) && { git diff --quiet HEAD -- 2>/dev/null && echo "$$h" || echo "$$h-dirty"; })
 
 .PHONY: help install test test-fast demo fetch-example lint format dev api openapi openapi-check \
 	docker-config docker-up docker-down
@@ -27,6 +29,7 @@ help:
 	@echo "make docker-down    Detiene los contenedores"
 
 install:
+	@$(PYTHON) -c "import sys; v = sys.version_info; sys.exit(0 if v >= (3, 12) else f'El laboratorio necesita Python 3.12 o superior (este es {v.major}.{v.minor}): las versiones fijadas de numpy y scipy no existen para versiones anteriores. Instala Python 3.12+ y vuelve a crear el entorno virtual.')"
 	$(PYTHON) -m pip install -r backend/requirements-dev.lock
 	$(PYTHON) -m pip install -e backend --no-deps
 

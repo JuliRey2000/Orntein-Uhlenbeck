@@ -50,6 +50,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import subprocess
 from datetime import date, datetime
@@ -138,12 +139,31 @@ def _dumps(obj: Any, *, indent: int | None) -> str:
             default=_json_default,
         )
     except ValueError as exc:
+        fields = _non_finite_fields(_to_jsonable(obj))
+        where = f" ({', '.join(fields[:6])})" if fields else ""
         raise ConfigError(
-            "La configuración contiene valores no finitos (NaN o infinito), que no se pueden "
-            "guardar en JSON. Revisa los parámetros.",
+            f"La configuración contiene valores no finitos (NaN o infinito){where}, que no se "
+            "pueden guardar en JSON. Revisa los parámetros.",
             code="RUN_CONFIG_NO_SERIALIZABLE",
-            details={"error": str(exc)},
+            details={"campos": fields},
         ) from exc
+
+
+def _non_finite_fields(value: Any, path: str = "") -> list[str]:
+    """Rutas (p. ej. ``strategy.stop_z``) de los valores NaN o infinitos."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return [path or "(valor)"]
+    if isinstance(value, dict):
+        out: list[str] = []
+        for key, item in value.items():
+            out += _non_finite_fields(item, f"{path}.{key}" if path else str(key))
+        return out
+    if isinstance(value, list | tuple):
+        out = []
+        for i, item in enumerate(value):
+            out += _non_finite_fields(item, f"{path}[{i}]")
+        return out
+    return []
 
 
 def canonical_json(obj: Any) -> str:
@@ -332,14 +352,27 @@ def parse_run_config(
     path = PurePath(name or "run_config.json")
     where = location if location is not None else path.name
     try:
-        text = content.decode("utf-8") if isinstance(content, bytes) else content
-        raw = json.loads(text)
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        # «utf-8-sig»: un archivo guardado con BOM (habitual en editores de Windows) es válido.
+        text = content.decode("utf-8-sig") if isinstance(content, bytes) else content
+        raw = json.loads(text.removeprefix("\ufeff"))
+    except UnicodeDecodeError as exc:
         raise ConfigError(
-            f"El archivo {path.name} no es un JSON válido ({exc}). Si lo editaste a mano, revisa "
-            "comas y comillas, o vuelve a exportarlo desde el laboratorio.",
+            f"El archivo {path.name} no es un JSON válido (no está codificado en UTF-8). Guárdalo "
+            "como UTF-8 o vuelve a exportarlo desde el laboratorio.",
             code="RUN_CONFIG_INVALIDO",
-            details={"path": where},
+            details={"path": where, "motivo": "codificacion"},
+        ) from exc
+    except json.JSONDecodeError as exc:
+        problem = (
+            "el archivo está vacío"
+            if not text.strip()
+            else f"error de sintaxis en la línea {exc.lineno}, columna {exc.colno}"
+        )
+        raise ConfigError(
+            f"El archivo {path.name} no es un JSON válido ({problem}). Si lo editaste a mano, "
+            "revisa comas y comillas, o vuelve a exportarlo desde el laboratorio.",
+            code="RUN_CONFIG_INVALIDO",
+            details={"path": where, "linea": exc.lineno, "columna": exc.colno},
         ) from exc
     if not isinstance(raw, dict):
         raise ConfigError(

@@ -229,3 +229,26 @@ def test_analysis_patch_keeps_other_fields_and_split(client) -> None:
         k: v for k, v in before.items() if k != "alpha_level"
     }
     assert r.json()["study"]["changes"][0]["fields"] == ["analysis.alpha_level"]
+
+
+def test_synthetic_study_is_flagged_everywhere(client, app) -> None:
+    """Regresión: el listado de estudios, StudyOut, StudyTestOut y el listado de trabajos no
+    señalaban los datos SINTÉTICOS (D5, secciones 2.1 y 17)."""
+    created = create(client, name="Mi par", a="SINT-COI-A", b="SINT-COI-B", provider="synthetic")
+    assert created["synthetic"] is True and created["data_origin"] == "SINTETICO"
+    assert created["disclaimer"] == DISCLAIMER
+    (summary,) = client.get("/api/studies").json()
+    assert summary["synthetic"] is True and summary["data_origin"] == "SINTETICO"
+    tested = client.post(f"/api/studies/{created['study']['id']}/test").json()
+    assert tested["synthetic"] is True and tested["data_origin"] == "SINTETICO"
+    assert tested["disclaimer"] == DISCLAIMER
+    configs = [
+        pair_config("SINT-COI-A", "SINT-COI-B", provider="synthetic"),
+        pair_config("SINT-IND-A", "SINT-IND-B", provider="synthetic"),
+    ]
+    job_id = client.post("/api/backtest/compare", json={"configs": configs}).json()["job_id"]
+    app.state.lab.jobs.wait(job_id, timeout=120)
+    (job,) = client.get("/api/jobs").json()
+    assert job["synthetic"] is True
+    historic = create(client, name="histórico")
+    assert historic["synthetic"] is False and historic["data_origin"] == "HISTORICO"

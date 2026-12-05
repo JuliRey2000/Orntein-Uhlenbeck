@@ -7,8 +7,9 @@ CONTRATO:
   estudio). Misma configuración + misma caché → mismos bytes.
 - POST /runs/replay  multipart file=run_config.json (+ excel_es) → ZIP reproducido EXACTAMENTE
   (solo caché, nunca descarga: si falta una instantánea → 404 SNAPSHOT_NO_ENCONTRADO en
-  español). Un run_config con include_test=True se reproduce tal cual (es una reproducción, no
-  una nueva evaluación) y conserva su test_history / marca de contaminación.
+  español). Un run_config con include_test=True solo se reproduce si el registro persistente de
+  estudios tiene esa ejecución de la prueba (es una reproducción, no una nueva evaluación); la
+  marca de contaminación y su nota salen de ese registro, no del archivo.
 - POST /runs/replay/json  mismo, pero devuelve AnalysisOut + BacktestOut en JSON (para la UI).
 - Helper público ``zip_response(result, excel_es) -> Response`` reutilizable por studies.py.
 
@@ -16,10 +17,15 @@ Precisiones de la implementación:
 - Reproducir exige que TODAS las series del run_config.json estén fijadas a una instantánea
   (``snapshot_id``): sin ella habría que descargar, y reproducir nunca descarga en silencio
   (400 RUN_CONFIG_SIN_INSTANTANEAS).
-- Un run_config.json con ``include_test = true`` solo se reproduce si su propio hash figura en su
-  ``test_history`` (es decir, si registra que la prueba ya se ejecutó con ESA configuración). Si
-  no (p. ej. un archivo escrito a mano, sin hash, con otros umbrales), reproducirlo sería una
-  evaluación nueva de la prueba fuera de un estudio → 400 PRUEBA_SOLO_EN_ESTUDIO.
+- Un run_config.json con ``include_test = true`` solo se reproduce si algún estudio de este
+  servidor (también eliminado) registra una ejecución REAL de la prueba con ese mismo hash
+  (``StudyStore.replay_test``; decisión F26). El ``test_history`` del archivo no sirve como
+  prueba: está fuera del hash y lo escribe el usuario. Si no hay registro → 400
+  PRUEBA_SOLO_EN_ESTUDIO. Con registro, la reproducción usa el historial, la marca y la nota del
+  estudio, y el ZIP se llama como el del estudio (``<base>_estudio_<id>.zip``): es el mismo ZIP
+  que GET /studies/{id}/export con la misma configuración.
+- Sin la prueba, la reproducción respeta el periodo de prueba reservado de los estudios del mismo
+  par cuya prueba aún no se ejecutó (400 PERIODO_DE_PRUEBA_RESERVADO; decisión F25).
 - El archivo se lee con un límite de tamaño (``max_upload_mb``) y se verifica como
   ``load_run_config`` (``parse_run_config``): un archivo editado después de exportarlo se rechaza
   (RUN_CONFIG_HASH_DISTINTO).
@@ -35,7 +41,7 @@ from starlette.responses import Response
 
 from mrlab.analysis.runner import RunResult, run_pair
 from mrlab.api.dto import AnalysisOut, BacktestOut, RunConfigIn, analysis_out, backtest_out
-from mrlab.api.routers.analysis import ANALYSIS_RESPONSES, run_without_test
+from mrlab.api.routers.analysis import RUN_RESPONSES, run_without_test
 from mrlab.api.routers.data import UploadLimitRoute, max_upload_bytes, read_limited
 from mrlab.api.schemas import ErrorResponse
 from mrlab.api.state import AppState, get_state
@@ -57,7 +63,7 @@ ZIP_RESPONSES = {
         "content": {ZIP_MEDIA_TYPE: {"schema": {"type": "string", "format": "binary"}}},
         "description": ZIP_DESCRIPTION,
     },
-    **{k: v for k, v in ANALYSIS_RESPONSES.items() if k != 200},
+    **{k: v for k, v in RUN_RESPONSES.items() if k != 200},
 }
 #: Reproducir: solo caché (sin errores del proveedor) y un archivo con tamaño máximo.
 REPLAY_RESPONSES = {
@@ -135,7 +141,8 @@ def _unpinned(config: RunConfig) -> list[str]:
     ]
 
 
-def _replay(file: UploadFile, state: AppState) -> RunResult:
+def _replay(file: UploadFile, state: AppState) -> tuple[RunResult, str]:
+    """(resultado, sufijo del nombre del ZIP)."""
     settings = state.settings
     content = read_limited(file.file, max_upload_bytes(settings), settings)
     config = parse_run_config(content, file.filename or "run_config.json")
@@ -150,17 +157,12 @@ def _replay(file: UploadFile, state: AppState) -> RunResult:
             code="RUN_CONFIG_SIN_INSTANTANEAS",
             details={"series": missing},
         )
-    if config.include_test and config.config_hash not in config.test_history:
-        raise ConfigError(
-            "Este run_config.json pide el periodo de prueba, pero su historial (test_history) no "
-            "registra ninguna ejecución de la prueba con esta misma configuración: reproducirlo "
-            "sería una evaluación nueva de la prueba fuera de un estudio. La prueba se ejecuta "
-            "una sola vez, dentro de un estudio (POST /api/studies y POST "
-            "/api/studies/{id}/test).",
-            code="PRUEBA_SOLO_EN_ESTUDIO",
-            details={"include_test": True, "config_hash": config.config_hash},
-        )
-    return run_pair(config, state.data)
+    if config.include_test:
+        study, result = state.studies.replay_test(config, state.data)
+        return result, f"_estudio_{study.id[:8]}"
+    result = run_pair(config, state.data)
+    state.studies.guard_reserved_test(result)
+    return result, ""
 
 
 REPLAY_FILE = File(
@@ -179,9 +181,11 @@ REPLAY_EXCEL = Form(
         "Reproduce exactamente un análisis exportado a partir de su run_config.json, usando SOLO "
         "las instantáneas de la caché local (nunca descarga): con la misma caché, el ZIP es "
         "idéntico byte a byte al original. Si falta una instantánea responde 404 "
-        "(SNAPSHOT_NO_ENCONTRADO). Un archivo modificado después de exportarlo se rechaza. Si el "
-        "run_config.json incluía la prueba ya ejecutada, se reproduce tal cual (no es una nueva "
-        "evaluación) y conserva su marca de prueba contaminada."
+        "(SNAPSHOT_NO_ENCONTRADO). Un archivo modificado después de exportarlo se rechaza. Un "
+        "run_config.json que incluye la prueba solo se reproduce si un estudio de este servidor "
+        "registra esa ejecución de la prueba (si no → 400 PRUEBA_SOLO_EN_ESTUDIO): no es una "
+        "evaluación nueva, y la marca de prueba contaminada y su motivo salen del registro del "
+        "estudio, no del archivo. En ese caso el ZIP es el mismo que exporta el estudio."
     ),
     response_class=Response,
     response_description=ZIP_DESCRIPTION,
@@ -192,7 +196,8 @@ def replay(
     excel_es: bool = REPLAY_EXCEL,
     state: AppState = Depends(get_state),
 ) -> Response:
-    return zip_response(_replay(file, state), excel_es)
+    result, suffix = _replay(file, state)
+    return zip_response(result, excel_es, suffix=suffix)
 
 
 class ReplayOut(BaseModel):
@@ -202,7 +207,14 @@ class ReplayOut(BaseModel):
     backtest: BacktestOut = Field(description="Backtest reproducido (con la prueba si la incluía).")
     test_included: bool = Field(description="True si el run_config.json incluía la prueba.")
     test_contaminated: bool | None = Field(
-        None, description="Prueba contaminada según el historial del archivo (null si no aplica)."
+        None,
+        description=(
+            "Prueba contaminada según el registro persistente del estudio (null si no incluye la "
+            "prueba)."
+        ),
+    )
+    test_contamination_note: str | None = Field(
+        None, description="Origen y motivo de la marca, según el registro del estudio."
     )
 
 
@@ -221,12 +233,13 @@ def replay_json(
     file: UploadFile = REPLAY_FILE,
     state: AppState = Depends(get_state),
 ) -> ReplayOut:
-    result = _replay(file, state)
+    result, _ = _replay(file, state)
     return ReplayOut(
         analysis=analysis_out(result),
         backtest=backtest_out(result),
         test_included=result.test_included,
         test_contaminated=result.test_contaminated,
+        test_contamination_note=result.test_contamination_note,
     )
 
 

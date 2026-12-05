@@ -518,11 +518,12 @@ def _parse(
             if any(cell.strip() for cell in row):
                 rows.append((reader.line_num, row))
     except csv.Error as exc:
+        reason = _csv_error_reason(exc)
         raise DataError(
-            f"No se pudo leer el CSV cerca de la línea {reader.line_num}: el archivo parece dañado "
-            "o no es de texto. Vuelve a exportarlo desde la hoja de cálculo.",
+            f"No se pudo leer el CSV cerca de la línea {reader.line_num}: {reason}. El archivo "
+            "parece dañado o no es de texto; vuelve a exportarlo desde la hoja de cálculo.",
             code="CSV_MAL_FORMADO",
-            details={"linea": reader.line_num, "error": str(exc)},
+            details={"linea": reader.line_num, "motivo": reason, "error_tipo": "csv.Error"},
         ) from exc
     if not rows:
         raise _empty_error("no tiene contenido")
@@ -648,6 +649,22 @@ def _asset_info(meta: CSVMetadata, provider_name: str) -> AssetInfo:
     )
 
 
+def _csv_error_reason(exc: csv.Error) -> str:
+    """Motivo en español de un error del módulo ``csv`` (su texto original está en inglés)."""
+    text = str(exc).lower()
+    if "field larger than field limit" in text:
+        return f"un campo supera el máximo de {csv.field_size_limit():,} caracteres".replace(
+            ",", "."
+        )
+    if "new-line character" in text:
+        return "hay un salto de línea dentro de un campo sin comillas"
+    if "nul" in text:
+        return "el archivo contiene caracteres nulos (no es texto)"
+    if "quote" in text or "delimiter" in text or "escape" in text:
+        return "las comillas o los separadores no tienen el formato esperado"
+    return "el formato CSV no es válido"
+
+
 def _write_atomic(path: Path, payload: bytes) -> None:
     tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     try:
@@ -689,16 +706,24 @@ class CSVProvider:
         meta = apply_filename_origin(meta, filename)
         _, meta = _parse(content, meta, self.name)  # valida antes de guardar nada
         self.directory.mkdir(parents=True, exist_ok=True)
-        for csv_path, existing in list(self._entries()):
-            if existing.symbol.upper() == meta.symbol.upper():
-                csv_path.unlink(missing_ok=True)
-                self._sidecar(csv_path).unlink(missing_ok=True)
-        csv_path = self._target_path(meta)
+        previous = [
+            path
+            for path, existing in self._entries()
+            if existing.symbol.upper() == meta.symbol.upper()
+        ]
+        csv_path = self._target_path(meta, reuse=previous)
         payload = content.encode("utf-8") if isinstance(content, str) else content
+        # Se publica la versión nueva SOBRE la anterior (os.replace es atómico) y solo después se
+        # borran los archivos viejos con otra ruta (p. ej. al pasar a «SINTETICO_…»): una lectura
+        # simultánea siempre encuentra el símbolo, con la versión vieja o con la nueva (F40).
         _write_atomic(csv_path, payload)
         _write_atomic(
             self._sidecar(csv_path), (meta.model_dump_json(indent=2) + "\n").encode("utf-8")
         )
+        for old in previous:
+            if old != csv_path:
+                self._sidecar(old).unlink(missing_ok=True)
+                old.unlink(missing_ok=True)
         return self._load(csv_path, meta)
 
     def list_symbols(self) -> list[str]:
@@ -714,8 +739,7 @@ class CSVProvider:
 
     def get_history(self, symbol: str, start: date, end: date, interval: str = "1d") -> PriceSeries:
         check_interval(interval)
-        csv_path, meta = self._find(symbol)
-        series = self._load(csv_path, meta)
+        meta, series = self._find_and_load(symbol)
         idx = series.data.index
         data = series.data[(idx >= pd.Timestamp(start)) & (idx <= pd.Timestamp(end))]
         if data.empty:
@@ -736,9 +760,25 @@ class CSVProvider:
         )
 
     def get_metadata(self, symbol: str) -> AssetInfo:
-        csv_path, meta = self._find(symbol)
         # Se relee el archivo: la columna «tipo_datos» puede marcarlo como SINTÉTICO.
-        return self._load(csv_path, meta).meta.asset
+        return self._find_and_load(symbol)[1].meta.asset
+
+    def _find_and_load(self, symbol: str) -> tuple[CSVMetadata, PriceSeries]:
+        """Busca y lee el CSV del símbolo. Si el archivo desaparece entre la búsqueda y la lectura
+        (otra petición lo volvió a subir con otra ruta), se busca una vez más."""
+        for attempt in range(2):
+            csv_path, meta = self._find(symbol)
+            try:
+                return meta, self._load(csv_path, meta)
+            except FileNotFoundError:
+                if attempt:
+                    raise ProviderError(
+                        f"El CSV de «{meta.symbol}» cambió mientras se leía (se volvió a subir). "
+                        "Vuelve a intentarlo.",
+                        code="CSV_EN_CAMBIO",
+                        details={"symbol": meta.symbol},
+                    ) from None
+        raise AssertionError("inalcanzable")  # pragma: no cover
 
     # ------------------------------------------------------------------ internos
 
@@ -797,8 +837,14 @@ class CSVProvider:
             },
         )
 
-    def _target_path(self, meta: CSVMetadata) -> Path:
+    def _target_path(self, meta: CSVMetadata, reuse: list[Path] | None = None) -> Path:
+        """Ruta del CSV del símbolo. ``reuse``: rutas actuales del MISMO símbolo (se sobrescriben
+        en lugar de buscar otro nombre)."""
+        reuse = reuse or []
         stem = (SYNTHETIC_FILE_PREFIX if meta.is_synthetic else "") + safe_symbol(meta.symbol)
+        natural = self.directory / f"{stem}.csv"
+        if natural in reuse:
+            return natural
         sidecar = self.directory / f"{stem}{META_SUFFIX}"
         if sidecar.exists():  # otro símbolo con el mismo nombre seguro (p. ej. «GC=F» y «GC_F»)
             stem += "_" + hashlib.sha256(meta.symbol.encode()).hexdigest()[:6]

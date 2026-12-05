@@ -45,14 +45,15 @@ from mrlab.api.dto import (
 from mrlab.api.errors import json_safe
 from mrlab.api.jobs import ProgressCallback
 from mrlab.api.openapi_models import EducationalOut
-from mrlab.api.routers.analysis import ANALYSIS_RESPONSES, run_without_test, study_only_error
-from mrlab.api.schemas import ERROR_RESPONSES, ErrorBody
+from mrlab.api.routers.analysis import RUN_RESPONSES, run_without_test, study_only_error
+from mrlab.api.schemas import ERROR_RESPONSES, RUN_400, ErrorBody
 from mrlab.api.state import AppState, get_state
 from mrlab.backtest.metrics import METRIC_HELP, Metrics
-from mrlab.data.service import DataService
+from mrlab.data.service import DataService, FailFastDataService
 from mrlab.domain.errors import LabError
 from mrlab.domain.models import DataOrigin, Segment
 from mrlab.reporting.run_config import RunConfig
+from mrlab.studies import StudyStore
 
 router = APIRouter(tags=["backtest"])
 
@@ -84,7 +85,7 @@ COMPARE_NOTE = (
         "prueba solo se ejecuta en un estudio."
     ),
     response_description=OK,
-    responses=ANALYSIS_RESPONSES,
+    responses=RUN_RESPONSES,
 )
 def backtest(cfg: RunConfigIn, state: AppState = Depends(get_state)) -> BacktestOut:
     return backtest_out(run_without_test(cfg, "El backtest", state))
@@ -133,12 +134,21 @@ class CompareItem(BaseModel):
         default_factory=list, description="Panel «¿Por qué se descartó este par?»."
     )
     blocked_reason: str | None = Field(None, description="Por qué no se simuló (si aplica).")
+    warnings: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Avisos del análisis del par (p. ej. riesgo de base al operar un proxy, datos "
+            "SINTÉTICOS)."
+        ),
+    )
     initial_capital: float = Field(description="Capital inicial de ESTE par.")
     validation_metrics: Metrics | None = Field(
         None, description="Métricas del segmento de VALIDACIÓN (null si no se simuló)."
     )
     validation_error: str | None = Field(
-        None, description="Por qué no se pudo simular la validación (si aplica)."
+        None,
+        title="Error del segmento de validación",
+        description="Por qué no se pudo simular la validación (si aplica).",
     )
     synthetic: bool = Field(False, description="True si el par usa datos SINTÉTICOS.")
     data_origin: DataOrigin | None = Field(None, description="HISTORICO o SINTETICO.")
@@ -167,7 +177,9 @@ def _label(config: RunConfig) -> str:
     return f"{a} / {b}"
 
 
-def _compare_item(index: int, config: RunConfig, data: DataService) -> CompareItem:
+def _compare_item(
+    index: int, config: RunConfig, data: DataService, studies: StudyStore
+) -> CompareItem:
     base: dict[str, Any] = {
         "index": index,
         "label": _label(config),
@@ -177,6 +189,7 @@ def _compare_item(index: int, config: RunConfig, data: DataService) -> CompareIt
     }
     try:
         result = run_pair(config, data, include_test=False)
+        studies.guard_reserved_test(result)  # decisión F25
     except LabError as exc:
         return CompareItem(
             **base,
@@ -193,6 +206,7 @@ def _compare_item(index: int, config: RunConfig, data: DataService) -> CompareIt
         illustrative_banner=an.illustrative_banner,
         discard_reasons=list(an.discard_reasons),
         blocked_reason=blocked_reason(an),
+        warnings=list(an.warnings),
         validation_metrics=validation.metrics if validation is not None else None,
         validation_error=result.segment_errors.get(Segment.VALIDATION),
         synthetic=result.is_synthetic,
@@ -202,16 +216,19 @@ def _compare_item(index: int, config: RunConfig, data: DataService) -> CompareIt
 
 
 def compare_job(
-    configs: list[RunConfig], data: DataService
+    configs: list[RunConfig], data: DataService, studies: StudyStore
 ) -> Callable[[ProgressCallback], CompareResult]:
     """Función del trabajo: un par tras otro, con progreso; nunca reordena."""
 
     def run(report: ProgressCallback) -> CompareResult:
+        # Sin red, el primer par que falla deja el proveedor marcado: los demás pares no repiten
+        # los reintentos con espera (decisión F33); la caché se sigue usando.
+        source = FailFastDataService(data)
         items: list[CompareItem] = []
         n = len(configs)
         for i, config in enumerate(configs):
             report(i / n, f"Analizando el par {i + 1} de {n}: {_label(config)}.")
-            items.append(_compare_item(i, config, data))
+            items.append(_compare_item(i, config, source, studies))
         report(1.0, f"Comparación terminada: {n} pares.")
         return CompareResult(items=items, synthetic=any(it.synthetic for it in items))
 
@@ -230,7 +247,10 @@ def compare_job(
         "por PnL. El error de un par (en español) no detiene a los demás."
     ),
     response_description="Trabajo creado.",
-    responses={k: v for k, v in ERROR_RESPONSES.items() if k in (400, 422, 500)},
+    responses={
+        **{k: v for k, v in ERROR_RESPONSES.items() if k in (422, 500)},
+        400: RUN_400,
+    },
 )
 def compare(req: CompareRequest, state: AppState = Depends(get_state)) -> JobAccepted:
     for i, cfg in enumerate(req.configs):
@@ -240,7 +260,9 @@ def compare(req: CompareRequest, state: AppState = Depends(get_state)) -> JobAcc
             raise exc
     configs = [core_config(cfg) for cfg in req.configs]
     title = "Comparación: " + "; ".join(_label(c) for c in configs)
-    job = state.jobs.submit(COMPARE_KIND, compare_job(configs, state.data), title=title)
+    job = state.jobs.submit(
+        COMPARE_KIND, compare_job(configs, state.data, state.studies), title=title
+    )
     return JobAccepted(
         job_id=job.id,
         status=job.status,

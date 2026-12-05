@@ -222,3 +222,41 @@ def test_cancel_rechecks_status_under_the_lock(client, jobs, monkeypatch):
     done = jobs.get(job.id)
     assert done.status == "completado"
     assert done.cancel_requested is False
+
+
+def test_comparison_result_is_described_in_the_schema(client) -> None:
+    """Regresión: JobOut.result no tenía tipo y CompareResult/CompareItem no estaban en el esquema
+    (la fase 3 genera sus tipos desde backend/openapi.json)."""
+    schemas = client.get("/openapi.json").json()["components"]["schemas"]
+    assert {"CompareResult", "CompareItem", "ErrorBody"} <= set(schemas)
+    result = schemas["JobOut"]["properties"]["result"]
+    refs = [option.get("$ref") for option in result["anyOf"]]
+    assert "#/components/schemas/CompareResult" in refs
+    assert "CompareResult" in result["description"]
+    error = schemas["JobOut"]["properties"]["error"]
+    assert {"$ref": "#/components/schemas/ErrorBody"} in error["anyOf"]
+    assert "synthetic" in schemas["JobSummaryOut"]["properties"]
+
+
+def test_shutdown_stops_running_jobs_at_the_next_checkpoint() -> None:
+    """Regresión: Ctrl+C con comparaciones en curso esperaba a que terminaran (29 s)."""
+    import time
+
+    manager = JobManager(max_workers=1)
+    started = threading.Event()
+
+    def long_job(report):
+        started.set()
+        for i in range(200):  # unos 20 s si nadie lo detiene
+            report(i / 200, f"Par {i + 1} de 200")
+            time.sleep(0.1)
+        return {"ok": True}
+
+    job = manager.submit("prueba", long_job)
+    pending = manager.submit("prueba", long_job)
+    assert started.wait(TIMEOUT)
+    t0 = time.monotonic()
+    manager.shutdown()
+    assert time.monotonic() - t0 < 2.0
+    assert manager.get(job.id).status == "cancelado"
+    assert manager.get(pending.id).status == "cancelado"

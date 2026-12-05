@@ -8,15 +8,12 @@ from __future__ import annotations
 
 import math
 from datetime import date
-from typing import TypeVar
 
 import pandas as pd
 from pydantic import BaseModel, Field, model_validator
 
 from mrlab.domain.errors import ConfigError
 from mrlab.domain.models import Segment
-
-T = TypeVar("T", pd.Series, pd.DataFrame)
 
 
 class SplitConfig(BaseModel):
@@ -82,7 +79,72 @@ def compute_split(index: pd.DatetimeIndex, cfg: SplitConfig | None = None) -> Sa
     )
 
 
-def segment_slice(obj: T, split: SampleSplit, segment: Segment | str) -> T:
+def check_frozen_split(split: SampleSplit, index: pd.DatetimeIndex) -> None:
+    """Verifica que una división congelada sea coherente con las fechas alineadas del par.
+
+    Exige el orden cronológico formación < validación < prueba sin solapamientos (un segmento
+    vacío lleva sus dos fechas en null y 0 observaciones) y que cada ``n_*`` sea el número de
+    fechas alineadas dentro de su segmento. Si no, ``ConfigError`` ``DIVISION_INCOHERENTE``: una
+    división manipulada podría, por ejemplo, declarar como «prueba» la propia formación o mostrar
+    el periodo de prueba como «validación» (secciones 8.1 y 17; decisión F39)."""
+    problems: list[str] = []
+    if split.train_start > split.train_end:
+        problems.append("la formación termina antes de empezar")
+    previous_end = split.train_end
+    for name, start, end, n in (
+        ("validación", split.validation_start, split.validation_end, split.n_validation),
+        ("prueba", split.test_start, split.test_end, split.n_test),
+    ):
+        if (start is None) != (end is None):
+            problems.append(f"la {name} tiene solo una de sus dos fechas")
+            continue
+        if start is None or end is None:
+            if n != 0:
+                problems.append(f"la {name} no tiene fechas pero declara {n} observaciones")
+            continue
+        if start > end:
+            problems.append(f"la {name} termina antes de empezar")
+        if start <= previous_end:
+            problems.append(
+                f"la {name} empieza el {start.isoformat()}, antes de que termine el segmento "
+                f"anterior ({previous_end.isoformat()}): los segmentos deben ir en orden "
+                "cronológico y sin solaparse"
+            )
+        previous_end = max(previous_end, end)
+    if not problems:
+        idx = pd.DatetimeIndex(index)
+        for name, segment, declared in (
+            ("formación", Segment.TRAIN, split.n_train),
+            ("validación", Segment.VALIDATION, split.n_validation),
+            ("prueba", Segment.TEST, split.n_test),
+        ):
+            start, end = split.bounds(segment)
+            actual = (
+                0
+                if start is None or end is None
+                else int(((idx >= pd.Timestamp(start)) & (idx <= pd.Timestamp(end))).sum())
+            )
+            if actual != declared:
+                problems.append(
+                    f"la {name} declara {declared} observaciones, pero los datos tienen {actual} "
+                    "fechas comunes en ese tramo"
+                )
+        if split.n_train < 1:
+            problems.append("la formación no tiene observaciones")
+    if problems:
+        raise ConfigError(
+            "La división congelada (frozen_split) no es coherente con los datos: "
+            + "; ".join(problems)
+            + ". Envía frozen_split = null para que el laboratorio calcule la división con "
+            "analysis.split, o usa la configuración tal como la devolvió el laboratorio.",
+            code="DIVISION_INCOHERENTE",
+            details={"problemas": problems},
+        )
+
+
+def segment_slice[T: (pd.Series, pd.DataFrame)](
+    obj: T, split: SampleSplit, segment: Segment | str
+) -> T:
     """Recorta una serie/DataFrame indexado por fecha al segmento (inclusive)."""
     start, end = split.bounds(Segment(segment))
     if start is None or end is None:

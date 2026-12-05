@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import numpy as np
 import pandas as pd
@@ -237,3 +237,70 @@ def test_tampered_snapshot_fails_and_reloading_the_original_csv_repairs_it(tmp_p
     assert repaired.meta.snapshot_id == sid
     assert repaired.close.tolist() == [1.0, 2.0, 3.0]
     assert service.load_snapshot(sid).close.tolist() == [1.0, 2.0, 3.0]
+
+
+class TodayProvider(CountingProvider):
+    """Proveedor «en línea» cuyos datos llegan hasta ``today`` (y se descargan ese día)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.today = date(2019, 12, 31)
+
+    def get_history(self, symbol: str, start: date, end: date, interval: str = "1d") -> PriceSeries:
+        series = super().get_history(symbol, start, min(end, self.today), interval)
+        retrieved = datetime(self.today.year, self.today.month, self.today.day, 22, tzinfo=UTC)
+        return series.with_meta(retrieved_at=retrieved)
+
+
+def test_future_end_does_not_cover_later_data(tmp_path) -> None:
+    """Regresión: una carga con fin 2030 dejaba una instantánea que «cubría» hasta 2030 y las
+    cargas posteriores servían datos viejos sin descargar ni avisar."""
+    provider = TodayProvider()
+    service = DataService(
+        ProviderRegistry({"fake": provider}),
+        SnapshotCache(tmp_path / "cache"),
+        today=lambda: provider.today,
+    )
+    first = service.load("fake", "KO", date(2019, 1, 1), date(2030, 12, 31))
+    assert first.meta.coverage_end == date(2019, 12, 31)
+    stored = service.cache.get(first.meta.snapshot_id).meta
+    assert stored.requested_end == date(2019, 12, 31)  # no «cubre» hasta 2030
+    # El mismo día, otra carga con fin futuro sale de la caché (sin red).
+    service.load("fake", "KO", date(2019, 1, 1), date(2030, 12, 31))
+    assert len(provider.calls) == 1
+    # Más tarde el proveedor ya tiene datos nuevos: la carga los descarga.
+    provider.today = date(2021, 6, 30)
+    later = service.load("fake", "KO", date(2019, 1, 1), date(2021, 6, 30))
+    assert len(provider.calls) == 2
+    assert later.meta.coverage_end == date(2021, 6, 30)
+    assert later.meta.snapshot_id != first.meta.snapshot_id
+
+
+class BeforeCloseProvider(TodayProvider):
+    """Descarga el día ``today`` antes del cierre: la última barra es la del día anterior."""
+
+    def get_history(self, symbol: str, start: date, end: date, interval: str = "1d") -> PriceSeries:
+        last = self.today - timedelta(days=1) if self.before_close else self.today
+        series = CountingProvider.get_history(self, symbol, start, min(end, last), interval)
+        hour = 15 if self.before_close else 22
+        retrieved = datetime(self.today.year, self.today.month, self.today.day, hour, tzinfo=UTC)
+        return series.with_meta(retrieved_at=retrieved)
+
+
+def test_download_day_without_its_bar_is_not_covered(tmp_path) -> None:
+    """Regresión: descargar el día D antes del cierre dejaba D «cubierto» y una carga posterior
+    con fin D salía de la caché sin la barra de D."""
+    provider = BeforeCloseProvider()
+    provider.today, provider.before_close = date(2021, 7, 6), True
+    service = DataService(
+        ProviderRegistry({"fake": provider}),
+        SnapshotCache(tmp_path / "cache"),
+        today=lambda: provider.today,
+    )
+    first = service.load("fake", "KO", date(2021, 1, 4), date(2021, 7, 6))
+    assert first.meta.coverage_end == date(2021, 7, 5)
+    assert service.cache.get(first.meta.snapshot_id).meta.requested_end == date(2021, 7, 5)
+    provider.today, provider.before_close = date(2021, 7, 7), False
+    again = service.load("fake", "KO", date(2021, 1, 4), date(2021, 7, 6))
+    assert len(provider.calls) == 2  # vuelve a descargar
+    assert again.meta.coverage_end == date(2021, 7, 6)

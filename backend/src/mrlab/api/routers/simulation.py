@@ -2,7 +2,7 @@
 
 CONTRATO:
 - POST /ou/simulate  SimulateRequest {lam, mu, sigma, x0, horizon (≤ MAX_SIM_HORIZON),
-  n_paths (1..500), seed, paths_returned: int = 50 (máx. trayectorias devueltas para dibujar)}
+  n_paths (1..500), seed, paths_returned: int = 50 (0..100: trayectorias devueltas para dibujar)}
   → SimulationOut: el resumen de mrlab.model.ou.simulate_paths_summary calculado con TODAS las
   trayectorias, pero ``paths`` recortado a paths_returned (con n_paths_returned y una nota en
   español); label "SINTÉTICO", synthetic=True, disclaimer. Además, el histograma del tiempo de
@@ -31,6 +31,9 @@ router = APIRouter(tags=["simulación"])
 OK = "Respuesta correcta."
 SYNTHETIC_LABEL = "SINTÉTICO"
 DEFAULT_PATHS_RETURNED = 50
+#: Máximo de trayectorias devueltas para dibujar (decisión F34): 100 × 2.521 puntos ≈ 5 MB de JSON
+#: (≈ 2 MB comprimido). Las estadísticas usan siempre las n_paths trayectorias (hasta 500).
+MAX_PATHS_RETURNED = 100
 #: Número máximo de intervalos del histograma de tiempos de cruce.
 MAX_HIST_BINS = 40
 
@@ -90,10 +93,12 @@ class SimulateRequest(BaseModel):
     paths_returned: int = Field(
         DEFAULT_PATHS_RETURNED,
         ge=0,
-        le=MAX_SIM_PATHS,
+        le=MAX_PATHS_RETURNED,
         description=(
-            "Trayectorias que se devuelven para dibujar (como máximo n_paths). No cambia las "
-            "estadísticas, que usan todas las trayectorias."
+            f"Trayectorias que se devuelven para dibujar (de 0 a {MAX_PATHS_RETURNED}, y como "
+            "máximo n_paths). No cambia las estadísticas, que usan todas las trayectorias. Cada "
+            "trayectoria tiene horizon + 1 puntos: con el horizonte máximo, 100 trayectorias "
+            "ocupan unos 5 MB de JSON (la respuesta se comprime si el cliente lo acepta)."
         ),
     )
 

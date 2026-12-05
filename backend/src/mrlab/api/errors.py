@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import errno
 import logging
 import math
 from pathlib import Path
@@ -46,6 +47,37 @@ NOT_FOUND_CODES = frozenset(
     }
 )
 
+#: Códigos de LabError que significan «el recurso cambió mientras se usaba» → 409.
+CONFLICT_CODES = frozenset({"CSV_EN_CAMBIO"})
+
+#: Qué hacer cuando el proceso no puede escribir en sus carpetas de datos (decisión F35).
+PERMISSION_ADVICE = (
+    "Con Docker en Linux, la carpeta ./data del equipo debe pertenecer al usuario del contenedor: "
+    "pon en .env MRLAB_UID y MRLAB_GID con los valores de «id -u» e «id -g» (dueño de ./data) y "
+    "reconstruye con «docker compose up --build»; si borraste ./data, Docker la vuelve a crear "
+    "como root (créala tú antes de arrancar). Sin Docker, revisa los permisos de la carpeta data/ "
+    "del laboratorio."
+)
+_PERMISSION_ERRNOS = frozenset({errno.EACCES, errno.EPERM, errno.EROFS})
+
+
+def permission_error_payload(exc: OSError, replacements: list[tuple[str, str]]) -> dict[str, Any]:
+    """Error en español para un fallo de permisos al escribir en las carpetas de datos."""
+    where = redact_paths(str(exc.filename), replacements) if exc.filename else None
+    target = f" ({where})" if where else ""
+    return error_payload(
+        "CARPETA_DATOS_SIN_PERMISOS",
+        f"El servidor no puede escribir en su carpeta de datos{target}. {PERMISSION_ADVICE}",
+        {"carpeta": where} if where else {},
+    )
+
+
+def is_permission_error(exc: BaseException) -> bool:
+    return isinstance(exc, OSError) and (
+        isinstance(exc, PermissionError) or exc.errno in _PERMISSION_ERRNOS
+    )
+
+
 #: Segundos sugeridos antes de reintentar cuando el proveedor limita peticiones.
 RETRY_AFTER_SECONDS = 60
 
@@ -57,6 +89,8 @@ def lab_error_status(exc: LabError) -> int:
     """Código HTTP de un error del laboratorio."""
     if exc.code in NOT_FOUND_CODES:
         return 404
+    if exc.code in CONFLICT_CODES:
+        return 409
     if isinstance(exc, ProviderError):
         if exc.code == "LIMITE_PETICIONES":
             return 429
@@ -68,6 +102,29 @@ def lab_error_status(exc: LabError) -> int:
     if isinstance(exc, (DataError, AnalysisBlocked, ModelError)):
         return 422
     return 400
+
+
+class UTF8JSONResponse(JSONResponse):
+    """JSON con ``Content-Type: application/json; charset=utf-8`` (decisión F31).
+
+    Sin ``charset``, Windows PowerShell 5.1 decodifica las respuestas como ISO-8859-1 y las
+    tildes salen rotas («cointegraciÃ³n»). ``media_type`` sigue siendo ``application/json`` para
+    que el esquema OpenAPI no cambie."""
+
+    def init_headers(self, headers: Any = None) -> None:
+        super().init_headers(headers)
+        self.raw_headers = [
+            (k, b"application/json; charset=utf-8")
+            if k == b"content-type" and v == b"application/json"
+            else (k, v)
+            for k, v in self.raw_headers
+        ]
+
+    def render(self, content: Any) -> bytes:
+        try:
+            return super().render(content)
+        except ValueError:  # NaN/±inf: JSON estricto no los admite → null
+            return super().render(json_safe(content))
 
 
 def error_payload(code: str, message: str, details: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -381,26 +438,26 @@ _HTTP_MESSAGES: dict[int, tuple[str, str]] = {
 
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(LabError)
-    async def _lab_error(request: Request, exc: LabError) -> JSONResponse:
+    async def _lab_error(request: Request, exc: LabError) -> UTF8JSONResponse:
         status = lab_error_status(exc)
         headers = {"Retry-After": str(RETRY_AFTER_SECONDS)} if status == 429 else None
         payload = error_payload(exc.code, exc.message, _json_safe(exc.details))
-        return JSONResponse(
+        return UTF8JSONResponse(
             status_code=status,
             content=redact_paths(payload, _replacements_for(request)),
             headers=headers,
         )
 
     @app.exception_handler(RequestValidationError)
-    async def _validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
+    async def _validation_error(_: Request, exc: RequestValidationError) -> UTF8JSONResponse:
         message, items = validation_summary(list(exc.errors()))
-        return JSONResponse(
+        return UTF8JSONResponse(
             status_code=422,
             content=error_payload("PETICION_INVALIDA", message, {"campos": _json_safe(items)}),
         )
 
     @app.exception_handler(StarletteHTTPException)
-    async def _http_error(_: Request, exc: StarletteHTTPException) -> JSONResponse:
+    async def _http_error(_: Request, exc: StarletteHTTPException) -> UTF8JSONResponse:
         detail = exc.detail
         if isinstance(detail, dict) and "code" in detail and "message" in detail:
             # Un router puede lanzar HTTPException(detail={"code", "message", "details"}).
@@ -412,12 +469,22 @@ def register_exception_handlers(app: FastAPI) -> None:
                 exc.status_code, ("ERROR_HTTP", f"Error HTTP {exc.status_code}.")
             )
             payload = error_payload(code, message)
-        return JSONResponse(status_code=exc.status_code, content=payload, headers=exc.headers)
+        return UTF8JSONResponse(status_code=exc.status_code, content=payload, headers=exc.headers)
+
+    @app.exception_handler(OSError)
+    async def _os_error(request: Request, exc: OSError) -> UTF8JSONResponse:
+        if is_permission_error(exc):
+            logger.error("Sin permisos de escritura en %s %s: %s", request.method, request.url, exc)
+            return UTF8JSONResponse(
+                status_code=503,
+                content=permission_error_payload(exc, _replacements_for(request)),
+            )
+        return await _unexpected(request, exc)
 
     @app.exception_handler(Exception)
-    async def _unexpected(request: Request, exc: Exception) -> JSONResponse:
+    async def _unexpected(request: Request, exc: Exception) -> UTF8JSONResponse:
         logger.exception("Error no controlado en %s %s", request.method, request.url.path)
-        return JSONResponse(
+        return UTF8JSONResponse(
             status_code=500,
             content=error_payload(
                 "ERROR_INTERNO",

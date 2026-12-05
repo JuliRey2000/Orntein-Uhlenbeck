@@ -31,6 +31,7 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
+import pandas as pd
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -39,10 +40,17 @@ from mrlab.api.dto import AnalysisOut, RunConfigIn, analysis_out, core_config
 from mrlab.api.errors import RequestValueError
 from mrlab.api.openapi_models import EducationalOut, SeriesMetaOut
 from mrlab.api.routers.data import SeriesQueryIn, load_ref
-from mrlab.api.schemas import ERROR_RESPONSES, ErrorResponse, SeriesOut, clean_float, series_out
+from mrlab.api.schemas import (
+    ERROR_RESPONSES,
+    RUN_400,
+    ErrorResponse,
+    SeriesOut,
+    clean_float,
+    series_out,
+)
 from mrlab.api.state import AppState, get_state
 from mrlab.data.calendar import CLOSE_TIME_MISMATCH_WARNING
-from mrlab.domain.errors import ConfigError
+from mrlab.domain.errors import ConfigError, DataError
 from mrlab.domain.models import AssetClass, DataOrigin, PriceSeries
 from mrlab.reporting.run_config import RunConfig
 from mrlab.stats.correlation import (
@@ -69,6 +77,8 @@ ANALYSIS_RESPONSES: dict[int | str, dict[str, Any]] = {
     429: {"model": ErrorResponse, "description": "El proveedor limitó las peticiones"},
     503: {"model": ErrorResponse, "description": "Sin conexión con el proveedor de datos"},
 }
+#: Operaciones que ejecutan un par: su 400 documenta los códigos del periodo de prueba.
+RUN_RESPONSES: dict[int | str, dict[str, Any]] = {**ANALYSIS_RESPONSES, 400: RUN_400}
 
 
 def study_only_error(where: str) -> ConfigError:
@@ -83,11 +93,16 @@ def study_only_error(where: str) -> ConfigError:
 
 
 def run_without_test(cfg: RunConfigIn, where: str, state: AppState) -> RunResult:
-    """``run_pair`` sin la prueba; ``include_test=True`` → 400 PRUEBA_SOLO_EN_ESTUDIO."""
+    """``run_pair`` sin la prueba; ``include_test=True`` → 400 PRUEBA_SOLO_EN_ESTUDIO.
+
+    El resultado nunca muestra el periodo de prueba de un estudio del mismo par cuya prueba aún
+    no se ejecutó (400 PERIODO_DE_PRUEBA_RESERVADO; decisión F25)."""
     if cfg.include_test:
         raise study_only_error(where)
     config: RunConfig = core_config(cfg)
-    return run_pair(config, state.data, include_test=False)
+    result = run_pair(config, state.data, include_test=False)
+    state.studies.guard_reserved_test(result)
+    return result
 
 
 # --------------------------------------------------------------------------- correlaciones
@@ -240,13 +255,25 @@ def correlations(req: CorrelationRequest, state: AppState = Depends(get_state)) 
     matrix = correlation_matrix(closes)
     i, j = req.pair or [0, 1]
     la, lb = labels[i], labels[j]
-    norm = normalized_prices(closes)
-    rolling = rolling_correlation(closes[la], closes[lb], req.window)
     # Log-rendimientos del par sobre SUS fechas comunes (la base 100 no cambia los rendimientos).
-    returns = np.log(normalized_prices({la: closes[la], lb: closes[lb]})).diff().iloc[1:]
+    # Si el par elegido no tiene fechas comunes → 422 (DataError en español).
+    pair_norm = normalized_prices({la: closes[la], lb: closes[lb]})
+    rolling = rolling_correlation(closes[la], closes[lb], req.window)
+    returns = np.log(pair_norm).diff().iloc[1:]
     ra, rb = returns[la], returns[lb]
-    classes = {s.meta.asset.asset_class for s in loaded}
     warnings = []
+    try:
+        norm = normalized_prices(closes)
+    except DataError:
+        # La matriz es por pares: que una serie no comparta fechas con TODAS no impide el resto.
+        norm = pd.DataFrame({lab: pd.Series(dtype=float) for lab in labels})
+        warnings.append(
+            "Las series no tienen ninguna fecha común a TODAS, así que no se muestran los precios "
+            "en base 100. La matriz usa las fechas comunes de cada par (las celdas sin fechas "
+            "comunes quedan vacías) y la correlación móvil y los rendimientos usan las del par "
+            "elegido."
+        )
+    classes = {s.meta.asset.asset_class for s in loaded}
     if AssetClass.CRYPTO in classes and classes != {AssetClass.CRYPTO}:
         warnings.append(CLOSE_TIME_MISMATCH_WARNING)
     synthetic = any(s.is_synthetic for s in loaded)
@@ -296,7 +323,7 @@ def correlations(req: CorrelationRequest, state: AppState = Depends(get_state)) 
         "prueba: include_test = true responde 400 (la prueba solo se ejecuta en un estudio)."
     ),
     response_description=OK,
-    responses=ANALYSIS_RESPONSES,
+    responses=RUN_RESPONSES,
 )
 def analyze(cfg: RunConfigIn, state: AppState = Depends(get_state)) -> AnalysisOut:
     return analysis_out(run_without_test(cfg, "El análisis de un par", state))

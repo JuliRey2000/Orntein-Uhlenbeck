@@ -29,9 +29,16 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-RUN groupadd --system --gid "${MRLAB_GID}" mrlab \
-    && useradd --system --uid "${MRLAB_UID}" --gid mrlab --home-dir /app \
-       --shell /usr/sbin/nologin mrlab
+# El grupo o el uid pueden existir ya en la imagen base (p. ej. gid 20 «staff» en macOS o 100
+# «users»): se reutiliza el grupo y se permite un uid repetido. Root (0) se rechaza: la imagen
+# corre sin privilegios (decisión F36).
+RUN if [ "${MRLAB_UID}" = "0" ] || [ "${MRLAB_GID}" = "0" ]; then \
+        echo "MRLAB_UID y MRLAB_GID no pueden ser 0 (root): la API corre sin privilegios. Usa los valores de «id -u» e «id -g» de tu usuario (dueño de ./data)." >&2; \
+        exit 1; \
+    fi \
+    && (getent group "${MRLAB_GID}" >/dev/null || groupadd --system --gid "${MRLAB_GID}" mrlab) \
+    && useradd --system --non-unique --uid "${MRLAB_UID}" --gid "${MRLAB_GID}" \
+       --home-dir /app --shell /usr/sbin/nologin mrlab
 
 # Dependencias con versiones fijadas (reproducibilidad), luego el paquete sin resolver de nuevo.
 COPY requirements.lock ./
@@ -44,14 +51,16 @@ RUN pip install --no-deps . && rm -rf ./src ./build
 COPY providers.toml ./providers.toml
 
 RUN mkdir -p /app/data/cache /app/data/studies /app/data/uploads \
-    && chown -R mrlab:mrlab /app/data
+    && chown -R "${MRLAB_UID}:${MRLAB_GID}" /app/data
 
 USER mrlab
 
 EXPOSE 8000
 
-# Sin curl en la imagen slim: la comprobación usa Python (y no pasa por ningún proxy).
+# Sin curl en la imagen slim: la comprobación usa Python (y no pasa por ningún proxy). El
+# contenedor solo está sano si /api/health dice «ok»: «degradado» = no puede escribir en /app/data
+# (p. ej. MRLAB_UID/MRLAB_GID distintos del dueño de ./data; decisión F35).
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-    CMD ["python", "-c", "import sys, urllib.request as u; o = u.build_opener(u.ProxyHandler({})); sys.exit(0 if o.open('http://127.0.0.1:8000/api/health', timeout=4).status == 200 else 1)"]
+    CMD ["python", "-c", "import json, sys, urllib.request as u; o = u.build_opener(u.ProxyHandler({})); sys.exit(0 if json.load(o.open('http://127.0.0.1:8000/api/health', timeout=4)).get('status') == 'ok' else 1)"]
 
 CMD ["uvicorn", "mrlab.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]

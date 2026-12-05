@@ -12,13 +12,16 @@ Los resultados nunca contienen NaN ni infinitos (se envían como null).
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException, Path
-from pydantic import ConfigDict
+from pydantic import ConfigDict, Field
 
 from mrlab.api.errors import json_safe, redact_paths, server_path_replacements
 from mrlab.api.jobs import Job, JobSummary
 from mrlab.api.openapi_models import describe
-from mrlab.api.schemas import ERROR_RESPONSES, ErrorResponse
+from mrlab.api.routers.backtest import CompareResult
+from mrlab.api.schemas import ERROR_RESPONSES, ErrorBody, ErrorResponse
 from mrlab.api.state import AppState, get_state
 from mrlab.domain.errors import ConfigError
 
@@ -40,8 +43,12 @@ JOB_FIELDS = {
     "started_at": "Inicio de la ejecución (UTC).",
     "finished_at": "Fin de la ejecución (UTC).",
     "cancel_requested": "True si se pidió cancelarlo mientras se ejecutaba.",
-    "result": "Resultado (solo si está completado).",
+    "result": (
+        "Resultado (solo si está completado). Para kind = «comparacion»: CompareResult, con una "
+        "fila por par en el orden de la petición."
+    ),
     "error": "Error en español {code, message, details} si terminó con error (sin trazas).",
+    "synthetic": "True si el resultado usa datos SINTÉTICOS (null mientras no termina).",
 }
 
 
@@ -50,11 +57,18 @@ class JobOut(Job):
 
     model_config = ConfigDict(json_schema_extra=describe(JOB_FIELDS))
 
+    # Único tipo de trabajo por ahora: la comparación de pares (kind = «comparacion»). Con más
+    # tipos, el resultado pasará a ser una unión discriminada por ``kind``.
+    result: CompareResult | dict[str, Any] | None = Field(None, union_mode="left_to_right")
+    error: ErrorBody | None = None
+
 
 class JobSummaryOut(JobSummary):
     """Resumen de un trabajo (sin el resultado)."""
 
     model_config = ConfigDict(json_schema_extra=describe(JOB_FIELDS))
+
+    error: ErrorBody | None = None
 
 
 JOB_ID = Path(..., min_length=1, max_length=64, description="Identificador del trabajo.")

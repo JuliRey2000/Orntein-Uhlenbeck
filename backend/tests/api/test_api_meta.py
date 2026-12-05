@@ -299,3 +299,40 @@ def test_fake_yahoo_is_used_without_network(client, fake_yahoo: FakeYahoo):
     client.get("/api/health")
     client.get("/api/providers")
     assert fake_yahoo.calls == []
+
+
+def test_health_reports_unwritable_data_folders(client, lab_settings, monkeypatch):
+    """Regresión: con ./data sin permisos (Docker en Linux), /api/health decía «ok» y el
+    contenedor quedaba «healthy» mientras toda escritura daba 500 genérico."""
+    import json
+    import os
+
+    from mrlab.api.routers import meta
+
+    real_access = os.access
+    cache = str(lab_settings.cache_dir.parent)
+
+    def no_write(path, mode, *args, **kwargs):
+        return False if str(path) == cache else real_access(path, mode, *args, **kwargs)
+
+    lab_settings.cache_dir.parent.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(meta.os, "access", no_write)
+    body = client.get("/api/health").json()
+    assert body["status"] == "degradado"
+    assert body["problems"] and "MRLAB_UID" in body["problems"][0]
+    assert str(lab_settings.cache_dir) not in json.dumps(body)
+
+
+def test_permission_error_is_spanish_503(client, lab_settings, monkeypatch):
+    from mrlab.data.cache import SnapshotCache
+
+    def denied(self, series):
+        raise PermissionError(13, "Permission denied", str(lab_settings.cache_dir))
+
+    monkeypatch.setattr(SnapshotCache, "put", denied)
+    r = client.post("/api/data/synthetic", json={})
+    assert r.status_code == 503
+    err = r.json()["error"]
+    assert err["code"] == "CARPETA_DATOS_SIN_PERMISOS"
+    assert "MRLAB_GID" in err["message"] and "[caché del servidor]" in err["message"]
+    assert str(lab_settings.cache_dir) not in r.text and "Permission denied" not in r.text

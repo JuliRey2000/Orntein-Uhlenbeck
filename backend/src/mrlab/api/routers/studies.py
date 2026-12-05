@@ -38,16 +38,22 @@ from mrlab.analysis.pair_pipeline import AnalysisConfig
 from mrlab.api.dto import (
     ANALYSIS_FIELDS,
     STRATEGY_EXTRA_FIELDS,
+    AnalysisConfigIn,
     BacktestOut,
+    CostParamsIn,
     RunConfigIn,
+    StrategyParamsIn,
     backtest_out,
     core_config,
+    to_core,
 )
 from mrlab.api.errors import json_safe, validation_summary
-from mrlab.api.routers.analysis import ANALYSIS_RESPONSES
+from mrlab.api.openapi_models import EducationalOut
+from mrlab.api.routers.analysis import RUN_RESPONSES
 from mrlab.api.routers.exports import ZIP_DESCRIPTION, ZIP_RESPONSES, zip_response
-from mrlab.api.schemas import ERROR_RESPONSES
+from mrlab.api.schemas import ERROR_RESPONSES, RUN_400
 from mrlab.api.state import AppState, get_state
+from mrlab.domain.models import DataOrigin
 from mrlab.reporting.run_config import RunConfig
 from mrlab.strategy.params import CostParams, StrategyParams
 from mrlab.studies import STUDY_RULE_NOTE, Study, contamination_text
@@ -57,6 +63,8 @@ router = APIRouter(tags=["estudios"])
 OK = "Respuesta correcta."
 STUDY_ID = Path(..., description="Identificador del estudio (32 caracteres hexadecimales).")
 STUDY_RESPONSES = {k: v for k, v in ERROR_RESPONSES.items() if k in (400, 404, 422, 500)}
+#: Ejecutar o exportar un estudio: su 400 documenta los códigos del periodo de prueba.
+STUDY_RUN_RESPONSES = {**STUDY_RESPONSES, 400: RUN_400}
 
 
 # --------------------------------------------------------------------------- modelos
@@ -89,9 +97,10 @@ class StudyDocOut(Study):
     )
 
 
-class StudyOut(BaseModel):
+class StudyOut(EducationalOut):
     """Estudio con el estado de su prueba."""
 
+    data_origin: DataOrigin = Field(description="HISTORICO o SINTETICO (datos del estudio).")
     study: StudyDocOut = Field(description="Estudio completo.")
     test_viewed: bool = Field(description="True si la prueba ya se ejecutó (y se vio).")
     contaminated: bool = Field(description="True si la prueba está contaminada (permanente).")
@@ -113,11 +122,14 @@ class StudySummaryOut(BaseModel):
     updated_at: datetime = Field(description="Última modificación (UTC).")
     test_viewed: bool = Field(description="True si la prueba ya se ejecutó.")
     contaminated: bool = Field(description="True si la prueba está contaminada.")
+    synthetic: bool = Field(description="True si el estudio usa datos SINTÉTICOS.")
+    data_origin: DataOrigin = Field(description="HISTORICO o SINTETICO.")
 
 
-class StudyTestOut(BaseModel):
+class StudyTestOut(EducationalOut):
     """Resultado de ejecutar la prueba de un estudio."""
 
+    data_origin: DataOrigin = Field(description="HISTORICO o SINTETICO (datos del estudio).")
     study: StudyOut = Field(description="Estudio actualizado (con la ejecución registrada).")
     backtest: BacktestOut = Field(
         description="Backtest con los segmentos de formación, validación y PRUEBA."
@@ -180,8 +192,15 @@ class StudyUpdate(BaseModel):
 # --------------------------------------------------------------------------- utilidades
 
 
+def _origin(study: Study) -> DataOrigin:
+    return study.config.data_origin or DataOrigin.HISTORICAL
+
+
 def study_out(study: Study, warning: str | None = None) -> StudyOut:
+    origin = _origin(study)
     return StudyOut(
+        synthetic=origin == DataOrigin.SYNTHETIC,
+        data_origin=origin,
         study=StudyDocOut.model_validate(study.model_dump()),
         test_viewed=study.test_viewed,
         contaminated=study.contaminated,
@@ -191,15 +210,22 @@ def study_out(study: Study, warning: str | None = None) -> StudyOut:
     )
 
 
-def _merge(section: str, current: BaseModel, patch: BaseModel | None, cls: type[BaseModel]) -> Any:
-    """Sección actual + campos enviados, validada completa (errores 422 en español)."""
+def _merge(
+    section: str,
+    current: BaseModel,
+    patch: BaseModel | None,
+    cls: type[BaseModel],
+    core: type[BaseModel],
+) -> Any:
+    """Sección actual + campos enviados, validada completa con la entrada de la API ``cls``
+    (valores finitos; errores 422 en español) y convertida a la clase del núcleo ``core``."""
     if patch is None:
         return None
     changes = patch.model_dump(exclude_unset=True)
     if not changes:
         return None
     try:
-        return cls.model_validate({**current.model_dump(), **changes})
+        return to_core(cls.model_validate({**current.model_dump(), **changes}), core)
     except ValidationError as exc:
         errors = [{**e, "loc": (section, *e.get("loc", ()))} for e in exc.errors()]
         message, items = validation_summary(errors)
@@ -228,7 +254,7 @@ def _merge(section: str, current: BaseModel, patch: BaseModel | None, cls: type[
         "(include_test = false; si no → 400)."
     ),
     response_description="Estudio creado.",
-    responses=ANALYSIS_RESPONSES,
+    responses=RUN_RESPONSES,
 )
 def create_study(req: StudyCreate, state: AppState = Depends(get_state)) -> StudyOut:
     config: RunConfig = core_config(req.config)
@@ -253,6 +279,8 @@ def list_studies(state: AppState = Depends(get_state)) -> list[StudySummaryOut]:
             updated_at=s.updated_at,
             test_viewed=s.test_viewed,
             contaminated=s.contaminated,
+            synthetic=_origin(s) == DataOrigin.SYNTHETIC,
+            data_origin=_origin(s),
         )
         for s in state.studies.list()
     ]
@@ -292,9 +320,9 @@ def update_study(
 ) -> StudyOut:
     before = state.studies.get(study_id)
     current = before.config
-    strategy = _merge("strategy", current.strategy, req.strategy, StrategyParams)
-    costs = _merge("costs", current.costs, req.costs, CostParams)
-    analysis = _merge("analysis", current.analysis, req.analysis, AnalysisConfig)
+    strategy = _merge("strategy", current.strategy, req.strategy, StrategyParamsIn, StrategyParams)
+    costs = _merge("costs", current.costs, req.costs, CostParamsIn, CostParams)
+    analysis = _merge("analysis", current.analysis, req.analysis, AnalysisConfigIn, AnalysisConfig)
     study = state.studies.update_config(study_id, strategy=strategy, costs=costs, analysis=analysis)
     warning = None
     if len(study.changes) > len(before.changes) and study.changes[-1].after_test:
@@ -318,12 +346,14 @@ def update_study(
         "bloqueada para el par (p. ej. OU no válido), responde 422 y no registra nada."
     ),
     response_description=OK,
-    responses=STUDY_RESPONSES,
+    responses=STUDY_RUN_RESPONSES,
 )
 def run_study_test(study_id: str = STUDY_ID, state: AppState = Depends(get_state)) -> StudyTestOut:
     study, result = state.studies.run_test(study_id, state.data)
     out = study_out(study)
     return StudyTestOut(
+        synthetic=out.synthetic or result.is_synthetic,
+        data_origin=result.data_origin,
         study=out,
         backtest=backtest_out(result),
         contaminated=study.contaminated,
@@ -344,7 +374,7 @@ def run_study_test(study_id: str = STUDY_ID, state: AppState = Depends(get_state
     response_description=ZIP_DESCRIPTION,
     responses={
         200: ZIP_RESPONSES[200],
-        **{k: v for k, v in ERROR_RESPONSES.items() if k in (400, 404, 422, 500)},
+        **STUDY_RUN_RESPONSES,
     },
 )
 def export_study(

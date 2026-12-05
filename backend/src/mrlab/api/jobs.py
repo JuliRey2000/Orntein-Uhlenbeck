@@ -10,7 +10,8 @@
   primero), ``cancel(job_id)`` (solo si está pendiente; si ya corre, marca ``cancel_requested`` y
   el callback ``report`` lanza ``JobCancelled`` en la siguiente llamada).
 - Retención: guarda como máximo ``max_jobs`` (default 200) trabajos terminados; los más viejos se
-  descartan. Thread-safe (lock). ``shutdown()`` cancela los pendientes y espera a los activos.
+  descartan. Thread-safe (lock). ``shutdown()`` cancela los pendientes y pide detener los
+  activos (se detienen en su siguiente punto de control).
 - Marcas de tiempo UTC (``created_at``, ``started_at``, ``finished_at``) en ISO.
 """
 
@@ -26,6 +27,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from mrlab.api.errors import is_permission_error, permission_error_payload
 from mrlab.domain.errors import ConfigError, DataError, LabError
 
 logger = logging.getLogger("mrlab.jobs")
@@ -60,6 +62,8 @@ class Job(BaseModel):
     cancel_requested: bool = False
     result: Any = None
     error: dict[str, Any] | None = None
+    #: True/False según el resultado (``result["synthetic"]``); None mientras no termina.
+    synthetic: bool | None = None
 
 
 class JobSummary(BaseModel):
@@ -74,6 +78,7 @@ class JobSummary(BaseModel):
     created_at: datetime
     finished_at: datetime | None = None
     error: dict[str, Any] | None = Field(default=None)
+    synthetic: bool | None = None
 
 
 class JobManager:
@@ -121,11 +126,13 @@ class JobManager:
             result = fn(report)
             if isinstance(result, BaseModel):
                 result = result.model_dump(mode="json")
+            synthetic = result.get("synthetic") if isinstance(result, dict) else None
             self._update(
                 job_id,
                 status="completado",
                 progress=1.0,
                 result=result,
+                synthetic=bool(synthetic) if synthetic is not None else None,
                 finished_at=_now(),
                 message="Trabajo completado.",
             )
@@ -136,6 +143,15 @@ class JobManager:
         except LabError as exc:
             self._update(
                 job_id, status="error", error=exc.to_dict(), finished_at=_now(), message=exc.message
+            )
+        except OSError as exc:
+            if not is_permission_error(exc):
+                logger.exception("Error no controlado en el trabajo %s", job_id)
+                self._fail(job_id)
+                return
+            error = permission_error_payload(exc, [])["error"]
+            self._update(
+                job_id, status="error", error=error, finished_at=_now(), message=error["message"]
             )
         except Exception:  # noqa: BLE001 - nunca exponer la traza al cliente
             logger.exception("Error no controlado en el trabajo %s", job_id)
@@ -149,6 +165,15 @@ class JobManager:
         finally:
             with self._lock:
                 self._prune()
+
+    def _fail(self, job_id: str) -> None:
+        self._update(
+            job_id,
+            status="error",
+            finished_at=_now(),
+            error={"code": "ERROR_INTERNO", "message": INTERNAL_ERROR_MESSAGE, "details": {}},
+            message=INTERNAL_ERROR_MESSAGE,
+        )
 
     # ------------------------------------------------------------------ API pública
 
@@ -223,6 +248,17 @@ class JobManager:
         return self.get(job_id)
 
     def shutdown(self) -> None:
+        """Detiene el gestor: cancela los pendientes y pide detener los que están en curso (se
+        detienen en su siguiente punto de control, p. ej. entre dos pares de una comparación), en
+        lugar de esperar a que terminen (decisión F38)."""
+        with self._lock:
+            running = [j for j in self._jobs.values() if j.status == "en_curso"]
+            for job in running:
+                self._jobs[job.id] = job.model_copy(update={"cancel_requested": True})
+        if running:
+            logger.warning(
+                "Deteniendo el servidor: cancelando %d trabajo(s) en curso…", len(running)
+            )
         self._executor.shutdown(wait=True, cancel_futures=True)
         with self._lock:
             for job_id, job in list(self._jobs.items()):

@@ -67,7 +67,7 @@ from mrlab.data.providers.synthetic import (
     SyntheticScenario,
     effective_params,
 )
-from mrlab.data.service import DataService
+from mrlab.data.service import DataService, FailFastDataService
 from mrlab.data.validation import MIN_TRAIN_OBS, validate_pair
 from mrlab.domain.errors import ConfigError, LabError
 from mrlab.domain.models import (
@@ -86,6 +86,10 @@ CHUNK_BYTES = 64 * 1024
 #: Margen sobre el límite del archivo para la cabecera Content-Length (campos y separadores).
 MULTIPART_OVERHEAD = 64 * 1024
 SYNTHETIC_LABEL = "SINTÉTICO"
+#: Rango de la primera fecha de un par SINTÉTICO: con el máximo de observaciones, la última fecha
+#: queda muy dentro del calendario que admiten pandas y Python (antes, 9999-01-01 daba un 500).
+MIN_SYNTHETIC_START = date(1900, 1, 1)
+MAX_SYNTHETIC_START = date(2100, 12, 31)
 
 _csv_lock = threading.Lock()
 
@@ -369,7 +373,15 @@ class SyntheticRequest(BaseModel):
         description=f"Escenario: {_values(SyntheticScenario)}.",
     )
     n_obs: int = Field(1500, ge=2, le=MAX_OBS, description="Observaciones (días hábiles).")
-    start: date = Field(date(2018, 1, 1), description="Primera fecha (lunes a viernes).")
+    start: date = Field(
+        date(2018, 1, 1),
+        ge=MIN_SYNTHETIC_START,
+        le=MAX_SYNTHETIC_START,
+        description=(
+            "Primera fecha (lunes a viernes), entre "
+            f"{MIN_SYNTHETIC_START.isoformat()} y {MAX_SYNTHETIC_START.isoformat()}."
+        ),
+    )
     seed: int = Field(7, ge=0, le=2**63 - 1, description="Semilla (entero ≥ 0): reproducible.")
     alpha: float = Field(
         0.0, allow_inf_nan=False, description="α de la relación log A = α + β·log B + X."
@@ -484,6 +496,7 @@ def load_data(req: LoadRequest, state: AppState = Depends(get_state)) -> LoadRes
     name = req.provider or state.registry.default_name or ""
     source = state.registry.get(name)
     always_reload = bool(getattr(source, "always_reload", False))
+    data = FailFastDataService(state.data)  # sin red: un solo intento con reintentos (F33)
     loaded = []
     errors: list[SymbolErrorOut] = []
     cached: list[str] = []
@@ -493,9 +506,9 @@ def load_data(req: LoadRequest, state: AppState = Depends(get_state)) -> LoadRes
             hit = (
                 not req.refresh
                 and not always_reload
-                and state.data.find_covering(name, sym, req.start, req.end) is not None
+                and data.find_covering(name, sym, req.start, req.end) is not None
             )
-            series = state.data.load(name, sym, req.start, req.end, refresh=req.refresh)
+            series = data.load(name, sym, req.start, req.end, refresh=req.refresh)
         except LabError as exc:
             first_error = first_error or exc
             errors.append(
@@ -520,12 +533,20 @@ def load_data(req: LoadRequest, state: AppState = Depends(get_state)) -> LoadRes
             cached.append(sym)
     if not loaded and first_error is not None:
         raise first_error
+    notices = _load_notices(loaded)
+    today = state.data.today()
+    if req.end > today:
+        notices.append(
+            f"La fecha de fin ({req.end.isoformat()}) es posterior a hoy ({today.isoformat()}): "
+            "se cargan los datos disponibles hasta hoy. Una carga posterior volverá a descargar "
+            "para incluir los días nuevos (la instantánea de hoy no los cubre)."
+        )
     return LoadResponse(
         series=loaded,  # type: ignore[arg-type]
         errors=errors,
         cached=cached,
         synthetic=any(m.is_synthetic for m in loaded),
-        notices=_load_notices(loaded),
+        notices=notices,
     )
 
 
@@ -688,9 +709,10 @@ def generate_synthetic(req: SyntheticRequest, state: AppState = Depends(get_stat
     params = SyntheticPairParams(**req.model_dump(exclude_unset=True))
     effective = effective_params(params)
     name, provider = _synthetic_provider(state)
-    sym_a, sym_b = provider.register(params)
+    # Fechas antes de registrar: un error no deja un par registrado a medias.
     dates = pd.bdate_range(start=effective.start, periods=effective.n_obs)
     start, end = dates[0].date(), dates[-1].date()
+    sym_a, sym_b = provider.register(params)
     series_a = state.data.load(name, sym_a, start, end)
     series_b = state.data.load(name, sym_b, start, end)
     note = (

@@ -33,7 +33,7 @@ reversión a la media. Por eso:
 
 ## 1. Entorno y stack
 
-- **Backend:** Python 3.11+, FastAPI, pandas, NumPy, SciPy, statsmodels, pydantic v2.
+- **Backend:** Python 3.12+ (antes 3.11+; ver la decisión F28), FastAPI, pandas, NumPy, SciPy, statsmodels, pydantic v2.
 - **Frontend:** React + TypeScript + Vite, Plotly (`react-plotly.js`), UI ligera (Tailwind).
 - **Pruebas:** pytest (backend), Vitest (frontend, al menos utilidades de formato y estado).
 - **Arranque:** `docker compose up` levanta todo. `Makefile` con `make install`,

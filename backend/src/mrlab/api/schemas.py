@@ -47,6 +47,20 @@ ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     502: {"model": ErrorResponse, "description": "Fallo del proveedor de datos externo"},
 }
 
+#: 400 de las operaciones que ejecutan un par (análisis, backtest, exportación, estudios).
+RUN_400: dict[str, Any] = {
+    "model": ErrorResponse,
+    "description": (
+        "Configuración o petición inválida. Códigos propios del periodo de prueba: "
+        "PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no "
+        "ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un "
+        "estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o "
+        "validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y "
+        "PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos "
+        "errores llegan en el campo error de cada fila."
+    ),
+}
+
 
 class Educational(BaseModel):
     """Campos comunes a toda respuesta con resultados."""

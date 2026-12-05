@@ -331,7 +331,11 @@ class SnapshotCache:
                 f"La instantánea «{snapshot_id}» de la caché está dañada y no se puede leer "
                 f"({path}). {_REGENERATE}",
                 code=CORRUPT,
-                details={"snapshot_id": snapshot_id, "path": str(path), "error": str(exc)[:300]},
+                details={
+                    "snapshot_id": snapshot_id,
+                    "path": str(path),
+                    "error_tipo": type(exc).__name__,
+                },
             ) from exc
         if actual != snapshot_id or meta.snapshot_id != snapshot_id:
             raise DataError(

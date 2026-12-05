@@ -12,7 +12,7 @@
           "meta"
         ],
         "summary": "Estado del servicio",
-        "description": "Comprueba que la API responde y devuelve la versión del laboratorio y del código.",
+        "description": "Comprueba que la API responde y que puede escribir en sus carpetas de datos (caché, estudios y archivos subidos), y devuelve la versión del laboratorio y del código. Si alguna carpeta no se puede escribir, «status» es «degradado» y «problems» explica qué hacer (la comprobación de Docker marca entonces el contenedor como no saludable).",
         "operationId": "health_api_health_get",
         "responses": {
           "200": {
@@ -650,6 +650,26 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "CUERPO_DEMASIADO_GRANDE: el cuerpo JSON supera 1 MB (decisión F30).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -715,6 +735,26 @@
           },
           "500": {
             "description": "Error interno inesperado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "CUERPO_DEMASIADO_GRANDE: el cuerpo JSON supera 1 MB (decisión F30).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1025,6 +1065,26 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "CUERPO_DEMASIADO_GRANDE: el cuerpo JSON supera 1 MB (decisión F30).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -1100,6 +1160,16 @@
           },
           "413": {
             "description": "El archivo supera el tamaño máximo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1209,6 +1279,26 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "CUERPO_DEMASIADO_GRANDE: el cuerpo JSON supera 1 MB (decisión F30).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -1243,7 +1333,7 @@
             }
           },
           "400": {
-            "description": "Configuración o petición inválida",
+            "description": "Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos errores llegan en el campo error de cada fila.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1304,6 +1394,26 @@
           },
           "503": {
             "description": "Sin conexión con el proveedor de datos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "CUERPO_DEMASIADO_GRANDE: el cuerpo JSON supera 1 MB (decisión F30).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1373,6 +1483,26 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "CUERPO_DEMASIADO_GRANDE: el cuerpo JSON supera 1 MB (decisión F30).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -1407,7 +1537,7 @@
             }
           },
           "400": {
-            "description": "Configuración o petición inválida",
+            "description": "Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos errores llegan en el campo error de cada fila.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1475,6 +1605,26 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "CUERPO_DEMASIADO_GRANDE: el cuerpo JSON supera 1 MB (decisión F30).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -1508,16 +1658,6 @@
               }
             }
           },
-          "400": {
-            "description": "Configuración o petición inválida",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
           "422": {
             "description": "Datos no válidos o análisis bloqueado",
             "content": {
@@ -1530,6 +1670,36 @@
           },
           "500": {
             "description": "Error interno inesperado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos errores llegan en el campo error de cada fila.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "CUERPO_DEMASIADO_GRANDE: el cuerpo JSON supera 1 MB (decisión F30).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1605,7 +1775,7 @@
             }
           },
           "400": {
-            "description": "Configuración o petición inválida",
+            "description": "Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos errores llegan en el campo error de cada fila.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1666,6 +1836,26 @@
           },
           "503": {
             "description": "Sin conexión con el proveedor de datos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "CUERPO_DEMASIADO_GRANDE: el cuerpo JSON supera 1 MB (decisión F30).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1814,6 +2004,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -1899,6 +2099,26 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "CUERPO_DEMASIADO_GRANDE: el cuerpo JSON supera 1 MB (decisión F30).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -1936,7 +2156,7 @@
             }
           },
           "400": {
-            "description": "Configuración o petición inválida",
+            "description": "Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos errores llegan en el campo error de cada fila.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1967,6 +2187,16 @@
           },
           "500": {
             "description": "Error interno inesperado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2024,7 +2254,7 @@
             }
           },
           "400": {
-            "description": "Configuración o petición inválida",
+            "description": "Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos errores llegan en el campo error de cada fila.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2097,7 +2327,7 @@
             }
           },
           "400": {
-            "description": "Configuración o petición inválida",
+            "description": "Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos errores llegan en el campo error de cada fila.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2165,6 +2395,26 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "CUERPO_DEMASIADO_GRANDE: el cuerpo JSON supera 1 MB (decisión F30).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -2175,7 +2425,7 @@
           "exportación"
         ],
         "summary": "Reproducir un run_config.json (ZIP)",
-        "description": "Reproduce exactamente un análisis exportado a partir de su run_config.json, usando SOLO las instantáneas de la caché local (nunca descarga): con la misma caché, el ZIP es idéntico byte a byte al original. Si falta una instantánea responde 404 (SNAPSHOT_NO_ENCONTRADO). Un archivo modificado después de exportarlo se rechaza. Si el run_config.json incluía la prueba ya ejecutada, se reproduce tal cual (no es una nueva evaluación) y conserva su marca de prueba contaminada.",
+        "description": "Reproduce exactamente un análisis exportado a partir de su run_config.json, usando SOLO las instantáneas de la caché local (nunca descarga): con la misma caché, el ZIP es idéntico byte a byte al original. Si falta una instantánea responde 404 (SNAPSHOT_NO_ENCONTRADO). Un archivo modificado después de exportarlo se rechaza. Un run_config.json que incluye la prueba solo se reproduce si un estudio de este servidor registra esa ejecución de la prueba (si no → 400 PRUEBA_SOLO_EN_ESTUDIO): no es una evaluación nueva, y la marca de prueba contaminada y su motivo salen del registro del estudio, no del archivo. En ese caso el ZIP es el mismo que exporta el estudio.",
         "operationId": "replay_api_runs_replay_post",
         "requestBody": {
           "content": {
@@ -2200,7 +2450,7 @@
             }
           },
           "400": {
-            "description": "Configuración o petición inválida",
+            "description": "Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos errores llegan en el campo error de cada fila.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2241,6 +2491,16 @@
           },
           "413": {
             "description": "El archivo supera el tamaño máximo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2282,7 +2542,7 @@
             }
           },
           "400": {
-            "description": "Configuración o petición inválida",
+            "description": "Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos errores llegan en el campo error de cada fila.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2323,6 +2583,16 @@
           },
           "413": {
             "description": "El archivo supera el tamaño máximo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2501,6 +2771,16 @@
           },
           "500": {
             "description": "Error interno inesperado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29).",
             "content": {
               "application/json": {
                 "schema": {
@@ -3427,6 +3707,14 @@
             ],
             "title": "Test Contaminated",
             "description": "Prueba contaminada (null si la prueba no se simuló)"
+          },
+          "analysis_warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Analysis Warnings",
+            "description": "Avisos del análisis del par que afectan a la lectura del backtest (p. ej. riesgo de base al operar un proxy, fechas excluidas al alinear, datos SINTÉTICOS)"
           }
         },
         "type": "object",
@@ -3860,6 +4148,182 @@
         "title": "ColumnsOut",
         "description": "Tabla columnar: ``columns[nombre] = lista``; todas las listas miden lo mismo."
       },
+      "CompareItem": {
+        "properties": {
+          "index": {
+            "type": "integer",
+            "title": "Index",
+            "description": "Posición del par en la petición (desde 0)."
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "Par, p. ej. «KO / PEP» (con el proxy ejecutable si lo hay)."
+          },
+          "symbol_a": {
+            "type": "string",
+            "title": "Symbol A",
+            "description": "Símbolo de la serie A."
+          },
+          "symbol_b": {
+            "type": "string",
+            "title": "Symbol B",
+            "description": "Símbolo de la serie B."
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PairStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Estado del par (null si hubo un error)."
+          },
+          "status_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Label",
+            "description": "Etiqueta del estado en español."
+          },
+          "strategy_allowed": {
+            "type": "boolean",
+            "title": "Strategy Allowed",
+            "description": "True si se pudo simular la estrategia.",
+            "default": false
+          },
+          "illustrative_only": {
+            "type": "boolean",
+            "title": "Illustrative Only",
+            "description": "True si el resultado es solo ilustrativo.",
+            "default": true
+          },
+          "illustrative_banner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Illustrative Banner",
+            "description": "Banner «solo ilustrativo»."
+          },
+          "discard_reasons": {
+            "items": {
+              "$ref": "#/components/schemas/Cause"
+            },
+            "type": "array",
+            "title": "Discard Reasons",
+            "description": "Panel «¿Por qué se descartó este par?»."
+          },
+          "blocked_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked Reason",
+            "description": "Por qué no se simuló (si aplica)."
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings",
+            "description": "Avisos del análisis del par (p. ej. riesgo de base al operar un proxy, datos SINTÉTICOS)."
+          },
+          "initial_capital": {
+            "type": "number",
+            "title": "Initial Capital",
+            "description": "Capital inicial de ESTE par."
+          },
+          "validation_metrics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Metrics"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Métricas del segmento de VALIDACIÓN (null si no se simuló)."
+          },
+          "validation_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error del segmento de validación",
+            "description": "Por qué no se pudo simular la validación (si aplica)."
+          },
+          "synthetic": {
+            "type": "boolean",
+            "title": "Synthetic",
+            "description": "True si el par usa datos SINTÉTICOS.",
+            "default": false
+          },
+          "data_origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DataOrigin"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "HISTORICO o SINTETICO."
+          },
+          "config": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunConfig"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Configuración fijada (para reproducir este par con /backtest)."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorBody"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error en español si el par no se pudo analizar (los demás siguen)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "index",
+          "label",
+          "symbol_a",
+          "symbol_b",
+          "initial_capital"
+        ],
+        "title": "CompareItem",
+        "description": "Resultado de un par de la comparación (orden de la petición)."
+      },
       "CompareRequest": {
         "properties": {
           "configs": {
@@ -3880,6 +4344,50 @@
         ],
         "title": "CompareRequest",
         "description": "Pares a comparar, cada uno con su configuración completa (y su propio capital)."
+      },
+      "CompareResult": {
+        "properties": {
+          "disclaimer": {
+            "type": "string",
+            "title": "Disclaimer",
+            "description": "Aviso educativo obligatorio.",
+            "default": "Herramienta educativa. No constituye asesoría de inversión. Resultados históricos y simulados no garantizan resultados futuros."
+          },
+          "synthetic": {
+            "type": "boolean",
+            "title": "Synthetic",
+            "description": "True si algún dato usado es SINTÉTICO.",
+            "default": false
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CompareItem"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "Un resultado por par, en el orden de entrada."
+          },
+          "metric_help": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Metric Help",
+            "description": "Ayuda de una línea por métrica."
+          },
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "description": "Cómo leer la comparación.",
+            "default": "Cada par se simula por separado con su propio capital inicial. Las filas siguen el orden de la petición: nunca se ordenan por PnL, porque ordenar por resultado retrospectivo invita a elegir el par que mejor salió por azar. Las métricas son de VALIDACIÓN (fuera de la muestra de formación); la prueba solo se ejecuta dentro de un estudio."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "CompareResult",
+        "description": "Resultado del trabajo de comparación (en GET /api/jobs/{id} → result)."
       },
       "CorrelationOut": {
         "properties": {
@@ -4939,10 +5447,21 @@
         "properties": {
           "status": {
             "type": "string",
-            "const": "ok",
+            "enum": [
+              "ok",
+              "degradado"
+            ],
             "title": "Status",
-            "description": "«ok» si el servicio responde.",
+            "description": "«ok» si el servicio responde y puede escribir en sus carpetas de datos; «degradado» si alguna no se puede escribir (ver «problems»): cargar datos, subir archivos o crear estudios fallaría.",
             "default": "ok"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Problems",
+            "description": "Problemas detectados, en español (vacío si «ok»)."
           },
           "version": {
             "type": "string",
@@ -5271,11 +5790,10 @@
             "default": false
           },
           "result": {
-            "title": "Result",
-            "description": "Resultado (solo si está completado)."
-          },
-          "error": {
             "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompareResult"
+              },
               {
                 "additionalProperties": true,
                 "type": "object"
@@ -5284,8 +5802,31 @@
                 "type": "null"
               }
             ],
-            "title": "Error",
+            "title": "Result",
+            "description": "Resultado (solo si está completado). Para kind = «comparacion»: CompareResult, con una fila por par en el orden de la petición."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorBody"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "description": "Error en español {code, message, details} si terminó con error (sin trazas)."
+          },
+          "synthetic": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Synthetic",
+            "description": "True si el resultado usa datos SINTÉTICOS (null mientras no termina)."
           }
         },
         "type": "object",
@@ -5359,15 +5900,25 @@
           "error": {
             "anyOf": [
               {
-                "additionalProperties": true,
-                "type": "object"
+                "$ref": "#/components/schemas/ErrorBody"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Error",
             "description": "Error en español {code, message, details} si terminó con error (sin trazas)."
+          },
+          "synthetic": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Synthetic",
+            "description": "True si el resultado usa datos SINTÉTICOS (null mientras no termina)."
           }
         },
         "type": "object",
@@ -7338,7 +7889,19 @@
               }
             ],
             "title": "Test Contaminated",
-            "description": "Prueba contaminada según el historial del archivo (null si no aplica)."
+            "description": "Prueba contaminada según el registro persistente del estudio (null si no incluye la prueba)."
+          },
+          "test_contamination_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Contamination Note",
+            "description": "Origen y motivo de la marca, según el registro del estudio."
           }
         },
         "type": "object",
@@ -7725,6 +8288,7 @@
               "type": "integer"
             },
             "type": "object",
+            "maxProperties": 20,
             "title": "Seeds",
             "description": "Semillas usadas (datos SINTÉTICOS); la respuesta las completa."
           },
@@ -7750,14 +8314,17 @@
               "$ref": "#/components/schemas/SeriesMeta"
             },
             "type": "array",
+            "maxItems": 4,
             "title": "Series",
             "description": "Metadatos de las series usadas (los rellena el laboratorio; no forman parte del hash)."
           },
           "test_history": {
             "items": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 64
             },
             "type": "array",
+            "maxItems": 1000,
             "title": "Test History",
             "description": "Hashes de las configuraciones con las que ya se ejecutó la prueba (marca de prueba contaminada; no forman parte del hash)."
           },
@@ -8365,18 +8932,23 @@
         "properties": {
           "provider": {
             "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
             "title": "Provider",
             "description": "Proveedor de datos (p. ej. «yahoo», «csv», «synthetic»)."
           },
           "symbol": {
             "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
             "title": "Symbol",
             "description": "Símbolo de la serie en el proveedor (p. ej. «KO», «^GSPC», «SINT-COI-A»)."
           },
           "snapshot_id": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 200
               },
               {
                 "type": "null"
@@ -8388,7 +8960,8 @@
           "start": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "format": "date"
               },
               {
                 "type": "null"
@@ -8400,7 +8973,8 @@
           "end": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "format": "date"
               },
               {
                 "type": "null"
@@ -8598,10 +9172,10 @@
           },
           "paths_returned": {
             "type": "integer",
-            "maximum": 500.0,
+            "maximum": 100.0,
             "minimum": 0.0,
             "title": "Paths Returned",
-            "description": "Trayectorias que se devuelven para dibujar (como máximo n_paths). No cambia las estadísticas, que usan todas las trayectorias.",
+            "description": "Trayectorias que se devuelven para dibujar (de 0 a 100, y como máximo n_paths). No cambia las estadísticas, que usan todas las trayectorias. Cada trayectoria tiene horizon + 1 puntos: con el horizonte máximo, 100 trayectorias ocupan unos 5 MB de JSON (la respuesta se comprime si el cliente lo acepta).",
             "default": 50
           }
         },
@@ -9613,6 +10187,22 @@
       },
       "StudyOut": {
         "properties": {
+          "disclaimer": {
+            "type": "string",
+            "title": "Disclaimer",
+            "description": "Aviso educativo obligatorio.",
+            "default": "Herramienta educativa. No constituye asesoría de inversión. Resultados históricos y simulados no garantizan resultados futuros."
+          },
+          "synthetic": {
+            "type": "boolean",
+            "title": "Synthetic",
+            "description": "True si algún dato usado es SINTÉTICO.",
+            "default": false
+          },
+          "data_origin": {
+            "$ref": "#/components/schemas/DataOrigin",
+            "description": "HISTORICO o SINTETICO (datos del estudio)."
+          },
           "study": {
             "$ref": "#/components/schemas/StudyDocOut",
             "description": "Estudio completo."
@@ -9665,6 +10255,7 @@
         },
         "type": "object",
         "required": [
+          "data_origin",
           "study",
           "test_viewed",
           "contaminated",
@@ -9714,6 +10305,15 @@
             "type": "boolean",
             "title": "Contaminated",
             "description": "True si la prueba está contaminada."
+          },
+          "synthetic": {
+            "type": "boolean",
+            "title": "Synthetic",
+            "description": "True si el estudio usa datos SINTÉTICOS."
+          },
+          "data_origin": {
+            "$ref": "#/components/schemas/DataOrigin",
+            "description": "HISTORICO o SINTETICO."
           }
         },
         "type": "object",
@@ -9724,13 +10324,31 @@
           "created_at",
           "updated_at",
           "test_viewed",
-          "contaminated"
+          "contaminated",
+          "synthetic",
+          "data_origin"
         ],
         "title": "StudySummaryOut",
         "description": "Resumen de un estudio para listados."
       },
       "StudyTestOut": {
         "properties": {
+          "disclaimer": {
+            "type": "string",
+            "title": "Disclaimer",
+            "description": "Aviso educativo obligatorio.",
+            "default": "Herramienta educativa. No constituye asesoría de inversión. Resultados históricos y simulados no garantizan resultados futuros."
+          },
+          "synthetic": {
+            "type": "boolean",
+            "title": "Synthetic",
+            "description": "True si algún dato usado es SINTÉTICO.",
+            "default": false
+          },
+          "data_origin": {
+            "$ref": "#/components/schemas/DataOrigin",
+            "description": "HISTORICO o SINTETICO (datos del estudio)."
+          },
           "study": {
             "$ref": "#/components/schemas/StudyOut",
             "description": "Estudio actualizado (con la ejecución registrada)."
@@ -9752,6 +10370,7 @@
         },
         "type": "object",
         "required": [
+          "data_origin",
           "study",
           "backtest",
           "contaminated",
@@ -9960,7 +10579,7 @@
             "type": "string",
             "format": "date",
             "title": "Start",
-            "description": "Primera fecha (lunes a viernes).",
+            "description": "Primera fecha (lunes a viernes), entre 1900-01-01 y 2100-12-31.",
             "default": "2018-01-01"
           },
           "seed": {

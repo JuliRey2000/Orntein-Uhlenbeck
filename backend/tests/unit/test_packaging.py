@@ -124,3 +124,28 @@ def test_package_sources_are_found_inside_backend():
 def test_the_check_detects_paths_outside_backend(snippet):
     """La comprobación habría detectado el pyproject.toml que rompió la instalación."""
     assert _offending(tomllib.loads(snippet))
+
+
+# --------------------------------------------------------------------------- versión de Python
+
+#: Versión mínima de Python que exigen las versiones fijadas de los locks (numpy 2.5 y scipy 1.18
+#: declaran Requires-Python >= 3.12; decisión F28).
+LOCK_MIN_PYTHON = (3, 12)
+
+
+def _declared_min_python() -> tuple[int, int]:
+    spec = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))["project"]["requires-python"]
+    major, minor = spec.removeprefix(">=").strip().split(".")[:2]
+    return int(major), int(minor)
+
+
+def test_declared_python_matches_the_pinned_dependencies() -> None:
+    """Regresión: README y pyproject prometían Python 3.11, pero los locks no se instalan con 3.11."""
+    assert _declared_min_python() >= LOCK_MIN_PYTHON
+    config = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
+    assert config["tool"]["ruff"]["target-version"] == "py{}{}".format(*_declared_min_python())
+    readme = (BACKEND.parent / "README.md").read_text(encoding="utf-8")
+    assert "Python {}.{} o superior".format(*_declared_min_python()) in readme
+    assert "3.11 o superior" not in readme
+    makefile = (BACKEND.parent / "Makefile").read_text(encoding="utf-8")
+    assert "v >= ({}, {})".format(*_declared_min_python()) in makefile

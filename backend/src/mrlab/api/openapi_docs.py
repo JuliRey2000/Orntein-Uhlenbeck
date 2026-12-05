@@ -12,6 +12,9 @@ este módulo completa el esquema OpenAPI al generarlo:
 3. Da nombres estables a los formularios multipart (``FORM_SCHEMAS``): FastAPI los llama
    «Body_<operación>», un nombre poco útil para generar los tipos TypeScript.
 
+4. Añade las respuestas 403 y 413 que dan los middleware (F29, F30) a las operaciones que
+   cambian datos.
+
 Solo rellena descripciones que faltan: nunca cambia tipos, nombres ni valores. ``install_openapi``
 sustituye ``app.openapi`` por la versión completada (en caché, como hace FastAPI).
 """
@@ -23,6 +26,7 @@ from typing import Any
 
 from fastapi import FastAPI
 
+from mrlab.api.middleware import MAX_JSON_BODY_BYTES, UNSAFE_METHODS, UPLOAD_PATHS
 from mrlab.backtest.metrics import METRIC_HELP
 
 #: Descripciones de los campos de los modelos del núcleo que aparecen en las respuestas.
@@ -334,9 +338,45 @@ def _rename_forms(spec: dict[str, Any]) -> dict[str, Any]:
     return spec
 
 
+_ERROR_CONTENT = {"application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}}
+
+
+def _add_http_layer_errors(spec: dict[str, Any]) -> None:
+    """403 y 413 de los middleware (F29, F30), que FastAPI no ve en las rutas."""
+    mb = f"{MAX_JSON_BODY_BYTES / (1024 * 1024):g}".replace(".", ",")
+    for path, operations in spec.get("paths", {}).items():
+        for method, operation in operations.items():
+            if method.upper() not in UNSAFE_METHODS:
+                continue
+            responses = operation.setdefault("responses", {})
+            responses.setdefault(
+                "403",
+                {
+                    "description": (
+                        "ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es "
+                        "la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29)."
+                    ),
+                    "content": _ERROR_CONTENT,
+                },
+            )
+            body = operation.get("requestBody", {}).get("content", {})
+            if path not in UPLOAD_PATHS and "application/json" in body:
+                responses.setdefault(
+                    "413",
+                    {
+                        "description": (
+                            f"CUERPO_DEMASIADO_GRANDE: el cuerpo JSON supera {mb} MB "
+                            "(decisión F30)."
+                        ),
+                        "content": _ERROR_CONTENT,
+                    },
+                )
+
+
 def enrich_openapi(spec: dict[str, Any]) -> dict[str, Any]:
     """Devuelve una copia del esquema con las descripciones en español que faltaban."""
     spec = _rename_forms(copy.deepcopy(spec))
+    _add_http_layer_errors(spec)
     schemas: dict[str, Any] = spec.get("components", {}).get("schemas", {})
     extra = {**CORE_FIELDS, "Metrics": dict(METRIC_HELP)}
     for name, schema in schemas.items():

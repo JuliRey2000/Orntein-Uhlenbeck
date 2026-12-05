@@ -86,6 +86,7 @@ INSTRUMENT_TYPES: dict[str, AssetClass] = {
 
 PRICE_COLUMNS = ("close", "open", "high", "low", "volume")
 YFINANCE_LOGGER = "yfinance"
+_log = logging.getLogger(__name__)
 
 # Códigos de error estables.
 NO_DATA = "SIMBOLO_SIN_DATOS"
@@ -414,9 +415,13 @@ class YahooProvider:
         self, code: str, key: str, action: str, attempts: int, exc: BaseException
     ) -> ProviderError:
         tries = f"tras {attempts} intento(s)"
+        # El texto técnico de la excepción (curl, yfinance: en inglés) va al registro del
+        # servidor con nivel DEBUG (MRLAB_LOG_LEVEL=DEBUG), no a la respuesta ni a la consola de
+        # un script: los mensajes al usuario son siempre en español.
+        _log.debug("Yahoo Finance (%s, %s): %s: %s", key, code, type(exc).__name__, str(exc)[:300])
         if code == NO_DATA:
             err = self._no_data(key)
-            err.details.update(error=str(exc)[:300])
+            err.details.update(error_tipo=type(exc).__name__)
             return err
         messages = {
             RATE_LIMIT: (
@@ -442,6 +447,5 @@ class YahooProvider:
                 "symbol": key,
                 "intentos": attempts,
                 "error_tipo": type(exc).__name__,
-                "error": str(exc)[:300],
             },
         )

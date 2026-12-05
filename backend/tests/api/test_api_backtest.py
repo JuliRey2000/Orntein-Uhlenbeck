@@ -146,8 +146,12 @@ def _compare_configs() -> list[dict]:
         pair_config("XOM", "CVX"),
         pair_config("KO", "PEP"),
         pair_config("KO", "SAP.DE"),
-        pair_config("FALLA_RED", "PEP"),
         pair_config("BTC-USD", "SPY", strategy={"initial_capital": 5000.0}),
+        pair_config("FALLA_RED", "PEP"),
+        # Tras un error de red del proveedor, sus demás descargas no se intentan (F33); lo que
+        # está en caché (KO/PEP, ya cargados) se sigue usando.
+        pair_config("PEP", "KO"),
+        pair_config("IVV", "SPY"),  # IVV aún no está en caché
     ]
     return configs
 
@@ -167,9 +171,17 @@ def test_compare_runs_in_background_and_keeps_input_order(client, app) -> None:
     result = body["result"]
     assert result["disclaimer"] == DISCLAIMER and result["note"] == COMPARE_NOTE
     items = result["items"]
-    assert [it["index"] for it in items] == [0, 1, 2, 3, 4]
-    assert [it["symbol_a"] for it in items] == ["XOM", "KO", "KO", "FALLA_RED", "BTC-USD"]
-    xom, ko, sap, net_fail, btc = items
+    assert [it["index"] for it in items] == [0, 1, 2, 3, 4, 5, 6]
+    assert [it["symbol_a"] for it in items] == [
+        "XOM",
+        "KO",
+        "KO",
+        "BTC-USD",
+        "FALLA_RED",
+        "PEP",
+        "IVV",
+    ]
+    xom, ko, sap, btc, net_fail, cached, not_tried = items
     assert xom["strategy_allowed"] is False and xom["validation_metrics"] is None
     assert xom["blocked_reason"].startswith(BLOCKED_PREFIX) and xom["error"] is None
     assert ko["status"] == "evidencia" and ko["validation_metrics"]["n_observations"] > 0
@@ -179,6 +191,9 @@ def test_compare_runs_in_background_and_keeps_input_order(client, app) -> None:
     # Un error del proveedor queda en su fila, en español; los demás pares siguen.
     assert net_fail["error"]["code"] == "ERROR_RED" and net_fail["status"] is None
     assert net_fail["error"]["message"]
+    assert cached["error"] is None and cached["validation_metrics"] is not None
+    assert not_tried["error"]["code"] == "ERROR_RED"
+    assert not_tried["error"]["details"]["no_intentado"] is True
     # Cada par con su propio capital.
     assert btc["initial_capital"] == 5000.0
     assert btc["validation_metrics"]["initial_capital"] == 5000.0
@@ -202,7 +217,7 @@ def test_compare_reports_progress_per_pair(app) -> None:
     data = app.state.lab.data
     configs = [RunConfig.model_validate(c) for c in _compare_configs()[:3]]
     calls: list[tuple[float, str]] = []
-    result = compare_job(configs, data)(lambda p, m="": calls.append((p, m)))
+    result = compare_job(configs, data, app.state.lab.studies)(lambda p, m="": calls.append((p, m)))
     assert [round(p, 4) for p, _ in calls] == [0.0, round(1 / 3, 4), round(2 / 3, 4), 1.0]
     assert calls[0][1] == "Analizando el par 1 de 3: XOM / CVX."
     assert "terminada" in calls[-1][1]
@@ -229,6 +244,19 @@ def test_compare_label_names_the_executable_proxy(client, app) -> None:
     first = job.result["items"][0]
     assert first["label"] == "^GSPC (opera SPY) / IVV"
     assert first["strategy_allowed"] is True
+    assert any("riesgo de base" in w for w in first["warnings"])
+
+
+def test_backtest_with_proxy_warns_of_basis_risk(client) -> None:
+    """Regresión: /backtest con índice + proxy devolvía el PnL del proxy sin el aviso de riesgo de
+    base (D1 modo b, A2), que solo aparecía en /pairs/analyze y en el LEEME."""
+    cfg = pair_config("^GSPC", "IVV")
+    cfg["pair"]["exec_a"] = {**cfg["pair"]["a"], "symbol": "SPY"}
+    body = client.post("/api/backtest", json=cfg).json()
+    assert body["exec_symbol_a"] == "SPY" and body["segments"]
+    assert any("riesgo de base" in w for w in body["analysis_warnings"])
+    plain = client.post("/api/backtest", json=pair_config()).json()
+    assert not any("riesgo de base" in w for w in plain["analysis_warnings"])
 
 
 def test_openapi_documents_backtest(client) -> None:

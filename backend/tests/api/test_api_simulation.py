@@ -62,7 +62,7 @@ def test_default_paths_returned_is_50(client):
 
 
 def test_paths_returned_larger_than_n_paths_is_clipped(client):
-    body = simulate(client, n_paths=10, paths_returned=500).json()
+    body = simulate(client, n_paths=10, paths_returned=100).json()
     assert body["n_paths_returned"] == 10
     assert len(body["paths"]) == 10
     assert body["paths_note"] == "Se muestran las 10 trayectorias simuladas."
@@ -193,3 +193,18 @@ def test_non_finite_values_rejected(client, raw):
     r = client.post("/api/ou/simulate", content=raw, headers={"content-type": "application/json"})
     assert r.status_code == 422
     assert "debe ser un número finito" in r.json()["error"]["message"]
+
+
+def test_response_size_is_bounded_and_compressed(client):
+    """Regresión: paths_returned=500 con el horizonte máximo devolvía 26,6 MB sin comprimir."""
+    r = simulate(client, n_paths=500, horizon=2520, paths_returned=500)
+    assert r.status_code == 422
+    assert "100" in r.json()["error"]["message"]
+    r = client.post(
+        "/api/ou/simulate",
+        json={**BASE, "n_paths": 500, "horizon": 2520, "paths_returned": 100},
+        headers={"Accept-Encoding": "gzip"},
+    )
+    assert r.status_code == 200 and r.headers.get("content-encoding") == "gzip"
+    assert len(r.json()["paths"]) == 100
+    assert int(r.headers.get("content-length", 0)) < 3 * 1024 * 1024  # comprimido

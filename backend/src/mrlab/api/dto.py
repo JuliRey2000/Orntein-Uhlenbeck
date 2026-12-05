@@ -22,6 +22,7 @@ Reglas:
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Callable
 from datetime import date, datetime
 from enum import Enum
@@ -29,7 +30,15 @@ from typing import Annotated, Any, Literal
 
 import numpy as np
 import pandas as pd
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    WithJsonSchema,
+    field_validator,
+    model_validator,
+)
 
 from mrlab.analysis.pair_pipeline import (
     STATUS_LABELS,
@@ -40,6 +49,7 @@ from mrlab.analysis.pair_pipeline import (
     PairStatus,
 )
 from mrlab.analysis.runner import RunResult
+from mrlab.api.errors import RequestValueError
 from mrlab.api.openapi_models import EducationalOut, ValidationReportOut, describe
 from mrlab.api.schemas import (
     ColumnsOut,
@@ -53,7 +63,14 @@ from mrlab.backtest.metrics import METRIC_HELP, Metrics
 from mrlab.backtest.split import SampleSplit, SplitConfig
 from mrlab.data.calendar import periods_per_year, time_unit_label
 from mrlab.data.validation import ValidationIssue, ValidationReport
-from mrlab.domain.models import AssetClass, CalendarType, DataOrigin, Segment, SpreadType
+from mrlab.domain.models import (
+    AssetClass,
+    CalendarType,
+    DataOrigin,
+    Segment,
+    SeriesMeta,
+    SpreadType,
+)
 from mrlab.model.diagnostics import OUStability, ResidualDiagnostics
 from mrlab.model.ou import BANDS_VS_INTERVALS_NOTE, OUFit, OUForecast, OUStatus
 from mrlab.model.spread import HedgeFit
@@ -266,10 +283,60 @@ def _with_example(
     return extra
 
 
+#: Límites de las entradas de la API (el núcleo no los necesita; decisión F30).
+MAX_SYMBOL_CHARS = 40
+MAX_PROVIDER_CHARS = 40
+MAX_SNAPSHOT_CHARS = 200
+MAX_TEST_HISTORY = 1000
+MAX_HASH_CHARS = 64
+MAX_SERIES_META = 4
+MAX_SEEDS = 20
+_ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+#: Fecha como texto AAAA-MM-DD (el núcleo guarda el texto tal cual: el hash no cambia).
+DateText = Annotated[str, WithJsonSchema({"type": "string", "format": "date"})]
+#: Hash SHA-256 de una configuración (hexadecimal).
+HashText = Annotated[str, StringConstraints(max_length=MAX_HASH_CHARS)]
+
+
 class SeriesRefIn(SeriesRef):
     """Referencia a una serie: instantánea de la caché o proveedor + símbolo + rango."""
 
     model_config = ConfigDict(json_schema_extra=describe(SERIES_REF_FIELDS))
+
+    provider: str = Field(min_length=1, max_length=MAX_PROVIDER_CHARS)
+    symbol: str = Field(min_length=1, max_length=MAX_SYMBOL_CHARS)
+    snapshot_id: str | None = Field(None, max_length=MAX_SNAPSHOT_CHARS)
+    start: DateText | None = None
+    end: DateText | None = None
+
+    @field_validator("start", "end")
+    @classmethod
+    def _iso_date(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        try:
+            if not _ISO_DATE.fullmatch(value):
+                raise ValueError(value)
+            date.fromisoformat(value)
+        except ValueError:
+            raise RequestValueError(
+                "fecha inválida: usa el formato AAAA-MM-DD (p. ej. 2020-01-31)"
+            ) from None
+        return value
+
+    @model_validator(mode="after")
+    def _check_range(self) -> SeriesRefIn:
+        if not self.snapshot_id and (self.start is None or self.end is None):
+            raise RequestValueError(
+                "sin «snapshot_id» hay que indicar «start» y «end» (formato AAAA-MM-DD) para "
+                "cargar la serie del proveedor"
+            )
+        if self.start is not None and self.end is not None and self.start > self.end:
+            raise RequestValueError(
+                f"la fecha de inicio ({self.start}) es posterior a la de fin ({self.end})"
+            )
+        return self
 
 
 class PairSpecIn(PairSpec):
@@ -283,16 +350,20 @@ class PairSpecIn(PairSpec):
     exec_b: SeriesRefIn | None = None
 
 
+# ``allow_inf_nan=False``: un número infinito (JSON 1e999) o NaN es un error de la petición (422
+# con el campo exacto), no un 400 al calcular el hash (decisión F30).
+
+
 class SplitConfigIn(SplitConfig):
     """Proporciones de la división cronológica (deben sumar 1)."""
 
-    model_config = ConfigDict(json_schema_extra=describe(SPLIT_FIELDS))
+    model_config = ConfigDict(allow_inf_nan=False, json_schema_extra=describe(SPLIT_FIELDS))
 
 
 class AnalysisConfigIn(AnalysisConfig):
     """Parámetros del análisis estadístico del par."""
 
-    model_config = ConfigDict(json_schema_extra=describe(ANALYSIS_FIELDS))
+    model_config = ConfigDict(allow_inf_nan=False, json_schema_extra=describe(ANALYSIS_FIELDS))
 
     split: SplitConfigIn = SplitConfigIn()
 
@@ -300,24 +371,32 @@ class AnalysisConfigIn(AnalysisConfig):
 class StrategyParamsIn(StrategyParams):
     """Parámetros de la estrategia (sección 7.1)."""
 
-    model_config = ConfigDict(json_schema_extra=describe(STRATEGY_EXTRA_FIELDS))
+    model_config = ConfigDict(
+        allow_inf_nan=False, json_schema_extra=describe(STRATEGY_EXTRA_FIELDS)
+    )
 
 
 class CostParamsIn(CostParams):
     """Costes (sección 9). Comisión y slippage en puntos básicos del nocional operado."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
 
 
 class RunConfigIn(RunConfig):
     """Configuración completa y reproducible de una ejecución (``run_config.json``)."""
 
     model_config = ConfigDict(
-        json_schema_extra=_with_example(RUN_CONFIG_FIELDS, RUN_CONFIG_EXAMPLE)
+        allow_inf_nan=False,
+        json_schema_extra=_with_example(RUN_CONFIG_FIELDS, RUN_CONFIG_EXAMPLE),
     )
 
     pair: PairSpecIn
     analysis: AnalysisConfigIn = AnalysisConfigIn()
     strategy: StrategyParamsIn = StrategyParamsIn()
     costs: CostParamsIn = CostParamsIn()
+    seeds: dict[str, int] = Field(default_factory=dict, max_length=MAX_SEEDS)
+    series: list[SeriesMeta] = Field(default_factory=list, max_length=MAX_SERIES_META)
+    test_history: list[HashText] = Field(default_factory=list, max_length=MAX_TEST_HISTORY)
 
 
 def to_core(model: BaseModel, cls: type[BaseModel]) -> Any:
@@ -562,6 +641,13 @@ class BacktestOut(EducationalOut):
     test_contaminated: bool | None = Field(
         None, description="Prueba contaminada (null si la prueba no se simuló)"
     )
+    analysis_warnings: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Avisos del análisis del par que afectan a la lectura del backtest (p. ej. riesgo de "
+            "base al operar un proxy, fechas excluidas al alinear, datos SINTÉTICOS)"
+        ),
+    )
 
 
 # --------------------------------------------------------------------------- constructores
@@ -797,4 +883,5 @@ def backtest_out(result: RunResult) -> BacktestOut:
         blocked_reason=blocked_reason(an),
         test_included=Segment.TEST in result.backtests,
         test_contaminated=result.test_contaminated,
+        analysis_warnings=list(an.warnings),
     )

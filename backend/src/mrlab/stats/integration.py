@@ -31,6 +31,7 @@ from typing import Literal
 
 import numpy as np
 import pandas as pd
+from numpy.linalg import LinAlgError
 from pydantic import BaseModel
 from statsmodels.tools.sm_exceptions import InterpolationWarning
 from statsmodels.tsa.stattools import adfuller, kpss
@@ -119,6 +120,21 @@ def _as_clean_array(x: pd.Series | np.ndarray, what: str) -> np.ndarray:
     return arr
 
 
+#: Errores numéricos de statsmodels/numpy con magnitudes extremas (p. ej. precios de 1e300 con
+#: spread en precio: los residuos al cuadrado desbordan a infinito).
+_NUMERIC_ERRORS = (ValueError, FloatingPointError, OverflowError, ZeroDivisionError, LinAlgError)
+
+
+def _not_computable(test: str, series_kind: str) -> DataError:
+    return DataError(
+        f"No se pudo calcular la prueba {test} ({series_kind}): los valores de la serie son "
+        "demasiado grandes o demasiado pequeños para el cálculo numérico. Revisa las unidades "
+        "de los precios (p. ej. del CSV) o usa el spread en logaritmos.",
+        code="CALCULO_NUMERICO_NO_POSIBLE",
+        details={"prueba": test, "serie": series_kind},
+    )
+
+
 def adf_test(
     x: pd.Series | np.ndarray, series_kind: str = "niveles", maxlag: int = 12, alpha: float = 0.05
 ) -> UnitRootTest:
@@ -131,9 +147,18 @@ def adf_test(
             f"La prueba ADF con hasta {maxlag} rezagos necesita al menos {min_obs} observaciones "
             f"({series_kind}); hay {arr.size}."
         )
-    stat, pvalue, lags, nobs, crit, _ = adfuller(
-        arr, maxlag=maxlag, regression="c", autolag="AIC", result_object=False
-    )
+    try:
+        with warnings.catch_warnings(), np.errstate(all="ignore"):
+            # Con magnitudes extremas statsmodels avisa (en inglés) de matrices singulares; el
+            # resultado se valida abajo.
+            warnings.simplefilter("ignore")
+            stat, pvalue, lags, nobs, crit, _ = adfuller(
+                arr, maxlag=maxlag, regression="c", autolag="AIC", result_object=False
+            )
+    except _NUMERIC_ERRORS as exc:
+        raise _not_computable("ADF", series_kind) from exc
+    if not (np.isfinite(stat) and np.isfinite(pvalue)):
+        raise _not_computable("ADF", series_kind)
     return UnitRootTest(
         test="ADF",
         series=series_kind,
@@ -151,10 +176,17 @@ def kpss_test(
 ) -> UnitRootTest:
     """KPSS con constante y rezagos automáticos (Hobijn et al.). H0: estacionariedad."""
     arr = _as_clean_array(x, series_kind)
-    with warnings.catch_warnings():
-        # El borde de la tabla se informa en ``pvalue_bound``; el aviso en inglés no llega al usuario.
-        warnings.simplefilter("ignore", InterpolationWarning)
-        stat, pvalue, lags, crit = kpss(arr, regression="c", nlags="auto", result_object=False)
+    try:
+        with warnings.catch_warnings(), np.errstate(all="ignore"):
+            # El borde de la tabla se informa en ``pvalue_bound``; el aviso en inglés no llega al
+            # usuario.
+            warnings.simplefilter("ignore", InterpolationWarning)
+            warnings.simplefilter("ignore", RuntimeWarning)
+            stat, pvalue, lags, crit = kpss(arr, regression="c", nlags="auto", result_object=False)
+    except _NUMERIC_ERRORS as exc:
+        raise _not_computable("KPSS", series_kind) from exc
+    if not (np.isfinite(stat) and np.isfinite(pvalue)):
+        raise _not_computable("KPSS", series_kind)
 
     pvalue = float(pvalue)
     if pvalue <= KPSS_P_MIN:

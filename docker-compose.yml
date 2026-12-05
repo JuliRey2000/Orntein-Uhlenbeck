@@ -35,6 +35,7 @@ services:
       MRLAB_UPLOADS_DIR: /app/data/uploads
       MRLAB_PROVIDERS_FILE: /app/providers.toml
       MRLAB_CORS_ORIGINS: ${MRLAB_CORS_ORIGINS:-http://localhost:5173,http://localhost:8080}
+      MRLAB_ALLOWED_HOSTS: ${MRLAB_ALLOWED_HOSTS:-localhost,127.0.0.1,::1}
       MRLAB_LOG_LEVEL: ${MRLAB_LOG_LEVEL:-INFO}
       MRLAB_JOB_WORKERS: ${MRLAB_JOB_WORKERS:-2}
       MRLAB_MAX_UPLOAD_MB: ${MRLAB_MAX_UPLOAD_MB:-10}
