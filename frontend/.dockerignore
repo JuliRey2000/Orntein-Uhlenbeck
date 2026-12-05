@@ -1,0 +1,11 @@
+# Contexto de la imagen del frontend: solo el código fuente y la configuración.
+node_modules
+dist
+coverage
+playwright-report
+test-results
+.vite
+*.log
+*.tsbuildinfo
+.env
+.env.*

@@ -12,6 +12,8 @@ CONTRATO, sobre mrlab.studies.StudyStore:
   segmento "prueba"), contaminated, contamination_text (texto veraz en español)}.
 - GET /studies/{id}/export?excel_es=false → ZIP (ver exports.py) del estudio; incluye la prueba
   solo si ya se ejecutó (en este estudio); refleja la contaminación.
+- GET /studies/{id}/report → text/html: el informe.html de ese mismo ZIP (con la prueba solo si
+  ya se ejecutó en este estudio, y su marca de contaminación).
 - DELETE /studies/{id} → 204.
 Ids inválidos o inexistentes → 404 ESTUDIO_NO_ENCONTRADO en español.
 
@@ -50,7 +52,14 @@ from mrlab.api.dto import (
 from mrlab.api.errors import json_safe, validation_summary
 from mrlab.api.openapi_models import EducationalOut
 from mrlab.api.routers.analysis import RUN_RESPONSES
-from mrlab.api.routers.exports import ZIP_DESCRIPTION, ZIP_RESPONSES, zip_response
+from mrlab.api.routers.exports import (
+    REPORT_DESCRIPTION,
+    REPORT_RESPONSES,
+    ZIP_DESCRIPTION,
+    ZIP_RESPONSES,
+    report_response,
+    zip_response,
+)
 from mrlab.api.schemas import ERROR_RESPONSES, RUN_400
 from mrlab.api.state import AppState, get_state
 from mrlab.domain.models import DataOrigin
@@ -387,6 +396,28 @@ def export_study(
     study = state.studies.get(study_id)
     result = state.studies.result(study_id, state.data, include_test=study.test_run_here)
     return zip_response(result, excel_es, suffix=f"_estudio_{study.id[:8]}")
+
+
+@router.get(
+    "/studies/{study_id}/report",
+    summary="Informe HTML de un estudio",
+    description=(
+        "Informe HTML autocontenido del estudio: el mismo informe.html que va dentro de su ZIP "
+        "(GET /api/studies/{id}/export), con los mismos bytes. Incluye el segmento de prueba y "
+        "sus gráficos solo si la prueba ya se ejecutó en este estudio, y muestra si está "
+        "contaminada y por qué, según el registro persistente del estudio. Funciona sin internet."
+    ),
+    response_class=Response,
+    response_description=REPORT_DESCRIPTION,
+    responses={
+        200: REPORT_RESPONSES[200],
+        **STUDY_RUN_RESPONSES,
+    },
+)
+def report_study(study_id: str = STUDY_ID, state: AppState = Depends(get_state)) -> Response:
+    study = state.studies.get(study_id)
+    result = state.studies.result(study_id, state.data, include_test=study.test_run_here)
+    return report_response(result)
 
 
 @router.delete(

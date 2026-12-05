@@ -1,0 +1,105 @@
+/*
+ * Estilos globales: Tailwind v4 (sin CDN ni fuentes externas) y los colores
+ * semánticos del laboratorio. Usa estos tokens en las pestañas en lugar de colores
+ * sueltos: `bg-evidencia-fondo text-evidencia`, `border-sintetico`, `text-tinta-suave`…
+ */
+@import 'tailwindcss';
+@import 'katex/dist/katex.min.css';
+
+@theme {
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+
+  /* Texto y superficies */
+  --color-tinta: #1f2937;
+  --color-tinta-suave: #4b5563;
+  --color-fondo: #f6f7f9;
+  --color-superficie: #ffffff;
+  --color-borde: #d6dae1;
+  --color-borde-suave: #e8ebef;
+
+  /* Acción principal */
+  --color-acento: #1d4ed8;
+  --color-acento-oscuro: #1e3a8a;
+  --color-acento-suave: #e0e9ff;
+
+  /* Estados del par (siempre con icono y texto, nunca solo color) */
+  --color-evidencia: #166534;
+  --color-evidencia-fondo: #e3f6e8;
+  --color-evidencia-borde: #86cf9b;
+  --color-advertencia: #8a4b00;
+  --color-advertencia-fondo: #fff4d6;
+  --color-advertencia-borde: #f0c36a;
+  --color-bloqueo: #9b1c1c;
+  --color-bloqueo-fondo: #fde8e8;
+  --color-bloqueo-borde: #f0a3a3;
+  --color-info: #1e40af;
+  --color-info-fondo: #e6efff;
+  --color-info-borde: #a9c1f5;
+
+  /* Datos SINTÉTICOS (violeta: nunca se confunde con un estado) */
+  --color-sintetico: #5b21b6;
+  --color-sintetico-fondo: #f1ebff;
+  --color-sintetico-borde: #8b5cf6;
+}
+
+@layer base {
+  html {
+    color: var(--color-tinta);
+    background-color: var(--color-fondo);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    min-width: 320px;
+    font-family: var(--font-sans);
+    line-height: 1.5;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-acento);
+    outline-offset: 2px;
+  }
+
+  /* Números alineados en tablas y datos. */
+  .tabular-nums,
+  td,
+  th {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer components {
+  /*
+   * Estilo visual distinto en toda la app cuando el par es SINTÉTICO: la App pone
+   * data-sintetico="true" en su raíz. Rayado diagonal tenue y borde violeta en el área
+   * de trabajo; la etiqueta SINTÉTICO y la marca de agua de los gráficos lo completan.
+   */
+  [data-sintetico='true'] .area-trabajo {
+    background-image: repeating-linear-gradient(
+      135deg,
+      rgb(139 92 246 / 0.06) 0 14px,
+      transparent 14px 28px
+    );
+    box-shadow: inset 0 0 0 3px var(--color-sintetico-borde);
+  }
+
+  /* Contenido de KaTeX: que una fórmula larga no rompa el ancho de la página. */
+  .formula-bloque {
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 0.25rem 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

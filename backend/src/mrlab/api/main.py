@@ -2,7 +2,8 @@
 
 Arranque: ``uvicorn mrlab.api.main:app`` (un solo proceso: la caché y los
 estudios viven en disco local y sus locks son por proceso; decisión F1).
-Documentación interactiva en ``/docs`` (Swagger) y ``/redoc``; el esquema se
+Documentación interactiva en ``/docs`` (Swagger UI servido desde el propio paquete: funciona
+sin internet; ``/redoc`` redirige a ``/docs``, ver ``mrlab.api.docs_ui``); el esquema se
 exporta a ``backend/openapi.json`` con ``backend/scripts/export_openapi.py``.
 
 Importar este módulo construye la aplicación sin tocar la red ni crear carpetas:
@@ -19,6 +20,7 @@ from fastapi import FastAPI
 from fastapi.middleware.gzip import GZipMiddleware
 
 from mrlab import DISCLAIMER, __version__
+from mrlab.api.docs_ui import install_docs
 from mrlab.api.errors import register_exception_handlers
 from mrlab.api.middleware import (
     BodyLimitMiddleware,
@@ -85,7 +87,10 @@ TAGS = [
     },
     {
         "name": "exportación",
-        "description": "Exportación reproducible (ZIP) y reproducción desde run_config.json.",
+        "description": (
+            "Exportación reproducible (ZIP), informe HTML autocontenido y reproducción desde "
+            "run_config.json."
+        ),
     },
     {"name": "trabajos", "description": "Cálculos en segundo plano con progreso."},
 ]
@@ -109,6 +114,9 @@ def create_app(
         version=__version__,
         description=DESCRIPTION,
         openapi_tags=TAGS,
+        # /docs y /redoc propios: Swagger UI desde archivos locales, sin CDN (docs_ui).
+        docs_url=None,
+        redoc_url=None,
     )
     app.state.lab = state
     origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
@@ -133,6 +141,7 @@ def create_app(
     for module in (meta, assets, data, analysis, simulation, backtest, studies, exports, jobs):
         app.include_router(module.router, prefix=API_PREFIX)
     install_openapi(app)
+    install_docs(app)
     return app
 
 

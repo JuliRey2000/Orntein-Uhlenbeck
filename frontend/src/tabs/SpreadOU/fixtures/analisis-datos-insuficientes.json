@@ -1,0 +1,247 @@
+{
+  "disclaimer": "Herramienta educativa. No constituye asesoría de inversión. Resultados históricos y simulados no garantizan resultados futuros.",
+  "synthetic": true,
+  "data_origin": "SINTETICO",
+  "config": {
+    "schema_version": 2,
+    "pair": {
+      "a": {
+        "provider": "synthetic",
+        "symbol": "SINT-U99E3B79F-A",
+        "snapshot_id": "synthetic_SINT-U99E3B79F-A_1d_e3bae3e99894",
+        "start": "2018-01-01",
+        "end": "2023-09-29"
+      },
+      "b": {
+        "provider": "synthetic",
+        "symbol": "SINT-U99E3B79F-B",
+        "snapshot_id": "synthetic_SINT-U99E3B79F-B_1d_0bfc3577d861",
+        "start": "2018-01-01",
+        "end": "2023-09-29"
+      },
+      "exec_a": null,
+      "exec_b": null
+    },
+    "analysis": {
+      "spread_type": "log",
+      "alpha_level": 0.05,
+      "fdr_q": 0.05,
+      "fdr_method": "bh",
+      "maxlag": 12,
+      "direction": null,
+      "split": { "train": 0.6, "validation": 0.2, "test": 0.2 },
+      "min_train_obs": 2000,
+      "stability_window": 252,
+      "stability_step": 63,
+      "max_fail_frac": 0.4,
+      "half_life_max": 126.0,
+      "half_life_min": 1.0,
+      "correlation_filter": false,
+      "correlation_min": 0.5,
+      "forecast_horizons": [1, 5, 20],
+      "forecast_level": 0.95
+    },
+    "strategy": {
+      "entry_z": 2.0,
+      "exit_z": 0.5,
+      "stop_z": 3.5,
+      "stop_loss_pct": 0.05,
+      "max_holding_mult": 3.0,
+      "max_holding_min": 5,
+      "max_holding_override": null,
+      "cooldown_bars": 5,
+      "rearm": true,
+      "initial_capital": 10000.0,
+      "gross_exposure_target": 1.0,
+      "max_leverage": 2.0,
+      "allow_short": true,
+      "integer_units": false,
+      "zscore_mode": "fijo",
+      "rolling_window": 63
+    },
+    "costs": {
+      "commission_bps": 5.0,
+      "slippage_bps_equity": 5.0,
+      "slippage_bps_crypto": 10.0,
+      "borrow_rate_annual": 0.03,
+      "financing_rate_annual": 0.05,
+      "day_count": 365
+    },
+    "frozen_split": null,
+    "seeds": { "SINT-U99E3B79F-A": 7, "SINT-U99E3B79F-B": 7 },
+    "include_test": false,
+    "data_origin": "SINTETICO",
+    "series": [
+      {
+        "asset": {
+          "symbol": "SINT-U99E3B79F-A",
+          "name": "SINTÉTICO — Par cointegrado (usuario 99E3B79F), serie A",
+          "asset_class": "accion",
+          "currency": "USD",
+          "provider": "synthetic",
+          "exchange": null,
+          "timezone": null,
+          "origin": "SINTETICO",
+          "executable": true,
+          "suggested_proxy": null,
+          "notes": ["Datos SINTÉTICOS generados por el laboratorio: no son precios históricos."]
+        },
+        "price_type": "sintetico",
+        "interval": "1d",
+        "snapshot_id": "synthetic_SINT-U99E3B79F-A_1d_e3bae3e99894",
+        "retrieved_at": null,
+        "requested_start": "2018-01-01",
+        "requested_end": "2023-09-29",
+        "coverage_start": "2018-01-01",
+        "coverage_end": "2023-09-29",
+        "n_obs": 1500,
+        "source_note": "SINTÉTICO — escenario «Par cointegrado», semilla 7. log A = 0 + 1·log B + X, con X un OU exacto (λ=0.1, μ=0, σ=0.01, X₀=0); log B es un paseo aleatorio (deriva 0.0002, volatilidad 0.01). Parámetros: {\"a_drift\": 0.0002, \"a_start_price\": 100.0, \"a_vol\": 0.01, \"alpha\": 0.0, \"b_drift\": 0.0002, \"b_start_price\": 100.0, \"b_vol\": 0.01, \"beta\": 1.0, \"n_obs\": 1500, \"ou_lambda\": 0.1, \"ou_mu\": 0.0, \"ou_sigma\": 0.01, \"rho\": 0.9, \"scenario\": \"cointegrado\", \"seed\": 7, \"start\": \"2018-01-01\", \"x0\": null}",
+        "seed": 7
+      },
+      {
+        "asset": {
+          "symbol": "SINT-U99E3B79F-B",
+          "name": "SINTÉTICO — Par cointegrado (usuario 99E3B79F), serie B",
+          "asset_class": "accion",
+          "currency": "USD",
+          "provider": "synthetic",
+          "exchange": null,
+          "timezone": null,
+          "origin": "SINTETICO",
+          "executable": true,
+          "suggested_proxy": null,
+          "notes": ["Datos SINTÉTICOS generados por el laboratorio: no son precios históricos."]
+        },
+        "price_type": "sintetico",
+        "interval": "1d",
+        "snapshot_id": "synthetic_SINT-U99E3B79F-B_1d_0bfc3577d861",
+        "retrieved_at": null,
+        "requested_start": "2018-01-01",
+        "requested_end": "2023-09-29",
+        "coverage_start": "2018-01-01",
+        "coverage_end": "2023-09-29",
+        "n_obs": 1500,
+        "source_note": "SINTÉTICO — escenario «Par cointegrado», semilla 7. log A = 0 + 1·log B + X, con X un OU exacto (λ=0.1, μ=0, σ=0.01, X₀=0); log B es un paseo aleatorio (deriva 0.0002, volatilidad 0.01). Parámetros: {\"a_drift\": 0.0002, \"a_start_price\": 100.0, \"a_vol\": 0.01, \"alpha\": 0.0, \"b_drift\": 0.0002, \"b_start_price\": 100.0, \"b_vol\": 0.01, \"beta\": 1.0, \"n_obs\": 1500, \"ou_lambda\": 0.1, \"ou_mu\": 0.0, \"ou_sigma\": 0.01, \"rho\": 0.9, \"scenario\": \"cointegrado\", \"seed\": 7, \"start\": \"2018-01-01\", \"x0\": null}",
+        "seed": 7
+      }
+    ],
+    "test_history": [],
+    "code_version": "bc6b6c76d9bb4b65d40f5144aae2de50e01960e5-dirty",
+    "config_hash": "597fab8566dac99f01432c43803791e19f8cfddf4d3f106663a2bdacecdc3a18"
+  },
+  "analysis": {
+    "symbol_a": "SINT-U99E3B79F-A",
+    "symbol_b": "SINT-U99E3B79F-B",
+    "exec_symbol_a": null,
+    "exec_symbol_b": null,
+    "status": "datos_insuficientes",
+    "status_label": "⛔ Datos insuficientes",
+    "causes": [
+      {
+        "code": "DATOS_INSUFICIENTES",
+        "status": "datos_insuficientes",
+        "message": "Datos insuficientes: hay 1.500 observaciones comunes y la muestra de formación (60 % del total) tendría 900; se necesitan al menos 2.000 en formación, es decir, unas 3.334 observaciones comunes en total (≈ 13,2 años de días de negociación). Amplía el rango de fechas o elige activos con más historia en común."
+      }
+    ],
+    "discard_reasons": [
+      {
+        "code": "DATOS_INSUFICIENTES",
+        "status": "datos_insuficientes",
+        "message": "Datos insuficientes: hay 1.500 observaciones comunes y la muestra de formación (60 % del total) tendría 900; se necesitan al menos 2.000 en formación, es decir, unas 3.334 observaciones comunes en total (≈ 13,2 años de días de negociación). Amplía el rango de fechas o elige activos con más historia en común."
+      }
+    ],
+    "strategy_allowed": false,
+    "illustrative_only": true,
+    "illustrative_banner": "El par no superó los filtros: resultado solo ilustrativo. Motivo: Estado del par: ⛔ Datos insuficientes.",
+    "illustrative_reasons": ["Estado del par: ⛔ Datos insuficientes."],
+    "validation": {
+      "series": [
+        {
+          "symbol": "SINT-U99E3B79F-A",
+          "n_raw": 1500,
+          "n_clean": 1500,
+          "unsorted": false,
+          "duplicates_removed": 0,
+          "duplicate_dates": [],
+          "missing_values": 0,
+          "missing_dates": [],
+          "non_positive": 0,
+          "non_positive_dates": [],
+          "suspicious_jumps": [],
+          "crypto_gaps": [],
+          "issues": []
+        },
+        {
+          "symbol": "SINT-U99E3B79F-B",
+          "n_raw": 1500,
+          "n_clean": 1500,
+          "unsorted": false,
+          "duplicates_removed": 0,
+          "duplicate_dates": [],
+          "missing_values": 0,
+          "missing_dates": [],
+          "non_positive": 0,
+          "non_positive_dates": [],
+          "suspicious_jumps": [],
+          "crypto_gaps": [],
+          "issues": []
+        }
+      ],
+      "calendar": "bolsa",
+      "n_aligned": 1500,
+      "n_train_estimate": 900,
+      "min_train_obs": 2000,
+      "only_in_a": 0,
+      "only_in_b": 0,
+      "currency_mismatch": false,
+      "log_spread_allowed": true,
+      "insufficient_data": true,
+      "blocked": true,
+      "issues": [
+        {
+          "code": "DATOS_INSUFICIENTES",
+          "severity": "error",
+          "message": "Datos insuficientes: hay 1.500 observaciones comunes y la muestra de formación (60 % del total) tendría 900; se necesitan al menos 2.000 en formación, es decir, unas 3.334 observaciones comunes en total (≈ 13,2 años de días de negociación). Amplía el rango de fechas o elige activos con más historia en común.",
+          "symbol": null,
+          "dates": [],
+          "details": {
+            "n_alineadas": 1500,
+            "n_formacion": 900,
+            "minimo_formacion": 2000,
+            "total_necesario": 3334
+          }
+        }
+      ],
+      "status_message": "Análisis bloqueado: solo 900 observaciones en formación (mínimo 2.000)."
+    },
+    "calendar": "bolsa",
+    "time_unit": "día de negociación",
+    "periods_per_year": 252,
+    "split": null,
+    "integration": {},
+    "eg": [],
+    "eg_p_adjusted": {},
+    "eg_decision": null,
+    "chosen_direction": null,
+    "direction_was_auto": true,
+    "dependent_symbol": null,
+    "stability": null,
+    "hedge": null,
+    "ou": null,
+    "forecasts": [],
+    "residuals": null,
+    "ou_stability": null,
+    "correlation_train": null,
+    "warnings": [
+      "Datos SINTÉTICOS: el par fue generado por el laboratorio con parámetros conocidos; no son precios históricos."
+    ],
+    "prices": null,
+    "exec_prices": null,
+    "spread": null,
+    "spread_units": null,
+    "zscore": null,
+    "bands": null,
+    "chart_end": null,
+    "chart_note": null
+  }
+}

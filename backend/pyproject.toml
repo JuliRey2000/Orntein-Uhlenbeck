@@ -16,14 +16,20 @@ dependencies = [
     "pydantic-settings>=2.2",
     "pyarrow>=15",
     "yfinance>=0.2.54",
+    # El informe HTML (reporting/html_report.py) incrusta el plotly.js que trae este paquete.
+    "plotly>=5.20",
 ]
 
 [project.optional-dependencies]
-api = ["fastapi>=0.110", "uvicorn[standard]>=0.29", "python-multipart>=0.0.9", "plotly>=5.20"]
+api = ["fastapi>=0.110", "uvicorn[standard]>=0.29", "python-multipart>=0.0.9"]
 dev = ["pytest>=8", "ruff>=0.4", "httpx>=0.27"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+# Swagger UI para /docs sin internet (scripts/vendor_swagger_ui.py).
+"mrlab.api" = ["static/swagger-ui/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

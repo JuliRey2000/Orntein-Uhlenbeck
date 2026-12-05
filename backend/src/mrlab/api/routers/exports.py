@@ -11,7 +11,12 @@ CONTRATO:
   estudios tiene esa ejecución de la prueba (es una reproducción, no una nueva evaluación); la
   marca de contaminación y su nota salen de ese registro, no del archivo.
 - POST /runs/replay/json  mismo, pero devuelve AnalysisOut + BacktestOut en JSON (para la UI).
-- Helper público ``zip_response(result, excel_es) -> Response`` reutilizable por studies.py.
+- POST /report  ReportRequest {config: RunConfig} → text/html (el mismo informe.html del ZIP,
+  ``mrlab.reporting.html_report``) con Content-Disposition: inline; filename="informe.html"
+  (prefijo SINTETICO_ si hay datos sintéticos). Mismas reglas que /export: include_test=True →
+  400 PRUEBA_SOLO_EN_ESTUDIO y periodo de prueba reservado → 400 (F25).
+- Helpers públicos ``zip_response(result, excel_es) -> Response`` y
+  ``report_response(result) -> Response`` reutilizables por studies.py.
 
 Precisiones de la implementación:
 - Reproducir exige que TODAS las series del run_config.json estén fijadas a una instantánea
@@ -29,6 +34,10 @@ Precisiones de la implementación:
 - El archivo se lee con un límite de tamaño (``max_upload_mb``) y se verifica como
   ``load_run_config`` (``parse_run_config``): un archivo editado después de exportarlo se rechaza
   (RUN_CONFIG_HASH_DISTINTO).
+- El informe se sirve «inline» (el navegador lo abre; «Guardar como» propone el nombre del ZIP)
+  con la misma política de seguridad de contenido que lleva dentro (CSP: nada externo, sin
+  conexiones) y ``X-Content-Type-Options: nosniff``. Son los mismos bytes que el informe.html del
+  ZIP de esa configuración.
 """
 
 from __future__ import annotations
@@ -46,7 +55,8 @@ from mrlab.api.routers.data import UploadLimitRoute, max_upload_bytes, read_limi
 from mrlab.api.schemas import ErrorResponse
 from mrlab.api.state import AppState, get_state
 from mrlab.domain.errors import ConfigError
-from mrlab.reporting.export import export_basename, export_zip_bytes
+from mrlab.reporting.export import REPORT_FILE, export_basename, export_zip_bytes, file_name
+from mrlab.reporting.html_report import CONTENT_SECURITY_POLICY, report_bytes
 from mrlab.reporting.run_config import RunConfig, parse_run_config
 
 router = APIRouter(tags=["exportación"])
@@ -55,13 +65,26 @@ _upload_router = APIRouter(route_class=UploadLimitRoute)
 
 ZIP_MEDIA_TYPE = "application/zip"
 ZIP_DESCRIPTION = (
-    "Archivo ZIP con operaciones.csv, diario.csv, pruebas_estadisticas.csv, run_config.json y "
-    "LEEME.txt (prefijo SINTETICO_ en todos si los datos son sintéticos)."
+    "Archivo ZIP con operaciones.csv, diario.csv, pruebas_estadisticas.csv, informe.html, "
+    "run_config.json y LEEME.txt (prefijo SINTETICO_ en todos si los datos son sintéticos)."
+)
+HTML_MEDIA_TYPE = "text/html"
+REPORT_DESCRIPTION = (
+    "Informe HTML autocontenido en español: el mismo informe.html que va dentro del ZIP (prefijo "
+    "SINTETICO_ si los datos son sintéticos). Funciona sin internet: lleva plotly.js incrustado "
+    "y no carga nada externo."
 )
 ZIP_RESPONSES = {
     200: {
         "content": {ZIP_MEDIA_TYPE: {"schema": {"type": "string", "format": "binary"}}},
         "description": ZIP_DESCRIPTION,
+    },
+    **{k: v for k, v in RUN_RESPONSES.items() if k != 200},
+}
+REPORT_RESPONSES = {
+    200: {
+        "content": {HTML_MEDIA_TYPE: {"schema": {"type": "string"}}},
+        "description": REPORT_DESCRIPTION,
     },
     **{k: v for k, v in RUN_RESPONSES.items() if k != 200},
 }
@@ -72,17 +95,35 @@ REPLAY_RESPONSES = {
 }
 
 
+def content_disposition(kind: str, name: str) -> str:
+    """Cabecera Content-Disposition con nombre ASCII y, si hace falta, ``filename*`` UTF-8."""
+    ascii_name = name.encode("ascii", "replace").decode("ascii").replace("?", "_").replace('"', "")
+    disposition = f'{kind}; filename="{ascii_name}"'
+    if ascii_name != name:
+        disposition += f"; filename*=UTF-8''{quote(name)}"
+    return disposition
+
+
 def zip_response(result: RunResult, excel_es: bool = False, suffix: str = "") -> Response:
     """ZIP determinista de la exportación como descarga (``<base><suffix>.zip``)."""
     name = f"{export_basename(result)}{suffix}.zip"
-    ascii_name = name.encode("ascii", "replace").decode("ascii").replace("?", "_").replace('"', "")
-    disposition = f'attachment; filename="{ascii_name}"'
-    if ascii_name != name:
-        disposition += f"; filename*=UTF-8''{quote(name)}"
     return Response(
         content=export_zip_bytes(result, excel_es),
         media_type=ZIP_MEDIA_TYPE,
-        headers={"Content-Disposition": disposition},
+        headers={"Content-Disposition": content_disposition("attachment", name)},
+    )
+
+
+def report_response(result: RunResult) -> Response:
+    """Informe HTML determinista (los mismos bytes que el informe.html del ZIP)."""
+    return Response(
+        content=report_bytes(result),
+        media_type=HTML_MEDIA_TYPE,
+        headers={
+            "Content-Disposition": content_disposition("inline", file_name(result, REPORT_FILE)),
+            "Content-Security-Policy": CONTENT_SECURITY_POLICY,
+            "X-Content-Type-Options": "nosniff",
+        },
     )
 
 
@@ -109,8 +150,9 @@ class ExportRequest(BaseModel):
     summary="Exportar un análisis (ZIP)",
     description=(
         "Ejecuta el análisis y el backtest de formación y validación con la configuración dada y "
-        "devuelve un ZIP reproducible: operaciones, serie diaria, pruebas estadísticas, "
-        "run_config.json (con su hash y las instantáneas de datos usadas) y LEEME.txt. La misma "
+        "devuelve un ZIP reproducible: operaciones, serie diaria, pruebas estadísticas, informe "
+        "HTML autocontenido (el de /api/report), run_config.json (con su hash y las instantáneas "
+        "de datos usadas) y LEEME.txt. La misma "
         "configuración con la misma caché produce exactamente los mismos bytes. Cada fila indica "
         "si los datos son históricos o SINTÉTICOS. La prueba no se exporta desde aquí "
         "(include_test = true → 400): se exporta desde su estudio."
@@ -122,6 +164,40 @@ class ExportRequest(BaseModel):
 def export(req: ExportRequest, state: AppState = Depends(get_state)) -> Response:
     result = run_without_test(req.config, "La exportación", state)
     return zip_response(result, req.excel_es)
+
+
+# --------------------------------------------------------------------------- informe HTML
+
+
+class ReportRequest(BaseModel):
+    """Configuración del informe."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    config: RunConfigIn = Field(description="Configuración (include_test debe ser false).")
+
+
+@router.post(
+    "/report",
+    summary="Informe HTML de un análisis",
+    description=(
+        "Ejecuta el análisis y el backtest de formación y validación con la configuración dada y "
+        "devuelve el informe HTML autocontenido en español: estado del par y por qué se "
+        "descartaría, fichas de las series, validación, pruebas ADF/KPSS y Engle–Granger, α y β, "
+        "modelo OU (solo si es válido), gráficos interactivos, métricas con su explicación y "
+        "configuración (hash, versión del código, instantáneas). Es exactamente el informe.html "
+        "del ZIP de /api/export con la misma configuración (mismos bytes) y funciona sin "
+        "internet. Las mismas reglas que la exportación: la prueba no se muestra desde aquí "
+        "(include_test = true → 400 PRUEBA_SOLO_EN_ESTUDIO); el informe con la prueba se obtiene "
+        "desde su estudio (GET /api/studies/{id}/report)."
+    ),
+    response_class=Response,
+    response_description=REPORT_DESCRIPTION,
+    responses=REPORT_RESPONSES,
+)
+def report(req: ReportRequest, state: AppState = Depends(get_state)) -> Response:
+    result = run_without_test(req.config, "El informe", state)
+    return report_response(result)
 
 
 # --------------------------------------------------------------------------- reproducir

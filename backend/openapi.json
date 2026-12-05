@@ -2243,12 +2243,87 @@
         ],
         "responses": {
           "200": {
-            "description": "Archivo ZIP con operaciones.csv, diario.csv, pruebas_estadisticas.csv, run_config.json y LEEME.txt (prefijo SINTETICO_ en todos si los datos son sintéticos).",
+            "description": "Archivo ZIP con operaciones.csv, diario.csv, pruebas_estadisticas.csv, informe.html, run_config.json y LEEME.txt (prefijo SINTETICO_ en todos si los datos son sintéticos).",
             "content": {
               "application/zip": {
                 "schema": {
                   "type": "string",
                   "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos errores llegan en el campo error de cada fila.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso no encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos o análisis bloqueado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error interno inesperado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/studies/{study_id}/report": {
+      "get": {
+        "tags": [
+          "estudios"
+        ],
+        "summary": "Informe HTML de un estudio",
+        "description": "Informe HTML autocontenido del estudio: el mismo informe.html que va dentro de su ZIP (GET /api/studies/{id}/export), con los mismos bytes. Incluye el segmento de prueba y sus gráficos solo si la prueba ya se ejecutó en este estudio, y muestra si está contaminada y por qué, según el registro persistente del estudio. Funciona sin internet.",
+        "operationId": "report_study_api_studies__study_id__report_get",
+        "parameters": [
+          {
+            "name": "study_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Identificador del estudio (32 caracteres hexadecimales).",
+              "title": "Study Id"
+            },
+            "description": "Identificador del estudio (32 caracteres hexadecimales)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Informe HTML autocontenido en español: el mismo informe.html que va dentro del ZIP (prefijo SINTETICO_ si los datos son sintéticos). Funciona sin internet: lleva plotly.js incrustado y no carga nada externo.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -2302,7 +2377,7 @@
           "exportación"
         ],
         "summary": "Exportar un análisis (ZIP)",
-        "description": "Ejecuta el análisis y el backtest de formación y validación con la configuración dada y devuelve un ZIP reproducible: operaciones, serie diaria, pruebas estadísticas, run_config.json (con su hash y las instantáneas de datos usadas) y LEEME.txt. La misma configuración con la misma caché produce exactamente los mismos bytes. Cada fila indica si los datos son históricos o SINTÉTICOS. La prueba no se exporta desde aquí (include_test = true → 400): se exporta desde su estudio.",
+        "description": "Ejecuta el análisis y el backtest de formación y validación con la configuración dada y devuelve un ZIP reproducible: operaciones, serie diaria, pruebas estadísticas, informe HTML autocontenido (el de /api/report), run_config.json (con su hash y las instantáneas de datos usadas) y LEEME.txt. La misma configuración con la misma caché produce exactamente los mismos bytes. Cada fila indica si los datos son históricos o SINTÉTICOS. La prueba no se exporta desde aquí (include_test = true → 400): se exporta desde su estudio.",
         "operationId": "export_api_export_post",
         "requestBody": {
           "content": {
@@ -2316,12 +2391,134 @@
         },
         "responses": {
           "200": {
-            "description": "Archivo ZIP con operaciones.csv, diario.csv, pruebas_estadisticas.csv, run_config.json y LEEME.txt (prefijo SINTETICO_ en todos si los datos son sintéticos).",
+            "description": "Archivo ZIP con operaciones.csv, diario.csv, pruebas_estadisticas.csv, informe.html, run_config.json y LEEME.txt (prefijo SINTETICO_ en todos si los datos son sintéticos).",
             "content": {
               "application/zip": {
                 "schema": {
                   "type": "string",
                   "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos errores llegan en el campo error de cada fila.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso no encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos o análisis bloqueado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error interno inesperado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Fallo del proveedor de datos externo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "El proveedor limitó las peticiones",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sin conexión con el proveedor de datos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "CUERPO_DEMASIADO_GRANDE: el cuerpo JSON supera 1 MB (decisión F30).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/report": {
+      "post": {
+        "tags": [
+          "exportación"
+        ],
+        "summary": "Informe HTML de un análisis",
+        "description": "Ejecuta el análisis y el backtest de formación y validación con la configuración dada y devuelve el informe HTML autocontenido en español: estado del par y por qué se descartaría, fichas de las series, validación, pruebas ADF/KPSS y Engle–Granger, α y β, modelo OU (solo si es válido), gráficos interactivos, métricas con su explicación y configuración (hash, versión del código, instantáneas). Es exactamente el informe.html del ZIP de /api/export con la misma configuración (mismos bytes) y funciona sin internet. Las mismas reglas que la exportación: la prueba no se muestra desde aquí (include_test = true → 400 PRUEBA_SOLO_EN_ESTUDIO); el informe con la prueba se obtiene desde su estudio (GET /api/studies/{id}/report).",
+        "operationId": "report_api_report_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Informe HTML autocontenido en español: el mismo informe.html que va dentro del ZIP (prefijo SINTETICO_ si los datos son sintéticos). Funciona sin internet: lleva plotly.js incrustado y no carga nada externo.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -2439,7 +2636,7 @@
         },
         "responses": {
           "200": {
-            "description": "Archivo ZIP con operaciones.csv, diario.csv, pruebas_estadisticas.csv, run_config.json y LEEME.txt (prefijo SINTETICO_ en todos si los datos son sintéticos).",
+            "description": "Archivo ZIP con operaciones.csv, diario.csv, pruebas_estadisticas.csv, informe.html, run_config.json y LEEME.txt (prefijo SINTETICO_ en todos si los datos son sintéticos).",
             "content": {
               "application/zip": {
                 "schema": {
@@ -7913,6 +8110,21 @@
         "title": "ReplayOut",
         "description": "Reproducción de un run_config.json en JSON (para la interfaz)."
       },
+      "ReportRequest": {
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/RunConfigIn",
+            "description": "Configuración (include_test debe ser false)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "config"
+        ],
+        "title": "ReportRequest",
+        "description": "Configuración del informe."
+      },
       "ResidualDiagnostics": {
         "properties": {
           "nlags": {
@@ -11341,7 +11553,7 @@
     },
     {
       "name": "exportación",
-      "description": "Exportación reproducible (ZIP) y reproducción desde run_config.json."
+      "description": "Exportación reproducible (ZIP), informe HTML autocontenido y reproducción desde run_config.json."
     },
     {
       "name": "trabajos",

@@ -22,17 +22,24 @@ Plan aprobado el 2026-10-10. Las decisiones de detalle están en
 │   │   ├── strategy/               # parámetros, máquina de estados, dimensionamiento
 │   │   ├── backtest/               # división de la muestra, motor, costes, métricas
 │   │   ├── analysis/               # orquestación de un par (estado + causas), ejecución desde RunConfig
-│   │   ├── reporting/              # run_config (hash, git), exportación CSV/JSON/ZIP (HTML en fase 3)
+│   │   ├── reporting/              # run_config (hash, git), exportación CSV/JSON/ZIP e informe HTML (html_report.py)
 │   │   ├── studies.py              # estudios: registro persistente de la prueba (fase 2)
-│   │   └── api/                    # FastAPI (fase 2): routers, DTO, errores, trabajos, OpenAPI
+│   │   └── api/                    # FastAPI (fase 2): routers, DTO, errores, trabajos, OpenAPI, /docs sin internet (docs_ui.py, static/swagger-ui/)
 │   ├── scripts/export_openapi.py   # backend/openapi.json (make openapi)
+│   ├── scripts/vendor_swagger_ui.py  # Swagger UI con versión fija y SHA-256 para /docs sin internet
 │   ├── Dockerfile
 │   └── tests/{unit,integration,api}/
-├── docker-compose.yml              # servicio backend (frontend en la fase 3)
-├── frontend/                       # React + TS + Vite (fase 3)
+├── frontend/                       # React + TS + Vite (fase 3), ver §4
+│   ├── src/{app,api,store,lib,components,tabs,dev,test}/
+│   ├── e2e/                        # Playwright: flujo completo sin internet
+│   ├── scripts/                    # dev.mjs (make dev), e2e.mjs (make e2e), tipos-api.mjs
+│   ├── nginx/                      # plantilla de nginx, cabeceras, cálculo de variables
+│   └── Dockerfile                  # node (compilación) → nginx sin privilegios en :8080
+├── docker-compose.yml              # servicios backend (:8000) y frontend (:8080)
+├── Makefile                        # install, dev, test, lint, build, e2e, openapi, docker-*
 ├── data/cache/  data/studies/  data/uploads/   # locales, ignorados por git
-├── docs/                           # ARQUITECTURA, MATEMATICAS, DECISIONS, GUIA_ALUMNO
-└── examples/                       # CSV SINTÉTICOS + demo_ko_pep.py
+├── docs/                           # ARQUITECTURA, MATEMATICAS, DECISIONS, ESPECIFICACION, GUIA_ALUMNO
+└── examples/                       # CSV SINTÉTICOS + demo_ko_pep.py + fetch_ko_pep.py
 ```
 
 El núcleo (`mrlab` sin `api/`) es una librería pura y determinista: sin estado
@@ -95,8 +102,10 @@ lo regenera y una prueba comprueba que está al día).
 | PUT | `/studies/{id}/config` | `{strategy?, costs?, analysis?}` (cambios parciales) → `StudyOut` (+ `warning` si contamina) |
 | POST | `/studies/{id}/test` | → `StudyTestOut` {study, backtest con «prueba», contaminated, contamination_text} |
 | GET | `/studies/{id}/export?excel_es=` | → ZIP del estudio (con la marca de contaminación del registro) |
+| GET | `/studies/{id}/report` | → `text/html`: el `informe.html` del ZIP del estudio (con la prueba solo si ya se ejecutó en él) |
 | DELETE | `/studies/{id}` | → 204 (el registro de una prueba vista pasa a `data/studies/eliminados/`) |
-| POST | `/export` | `{config: RunConfig, excel_es}` → ZIP (prefijo `SINTETICO_` si aplica) |
+| POST | `/export` | `{config: RunConfig, excel_es}` → ZIP: operaciones, diario, pruebas, `informe.html`, `run_config.json`, LEEME (prefijo `SINTETICO_` si aplica) |
+| POST | `/report` | `{config: RunConfig}` → `text/html` (`Content-Disposition: inline`, mismo nombre y bytes que el `informe.html` del ZIP; mismas reglas que `/export`: `include_test` → 400, periodo reservado → 400) |
 | POST | `/runs/replay`, `/runs/replay/json` | multipart `run_config.json` → mismo ZIP byte a byte / `ReplayOut` (solo caché) |
 | POST | `/universe/rank` → `job_id` | ranking con progreso (fase 4) |
 | POST | `/walkforward`, `/portfolio` | fases 4 y 5 |
@@ -110,19 +119,80 @@ sin conexión. Las rutas locales del servidor (caché, estudios) nunca llegan al
 cliente. Los tipos TypeScript se generan de `backend/openapi.json`
 (`openapi-typescript`, fase 3).
 
+Documentación sin internet (`api/docs_ui.py`): `/docs` es una página propia en
+español que carga Swagger UI desde `/static/swagger-ui/` (archivos de
+`swagger-ui-dist` con versión fija, copiados y verificados con SHA-256 por
+`backend/scripts/vendor_swagger_ui.py` y declarados como datos del paquete, así que
+también están en una instalación no editable y en la imagen Docker) y el esquema
+desde `/openapi.json`; su CSP solo permite el propio servidor. `/redoc` redirige a
+`/docs` (decisión G5). Estas rutas están fuera del prefijo `/api` y del esquema.
+
 Despliegue: un solo proceso de uvicorn (decisión F1). `backend/Dockerfile` (Python
 3.12, usuario sin privilegios, `HEALTHCHECK` a `/api/health`) y
-`docker-compose.yml` (servicio `backend`, volumen `./data → /app/data`, puerto
-8000; el servicio `frontend` entra en la fase 3).
+`docker-compose.yml`: servicio `backend` (volumen `./data → /app/data`, puerto
+8000) y servicio `frontend` (nginx en el puerto 8080, que espera a que la API esté
+sana; ver §4).
 
 ## 4. Frontend (fase 3)
 
-React + TypeScript + Vite + Tailwind; `react-plotly.js` con `plotly.js-dist-min`
-empaquetado (funciona sin internet); Zustand; KaTeX para «Aprende».
-Componentes transversales: `AvisoEducativo` (todas las pestañas),
-`EtiquetaSintetico`, `EstadoPar`, `PanelDescarte`, `FichaSerie`, `InfoTooltip`.
-Formato numérico `10.000`, `4.214`, `0,05` (agrupación forzada; `Intl` es-ES no
-agrupa números de 4 cifras).
+Interfaz de una sola página en `frontend/`: React 19 + TypeScript 5.9 estricto + Vite 8
++ Tailwind 4 (tokens semánticos en `@theme`), Zustand 5 para el estado, Plotly
+(`plotly.js-dist-min` 4.3.1, empaquetado y cargado bajo demanda por el componente propio
+`Grafico`), KaTeX para las fórmulas y `openapi-fetch` con tipos generados de
+`backend/openapi.json` (`src/api/schema.d.ts`; `make openapi` los regenera y
+`make openapi-check` comprueba que están al día). Todo va en el paquete: sin CDN, sin
+fuentes ni imágenes externas. Las convenciones de detalle están en
+[`frontend/CONVENCIONES.md`](../frontend/CONVENCIONES.md).
+
+```
+frontend/src/
+├── App.tsx            # cabecera, aviso educativo, banda SINTÉTICO, pestañas, panel de descarte
+├── app/               # cabecera (par, estado, SINTÉTICO, salud de la API), barra de pestañas (#hash)
+├── api/               # cliente tipado, ApiError en español, trabajos, descargas, include_test bloqueado
+├── store/             # un único store Zustand: par → análisis → estrategia → backtest → estudios
+├── lib/               # formato es-ES (10.000 · 4.214 · 0,05), estados del par, Plotly, pestañas
+├── components/        # AvisoEducativo, EtiquetaSintetico, EstadoPar, PanelDescarte, FichaSerie,
+│                      # Grafico, TablaDatos, Formula, InfoTooltip, DialogoConfirmacion, IndiceSecciones…
+├── tabs/              # Universo · Correlaciones · Cointegracion · SpreadOU · Estrategia ·
+│                      # Backtest · Simulacion · Exportacion · Aprende (una carpeta por pestaña)
+└── dev/               # window.__lab (solo en desarrollo, para las pruebas de cada pestaña)
+```
+
+**Flujo entre pestañas.** El store guarda el par elegido (fijado a sus `snapshot_id`), la
+configuración en edición (solo los cambios; la API completa los valores por defecto), el
+último análisis, el `RunConfig` fijado, el backtest y el estudio abierto. Cambiar el par
+borra todo lo que depende de él; cambiar el análisis borra análisis y backtest; cambiar
+la estrategia o los costes borra el backtest y marca el análisis como desactualizado.
+Cada operación tiene su `AbortController` y un número de generación: una respuesta que
+llega después de un cambio que la invalida se descarta. La exportación usa siempre el
+`RunConfig` fijado del último análisis o backtest vigente. El estado no se persiste en el
+navegador: la reproducibilidad va por `run_config.json` y por los estudios del servidor.
+
+**Reglas que impone la interfaz.** El aviso educativo exacto encima de todas las
+pestañas; los cinco estados del par con su texto exacto; etiqueta y estilo SINTÉTICO
+permanentes (banda, rayado violeta, marca de agua en los gráficos, prefijo `SINTETICO_` en
+las descargas); sin vida media, λ, μ, σ_eq ni bandas si el OU no es válido; el cliente
+rechaza `include_test: true` sin llamar a la API y la prueba solo se ve dentro de un
+estudio, tras una confirmación; formato numérico con agrupación forzada y fechas ISO en
+las tablas; Plotly con `separators: ',.'`.
+
+**Desarrollo.** `make dev` (o `node frontend/scripts/dev.mjs`) arranca a la vez la API
+con recarga y Vite en `http://localhost:5173`; el proxy de Vite reenvía `/api` y `/docs`
+sin cambiar la cabecera Host, así que la API trata la petición como de mismo origen.
+
+**Producción.** `frontend/Dockerfile` compila con Node 22 y sirve `dist/` con nginx sin
+privilegios en el puerto 8080. nginx reenvía `/api`, `/docs`, `/openapi.json` y
+`/static/swagger-ui/` a la API (`MRLAB_API_UPSTREAM`, por defecto `http://backend:8000`)
+conservando la cabecera Host (`$http_host`), guarda en caché un año los archivos con
+hash de `/assets/` y nunca `index.html`, admite cuerpos de `MRLAB_MAX_UPLOAD_MB` + 1 MB
+(el error de tamaño lo da la API) y responde con JSON en español si la API no está
+disponible. `docker compose up --build` deja la aplicación en `http://localhost:8080`.
+
+**Pruebas.** Vitest + Testing Library (unitarias y de componentes, jsdom), Playwright
+por pestaña (contra Vite, con `window.__lab`) y el flujo completo
+`e2e/flujo-completo.e2e.ts` (`make e2e`): compila, arranca la API con una carpeta de
+datos temporal y `vite preview`, bloquea cualquier host que no sea local y recorre las 9
+pestañas con clics, con un par SINTÉTICO cointegrado y con uno «independientes».
 
 ## 5. Caché y reproducibilidad
 
@@ -130,7 +200,17 @@ agrupa números de 4 cifras).
   `data/cache/<proveedor>/<símbolo>/<snapshot_id>.parquet` + `index.json`.
 - `run_config.json` referencia los `snapshot_id`; reproducir nunca re-descarga en
   silencio.
-- Exportación byte a byte idéntica (ver decisión I4).
+- Exportación byte a byte idéntica (ver decisión I4), incluido el informe HTML
+  (`reporting/html_report.py`): ids de gráficos fijos, sin marcas de tiempo, JSON
+  con claves ordenadas y floats con 12 cifras significativas; plotly.js sale del
+  paquete `plotly` fijado en `requirements.lock`, así que otra versión de plotly
+  cambia los bytes del informe (como numpy o pandas cambian los de los CSV).
+  Reproducir el ZIP de un estudio con `/runs/replay` da el mismo ZIP, informe
+  incluido.
+- El informe es autocontenido y funciona sin internet: CSS en línea, plotly.js
+  embebido (nunca un CDN), ninguna fuente o imagen externa y una CSP
+  (`default-src 'none'`, `connect-src 'none'`) que impide cualquier petición. Fuera
+  de un estudio sus gráficos terminan al final de la validación (decisión F5).
 
 ## 6. Fases
 

@@ -1,0 +1,125 @@
+/**
+ * Textos fijos de la pestaña «3. Cointegración y ranking»: ayudas de una línea para cada
+ * métrica y parámetro (InfoTooltip) y los pesos del puntaje del ranking (decisión R1).
+ * Los mensajes con números concretos vienen de la API y se muestran tal cual.
+ */
+
+export const AYUDAS = {
+  // Integración (ADF y KPSS)
+  clasificacion:
+    'Interpretación combinada de ADF y KPSS (decisión E2): «compatible con I(1)» solo si las cuatro pruebas apuntan a lo mismo.',
+  estadistico: 'Valor de la prueba calculado con la muestra de formación.',
+  pvalor:
+    'Probabilidad de ver un resultado tan extremo si la hipótesis nula fuera cierta. Se rechaza la nula si p ≤ α.',
+  pvalorKpss:
+    'KPSS solo interpola el p-value entre 0,01 y 0,10: fuera de ese rango se muestra «< 0,01» o «> 0,10» (decisión E1).',
+  criticos:
+    'Umbrales del estadístico al 1 %, 5 % y 10 %. En ADF y Engle–Granger se rechaza si el estadístico es MENOR (más negativo) que el valor crítico.',
+  criticosKpss:
+    'En KPSS se rechaza la estacionariedad si el estadístico es MAYOR que el valor crítico.',
+  rezagos:
+    'Rezagos de las diferencias incluidos en la regresión para absorber la autocorrelación de corto plazo (ADF: elegidos por AIC, máximo configurable).',
+  observaciones: 'Número de observaciones usadas en la prueba (solo la formación).',
+  nula: 'Hipótesis de partida de la prueba. ADF y KPSS tienen hipótesis nulas opuestas.',
+  rechaza: 'Si la prueba rechaza su hipótesis nula al nivel α elegido.',
+  // Engle–Granger
+  egEstadistico:
+    'Estadístico ADF sobre los residuos de la regresión de cointegración. Cuanto más negativo, más evidencia de que el spread vuelve.',
+  egPvalor:
+    'p-value de MacKinnon para residuos ESTIMADOS (statsmodels.coint), nunca el de un ADF ordinario sobre los residuos.',
+  egCriticos:
+    'Valores críticos de Engle–Granger para dos variables (más negativos que los de un ADF ordinario).',
+  egRezagos: 'Rezagos elegidos por AIC / rezagos máximos considerados.',
+  egTendencia: 'Términos deterministas de la regresión de cointegración: «c» = constante.',
+  egNivel:
+    'Nivel de significancia α: la evidencia exige que el p-value AJUSTADO de la dirección elegida sea ≤ α.',
+  egVentana: 'Las pruebas usan solo la muestra de formación (sin validación ni prueba).',
+  egAlfaBeta: 'α y β de la regresión de cointegración por MCO en esa dirección (solo formación).',
+  egElegida:
+    'Dirección usada para el spread: por defecto, la de menor p-value; puedes fijarla en los parámetros.',
+  // Pruebas múltiples
+  pOriginal: 'p-value de Engle–Granger de cada dirección, sin corregir.',
+  pAjustado:
+    'p-value corregido por pruebas múltiples sobre la familia de pruebas (en un solo par, sus dos direcciones). No depende de q.',
+  familia: 'Número de pruebas corregidas juntas (m). En el análisis de un solo par, m = 2.',
+  metodoFdr:
+    'Benjamini–Hochberg controla la proporción esperada de falsos descubrimientos (FDR); Benjamini–Yekutieli es válido con cualquier dependencia, pero más conservador.',
+  // Estabilidad
+  ventanas: 'Número de ventanas de la formación en las que se repitió Engle–Granger.',
+  fallidas:
+    'Ventanas cuyo p-value (sin ajustar) supera α, más las que no se pudieron evaluar (decisión E10).',
+  maxFallidas:
+    'Si la fracción de ventanas fallidas supera este máximo, el par queda «⚠️ Resultado inestable entre ventanas».',
+  cambioSigno:
+    'Si β es positivo en unas ventanas y negativo en otras, la relación se invirtió dentro de la formación: también es inestable.',
+  direccionEvaluada: 'La estabilidad se evalúa siempre con la dirección elegida, fija.',
+} as const;
+
+/** Ayudas de los parámetros editables (con su valor por defecto). */
+export const AYUDAS_PARAMETROS = {
+  spread_type:
+    'Logarítmico (por defecto): β ≈ elasticidad e invariante a la escala; exige precios > 0. En precios: β = unidades de B por unidad de A.',
+  alpha_level:
+    'Nivel α de las pruebas (por defecto 0,05). La evidencia usa el p-value ajustado de la dirección elegida.',
+  direction:
+    'Automática (por defecto): la de menor p-value, indicada en el resultado. Fijarla define qué serie es la dependiente del spread: en «X sobre Y», X.',
+  fdr_method:
+    'Corrección por pruebas múltiples: Benjamini–Hochberg (por defecto) o Benjamini–Yekutieli (más conservador).',
+  maxlag:
+    'Rezagos máximos de ADF y Engle–Granger, elegidos por AIC (por defecto 12). Limita el tamaño mínimo de las ventanas.',
+  min_train_obs:
+    'Mínimo de observaciones comunes en formación (por defecto 500). Por debajo, el par queda «⛔ Datos insuficientes».',
+  stability_window:
+    'Tamaño de cada ventana de estabilidad, en observaciones (por defecto 252 ≈ 1 año).',
+  stability_step:
+    'Paso entre el inicio de dos ventanas consecutivas (por defecto 63 ≈ 1 trimestre).',
+  max_fail_frac:
+    'Porcentaje máximo de ventanas sin evidencia antes de declarar el resultado inestable (por defecto 40 %).',
+  split:
+    'Fracciones cronológicas de formación, validación y prueba (por defecto 60/20/20). Deben sumar 100 %.',
+} as const;
+
+/** Componentes del puntaje compuesto del ranking (decisión R1), con sus pesos por defecto. */
+export const COMPONENTES_PUNTAJE: readonly {
+  clave: string;
+  componente: string;
+  peso: number;
+  puntaje: string;
+}[] = [
+  {
+    clave: 'cointegracion',
+    componente: 'Evidencia de cointegración (p ajustado)',
+    peso: 0.25,
+    puntaje: 'clip(1 − p ajustado / 0,10)',
+  },
+  {
+    clave: 'estabilidad',
+    componente: 'Estabilidad entre ventanas',
+    peso: 0.2,
+    puntaje: '1 − fracción de ventanas fallidas (0 si β cambia de signo)',
+  },
+  {
+    clave: 'vida-media',
+    componente: 'Vida media',
+    peso: 0.15,
+    puntaje: '1 entre 5 y 63 días; baja linealmente hasta 0 en 1 y en 126 días',
+  },
+  {
+    clave: 'calidad-ou',
+    componente: 'Calidad del OU (Ljung–Box y estabilidad de λ)',
+    peso: 0.15,
+    puntaje: '½·min(1, p Ljung–Box / 0,05) + ½·(1 − min(1, CV de λ))',
+  },
+  {
+    clave: 'costes',
+    componente: 'Costes frente a σ_eq',
+    peso: 0.1,
+    puntaje: 'clip(1 − coste de ida y vuelta / ((z de entrada − z de salida)·σ_eq))',
+  },
+  {
+    clave: 'validacion',
+    componente: 'Resultado en validación (nunca en prueba)',
+    peso: 0.15,
+    puntaje: 'clip(Sharpe de validación / 2); ×½ con menos de 10 operaciones',
+  },
+];

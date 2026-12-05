@@ -16,9 +16,11 @@ descarte con causas concretas.
 ## Contenido
 
 - [Qué es y qué no es](#qué-es-y-qué-no-es)
+- [Inicio rápido](#inicio-rápido)
 - [Estado actual](#estado-actual)
 - [Requisitos](#requisitos)
 - [Instalación sin Docker](#instalación-sin-docker)
+- [Interfaz web (fase 3)](#interfaz-web-fase-3)
 - [Pruebas](#pruebas)
 - [Demo](#demo)
 - [API (fase 2)](#api-fase-2)
@@ -55,20 +57,47 @@ Los datos sintéticos se etiquetan **SINTÉTICO** en todas partes (símbolos
 como históricos: aunque copies solo un CSV sintético y lo declares como histórico,
 el laboratorio lo sigue tratando como SINTÉTICO y te lo avisa.
 
+## Inicio rápido
+
+**Con Docker** (no necesitas instalar Python ni Node.js):
+
+```bash
+docker compose up --build        # o: make docker-up
+```
+
+Abre <http://localhost:8080>. La interfaz habla con la API a través de nginx; la
+documentación de la API queda en <http://localhost:8080/docs>. Para parar:
+`docker compose down`.
+
+**Sin Docker** (Python 3.12+ y Node.js 22.12+; ver [Instalación](#instalación-sin-docker)):
+
+```bash
+make install                     # una vez, con el entorno virtual activado
+make dev                         # API + interfaz; Ctrl+C para las dos
+```
+
+Abre <http://localhost:5173>. En Windows sin `make`, `node frontend/scripts/dev.mjs`
+hace lo mismo desde PowerShell (o usa dos terminales: ver
+[Interfaz web](#interfaz-web-fase-3)).
+
+Para empezar, sigue [`docs/GUIA_ALUMNO.md`](docs/GUIA_ALUMNO.md): un recorrido de 15
+minutos por las 9 pestañas con un par SINTÉTICO, que funciona **sin internet**.
+
 ## Estado actual
 
-El proyecto avanza por fases. **Las fases 1 y 2 están terminadas**: el núcleo de
+El proyecto avanza por fases. **Las fases 1, 2 y 3 están terminadas**: el núcleo de
 cálculo en Python (paquete `mrlab`, en `backend/src/mrlab`) con una demo por línea
-de comandos, y la **API FastAPI** sobre ese núcleo, con su documentación
-interactiva en `/docs`, la caché de datos, los estudios (registro persistente de
-la prueba fuera de muestra), los errores en español y la imagen Docker del
-backend. La fase 3, la interfaz web, es la siguiente.
+de comandos; la **API FastAPI** sobre ese núcleo, con su documentación interactiva
+en `/docs`, la caché de datos, los estudios (registro persistente de la prueba
+fuera de muestra) y los errores en español; y la **interfaz web** de 9 pestañas,
+con el informe HTML autocontenido, la guía del alumno y las imágenes Docker de la
+API y de la interfaz.
 
 | Fase | Contenido | Estado |
 |---|---|---|
 | 1 | Núcleo Python: proveedores de datos, validación, cointegración, spread, OU, backtest de un par, métricas, exportación CSV/JSON, demo | **Terminada** (dos rondas de revisión) |
 | 2 | API FastAPI, caché, estudios, trabajos en segundo plano, errores en español, Docker del backend | **Terminada** |
-| 3 | Interfaz web (9 pestañas), informe HTML, servicio frontend en Docker, `docs/GUIA_ALUMNO.md` | Pendiente |
+| 3 | Interfaz web (9 pestañas), informe HTML, servicio frontend en Docker, `docs/GUIA_ALUMNO.md` | **Terminada** |
 | 4 | Ranking de pares con FDR, walk-forward, recalibración de β | Pendiente |
 | 5 | Cartera multi-par | Pendiente |
 
@@ -96,9 +125,19 @@ plano, estudios, exportación ZIP y reproducción desde `run_config.json`. Sus
 pruebas de integración usan un proveedor falso, sin red. Las decisiones de esta
 fase están en [`docs/DECISIONS.md`](docs/DECISIONS.md) (sección «API (fase 2)»).
 
-**Pendiente (fase 3):** la interfaz web, el informe HTML autocontenido y la guía
-del alumno (`docs/GUIA_ALUMNO.md`). Mientras tanto, el laboratorio se usa desde la
-API (`make dev` y `/docs`), desde Python o desde la demo.
+**Estado de la fase 3.** La interfaz web (React + TypeScript + Vite, en
+`frontend/`) cubre las 9 pestañas de la especificación: Universo y datos,
+Correlaciones, Cointegración y ranking, Spread y modelo OU, Estrategia, Backtest y
+riesgo, Simulación sintética, Exportación y Aprende. El criterio de terminado de la
+fase («flujo completo; modo sintético sin internet») se comprueba con una prueba de
+navegador (`make e2e`) que bloquea cualquier host que no sea local y recorre las 9
+pestañas con clics: genera un par SINTÉTICO, lo analiza, define la estrategia, hace
+el backtest de formación y validación, simula el OU, descarga el ZIP y el informe
+HTML y abre «Aprende»; después repite con un par «independientes» y comprueba que se
+explica por qué se descarta, sin vida media ni bandas. La misma prueba pasa contra la
+interfaz servida por nginx en Docker. Las decisiones de esta fase están en
+[`docs/DECISIONS.md`](docs/DECISIONS.md) (G1–G7 del informe y la documentación de la
+API; G8 en adelante, de la interfaz y la integración).
 
 ## Requisitos
 
@@ -114,10 +153,15 @@ API (`make dev` y `/docs`), desde Python o desde la demo.
   herramientas de línea de comandos de Xcode (`xcode-select --install`). En
   Windows requiere Git Bash o WSL; si no lo tienes, usa los comandos equivalentes
   de PowerShell que aparecen en cada sección.
-- **Internet** solo para descargar datos de Yahoo Finance. Las pruebas, la demo
-  por defecto y la API con datos sintéticos o CSV funcionan sin conexión.
-- **Docker** con Docker Compose (opcional): para levantar la API sin instalar
-  Python (ver [Docker](#docker)).
+- **Node.js 22.12 o superior** con `npm` (solo para la interfaz web sin Docker):
+  <https://nodejs.org> (versión LTS). Comprueba con `node --version`.
+- **Internet** solo para descargar datos de Yahoo Finance y, la primera vez, las
+  dependencias (`pip`, `npm ci`). Las pruebas, la demo por defecto, la interfaz y la
+  API con datos sintéticos o CSV funcionan sin conexión.
+- **Docker** con Docker Compose (opcional): para levantar la API y la interfaz sin
+  instalar Python ni Node.js (ver [Docker](#docker)).
+- **Chromium para Playwright** (opcional, solo para `make e2e`): se instala una vez
+  con `cd frontend && npx playwright install chromium`.
 
 ## Instalación sin Docker
 
@@ -152,8 +196,17 @@ Si PowerShell no permite ejecutar `Activate.ps1`, habilítalo solo para esa
 ventana con `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` y vuelve
 a activarlo.
 
-Con `make` disponible y el entorno virtual activado, `make install` hace la misma
-instalación. Las versiones de todas las dependencias están fijadas en
+Después, la interfaz web (en Linux, macOS y PowerShell), con las versiones exactas de
+`frontend/package-lock.json`:
+
+```bash
+cd frontend
+npm ci
+cd ..
+```
+
+Con `make` disponible y el entorno virtual activado, `make install` hace las dos
+instalaciones (backend y frontend). Las versiones de todas las dependencias están fijadas en
 `backend/requirements.lock` (backend y API) y `backend/requirements-dev.lock` (además,
 pruebas y lint): otra versión de numpy, pandas o statsmodels puede cambiar resultados
 numéricos y los bytes de la exportación, así que fijarlas es parte de la reproducibilidad.
@@ -169,22 +222,99 @@ cambios juntos.
 
 | Comando | Qué hace | Equivalente sin make |
 |---|---|---|
-| `make install` | Instala las versiones fijadas y el paquete en modo editable | `pip install -r backend/requirements-dev.lock` y `pip install -e backend --no-deps` |
-| `make test` | Ejecuta todas las pruebas | `cd backend` y luego `python -m pytest` |
-| `make test-fast` | Ejecuta las pruebas sin las marcadas como lentas | `cd backend` y luego `python -m pytest -m "not slow"` |
+| `make install` | Instala las versiones fijadas del backend (y el paquete en modo editable) y del frontend | `pip install -r backend/requirements-dev.lock`, `pip install -e backend --no-deps` y `cd frontend` + `npm ci` |
+| `make dev` | API con recarga automática (`http://127.0.0.1:8000`) e interfaz (`http://localhost:5173`) a la vez; Ctrl+C para las dos | `node frontend/scripts/dev.mjs` (o dos terminales, ver [Interfaz web](#interfaz-web-fase-3)) |
+| `make api-dev` | Solo la API, con recarga automática | `python -m uvicorn mrlab.api.main:app --reload --reload-dir backend/src --host 127.0.0.1 --port 8000` |
+| `make api` | Solo la API, sin recarga (un solo proceso) | `python -m uvicorn mrlab.api.main:app --host 127.0.0.1 --port 8000 --workers 1` |
+| `make test` | Pruebas del backend (pytest) y del frontend (vitest y TypeScript) | `cd backend` + `python -m pytest`; `cd frontend` + `npm run typecheck` y `npm test` |
+| `make test-fast` | Lo mismo sin las pruebas del backend marcadas como lentas | `python -m pytest -m "not slow"` dentro de `backend` |
+| `make lint` | Estilo: ruff (reglas y formato), ESLint y Prettier | `python -m ruff check backend examples`, `python -m ruff format --check backend examples`; en `frontend`, `npm run lint` y `npm run format:check` |
+| `make format` | Aplica el formato de ruff y de Prettier | `python -m ruff format backend examples`; en `frontend`, `npm run format` |
+| `make build` | Compila la interfaz en `frontend/dist/` | `cd frontend` + `npm run build` |
+| `make e2e` | Flujo completo en el navegador **sin internet** (ver [Pruebas](#pruebas)) | `node frontend/scripts/e2e.mjs` |
+| `make e2e-todo` | `make e2e` y además las pruebas de navegador de cada pestaña | `node frontend/scripts/e2e.mjs --todas` |
 | `make demo` | Ejecuta la demo con el par sintético (sin internet) | `python examples/demo_ko_pep.py` |
 | `make fetch-example` | Descarga KO y PEP de Yahoo Finance a `examples/data/real/` | `python examples/fetch_ko_pep.py` |
-| `make lint` | Revisa el estilo del código con ruff (reglas y formato) | `python -m ruff check backend examples` y `python -m ruff format --check backend examples` |
-| `make dev` | API con recarga automática en `http://127.0.0.1:8000` | `python -m uvicorn mrlab.api.main:app --reload --reload-dir backend/src --host 127.0.0.1 --port 8000` |
-| `make api` | API sin recarga (un solo proceso) | `python -m uvicorn mrlab.api.main:app --host 127.0.0.1 --port 8000 --workers 1` |
-| `make openapi` | Exporta el esquema OpenAPI a `backend/openapi.json` | `python backend/scripts/export_openapi.py` |
+| `make openapi` | Exporta el esquema OpenAPI a `backend/openapi.json` y regenera los tipos TypeScript | `python backend/scripts/export_openapi.py`; en `frontend`, `npm run gen:types` |
+| `make openapi-check` | Comprueba que el esquema y los tipos TypeScript están al día | `python backend/scripts/export_openapi.py --check`; en `frontend`, `npm run check:types` |
 | `make docker-config` | Valida `docker-compose.yml` (sin el daemon de Docker) | `docker compose config --quiet` |
-| `make docker-up` | Construye y levanta la API en Docker | `docker compose up --build` |
+| `make docker-up` | Construye y levanta la API y la interfaz en Docker (<http://localhost:8080>) | `docker compose up --build` |
+| `make docker-down` | Detiene los contenedores | `docker compose down` |
+
+## Interfaz web (fase 3)
+
+La interfaz está en español, funciona **sin internet** (Plotly, KaTeX y sus fuentes
+van empaquetados: ningún CDN ni fuente externa) y habla solo con la API del
+laboratorio. Tiene 9 pestañas, en el orden en que se recorre un análisis:
+
+1. **Universo y datos**: elegir un par (ejemplos, Yahoo Finance, CSV propios o un par
+   SINTÉTICO), su ficha y la validación de los datos.
+2. **Correlaciones**: matriz de correlaciones de rendimientos y por qué una correlación
+   alta no implica cointegración.
+3. **Cointegración y ranking**: ADF/KPSS, Engle–Granger en ambas direcciones,
+   Benjamini–Hochberg, estabilidad por ventanas, estado del par y «¿Por qué se
+   descartó este par?».
+4. **Spread y modelo OU**: hedge ratio, spread, z-score, λ, vida media y bandas (solo si
+   el OU es válido) y su diagnóstico.
+5. **Estrategia**: umbrales de entrada, salida y stop, dimensionamiento y costes.
+6. **Backtest y riesgo**: formación y validación (la prueba solo dentro de un estudio),
+   métricas, drawdown, operaciones y comparación de pares.
+7. **Simulación sintética**: trayectorias de un OU con parámetros elegidos o
+   estimados.
+8. **Exportación**: ZIP reproducible, informe HTML autocontenido, `run_config.json` y
+   reproducción.
+9. **Aprende**: los conceptos con intuición, fórmula y ejemplo numérico.
+
+### Arrancar la interfaz sin Docker
+
+Con el entorno virtual activado y las dependencias instaladas (`make install`):
+
+```bash
+make dev
+```
+
+o, en cualquier sistema (también PowerShell), `node frontend/scripts/dev.mjs`. Las dos
+formas arrancan la API (con recarga automática, en `http://127.0.0.1:8000`) y la
+interfaz (Vite, en <http://localhost:5173>) **en primer plano**: Ctrl+C para las dos;
+si una se detiene (por ejemplo, porque el puerto está ocupado), se para también la
+otra. Opciones: `make dev PORT=8001 WEB_PORT=5174` o
+`node frontend/scripts/dev.mjs --port 8001 --web-port 5174 --python .venv/bin/python`.
+
+**Alternativa con dos terminales** (útil en Windows/PowerShell si prefieres ver cada
+proceso por separado), las dos desde la raíz del repositorio y con el entorno
+virtual activado en la primera:
+
+```powershell
+# Terminal 1: la API
+python -m uvicorn mrlab.api.main:app --reload --reload-dir backend/src --host 127.0.0.1 --port 8000
+
+# Terminal 2: la interfaz
+cd frontend
+npm run dev
+```
+
+Abre <http://localhost:5173>. Vite reenvía `/api` y `/docs` a `http://127.0.0.1:8000`
+(otra dirección con la variable `MRLAB_API_TARGET`) sin cambiar la cabecera Host, así
+que la API acepta las peticiones de la interfaz como de su mismo origen.
+
+### Lo que verás siempre
+
+- El aviso «Herramienta educativa. No constituye asesoría de inversión. Resultados
+  históricos y simulados no garantizan resultados futuros.» encima de todas las
+  pestañas.
+- Con datos SINTÉTICOS, una banda y un estilo violeta permanentes, la marca de agua
+  en cada gráfico y el prefijo `SINTETICO_` en las descargas.
+- El estado del par con uno de sus cinco textos exactos, y el panel «¿Por qué se
+  descartó este par?» con todas las causas.
+- Números con separador de miles y coma decimal (10.000 · 4.214 · 0,05) y fechas
+  ISO (AAAA-MM-DD) en las tablas.
 
 ## Pruebas
 
 ```bash
-make test
+make test        # backend (pytest) + frontend (vitest y TypeScript)
+make lint        # ruff, ESLint y Prettier
+make e2e         # flujo completo en el navegador, sin internet
 ```
 
 Sin `make` (Linux, macOS o PowerShell):
@@ -192,12 +322,30 @@ Sin `make` (Linux, macOS o PowerShell):
 ```bash
 cd backend
 python -m pytest
+cd ../frontend
+npm run typecheck
+npm test
+node scripts/e2e.mjs
 ```
+
+**Interfaz web.** `npm test` ejecuta las pruebas unitarias y de componentes (Vitest
+con Testing Library) y `npm run typecheck` comprueba los tipos con TypeScript
+estricto. `make e2e` (`node frontend/scripts/e2e.mjs`) es la prueba del criterio de la
+fase 3: compila la interfaz, arranca la API con una carpeta de datos temporal (se borra
+al terminar) y `vite preview`, y ejecuta `frontend/e2e/flujo-completo.e2e.ts` en
+Chromium, con todos los hosts que no son locales bloqueados. Falla si la página intenta
+llegar a internet, si hay errores en la consola o si alguna petición pide el periodo de
+prueba fuera de un estudio. `make e2e-todo` añade las pruebas de navegador de cada
+pestaña. Puertos (si están ocupados): `E2E_API_PORT` (8765), `E2E_WEB_PORT` (4173) y
+`E2E_DEV_PORT` (5179). Necesita Chromium para Playwright una vez:
+`cd frontend && npx playwright install chromium`.
+
+**Backend.**
 
 - Las pruebas son deterministas (semillas fijas) y **no necesitan internet**: las
   del proveedor de Yahoo usan respuestas simuladas, y las de la API (carpeta
   `backend/tests/api/`) un proveedor falso con `fastapi.testclient`.
-- La suite completa (más de 1.100 pruebas) tarda unos cuatro minutos en el equipo
+- La suite completa del backend (más de 1.200 pruebas) tarda unos cuatro minutos en el equipo
   donde se verificó. Algo más de dos minutos corresponden a las pruebas de
   la demo, que la ejecutan de punta a punta varias veces (también la reproducción
   byte a byte), y buena parte del resto a las pruebas de Monte Carlo de la
@@ -230,6 +378,8 @@ Sin argumentos, la demo usa el par **SINTÉTICO** de `examples/data/` (generado
 con semilla fija y etiquetado como tal). No necesita conexión a internet. La
 exportación de resultados se guarda en `examples/output/`, una carpeta que git
 ignora (cámbiala con `--output-dir`; la caché de instantáneas, con `--cache-dir`).
+Incluye `SINTETICO_informe.html`, el informe autocontenido que se abre con el
+navegador sin internet.
 
 Al final, la demo imprime la orden **«Para reproducir»**: vuelve a ejecutar el
 `run_config.json` exportado usando solo la caché local y produce los mismos
@@ -371,8 +521,8 @@ estados.
 ## API (fase 2)
 
 La API expone todo el laboratorio por HTTP, con JSON en español. Es la base de la
-interfaz web de la fase 3, y ya se puede usar desde la documentación interactiva,
-desde `curl` o desde PowerShell.
+interfaz web, y también se puede usar directamente desde la documentación
+interactiva, desde `curl` o desde PowerShell.
 
 ### Arrancar la API
 
@@ -380,16 +530,22 @@ Con el entorno virtual activado e instalado como en
 [Instalación sin Docker](#instalación-sin-docker) (`make install`):
 
 ```bash
-make dev
+make api-dev
 # o, sin make (Linux, macOS o PowerShell):
 python -m uvicorn mrlab.api.main:app --reload --reload-dir backend/src --host 127.0.0.1 --port 8000
 ```
 
-- **Documentación interactiva:** <http://127.0.0.1:8000/docs> (Swagger) y
-  <http://127.0.0.1:8000/redoc>. Cada ruta, parámetro y campo está descrito en
-  español, con sus errores posibles. Esas dos páginas cargan sus estilos desde
-  internet; sin conexión, el esquema sigue disponible en `/openapi.json` y en el
-  archivo versionado `backend/openapi.json` (se regenera con `make openapi`).
+`make dev` arranca esta misma API y, a la vez, la interfaz web (ver
+[Interfaz web](#interfaz-web-fase-3)).
+
+- **Documentación interactiva:** <http://127.0.0.1:8000/docs> (Swagger UI). Cada
+  ruta, parámetro y campo está descrito en español, con sus errores posibles.
+  **Funciona sin internet:** Swagger UI se sirve desde archivos del propio paquete
+  (`backend/src/mrlab/api/static/swagger-ui/`, versión fija de `swagger-ui-dist`
+  verificada con SHA-256 por `python backend/scripts/vendor_swagger_ui.py`), sin
+  CDN ni fuentes externas. `/redoc` redirige a `/docs` (decisión G5). El esquema
+  también está en `/openapi.json` y en el archivo versionado `backend/openapi.json`
+  (se regenera con `make openapi`).
 - **Estado:** <http://127.0.0.1:8000/api/health> devuelve la versión y el hash
   del código.
 - Usa **un solo proceso** de uvicorn (no `--workers 2` ni más): la caché y los
@@ -455,7 +611,8 @@ python -m uvicorn mrlab.api.main:app --reload --reload-dir backend/src --host 12
 | `POST /api/backtest`, `/api/backtest/compare` | Backtest de formación y validación; comparación de pares en segundo plano |
 | `GET /api/jobs`, `/api/jobs/{id}`; `DELETE /api/jobs/{id}` | Progreso, resultado y cancelación de los trabajos en segundo plano |
 | `POST /api/studies`, `/api/studies/{id}/test`; `PUT /api/studies/{id}/config` … | Estudios: congelar la configuración y ejecutar la prueba una sola vez |
-| `POST /api/export`, `/api/runs/replay`, `/api/runs/replay/json` | Exportación ZIP reproducible y reproducción exacta desde `run_config.json` |
+| `POST /api/export`, `/api/runs/replay`, `/api/runs/replay/json` | Exportación ZIP reproducible (CSV, informe HTML, `run_config.json` y LEEME) y reproducción exacta desde `run_config.json` |
+| `POST /api/report`; `GET /api/studies/{id}/report` | Informe HTML autocontenido (el `informe.html` del ZIP): se abre en el navegador y funciona sin internet |
 
 ### Ejemplos con curl (Linux y macOS)
 
@@ -495,7 +652,23 @@ curl -X POST "$API/data/csv" -F "file=@KO.csv" -F "symbol=KO" -F "currency=USD" 
 # Exportar el análisis (ZIP reproducible; el nombre lo da el servidor)
 curl -X POST "$API/export" -H "Content-Type: application/json" \
   -d "{\"config\": $(cat par.json)}" -OJ
+
+# Solo el informe HTML (SINTETICO_informe.html); ábrelo con el navegador
+curl -X POST "$API/report" -H "Content-Type: application/json" \
+  -d "{\"config\": $(cat par.json)}" -OJ
 ```
+
+El ZIP contiene `operaciones.csv`, `diario.csv`, `pruebas_estadisticas.csv`,
+`informe.html`, `run_config.json` y `LEEME.txt` (con el prefijo `SINTETICO_` si los
+datos son sintéticos). El **informe HTML** es un único archivo en español que se
+abre con cualquier navegador **sin internet** (lleva plotly.js incrustado y una
+política de contenido que impide cargar nada externo): estado del par y por qué se
+descartaría, fichas de las series, validación, pruebas ADF/KPSS y Engle–Granger, α
+y β, modelo OU (solo si es válido: si no, el aviso y ni vida media ni bandas),
+gráficos interactivos, métricas con su explicación y la configuración (hash,
+versión del código e instantáneas). Es determinista: la misma configuración con la
+misma caché produce los mismos bytes, también al reproducir. Fuera de un estudio,
+sus gráficos terminan al final de la validación (decisión F5).
 
 Con datos de Yahoo Finance (requiere internet), usa `"provider": "yahoo"` y
 símbolos como `KO` y `PEP`.
@@ -544,6 +717,8 @@ configuración congelada, y **solo dentro de un estudio**. El estudio se guarda 
    vuelvas a los valores originales. La respuesta lo avisa en `warning`.
 4. `GET /api/studies/{id}/export` descarga el ZIP del estudio; el `LEEME.txt` dice
    «Prueba contaminada: SÍ — según el registro persistente del estudio…» y por qué.
+   `GET /api/studies/{id}/report` devuelve su informe HTML (el mismo `informe.html`
+   del ZIP), con la prueba y sus gráficos solo si ya se ejecutó en el estudio.
 
 ```bash
 curl -X POST "$API/studies" -H "Content-Type: application/json" \
@@ -554,6 +729,7 @@ curl -X POST "$API/studies/$ID/test"                      # contaminated: false
 curl -X PUT "$API/studies/$ID/config" -H "Content-Type: application/json" \
   -d '{"strategy": {"entry_z": 2.5}}'                     # contaminated: true, con warning
 curl "$API/studies/$ID/export" -OJ                        # ZIP con la marca en el LEEME
+curl "$API/studies/$ID/report" -o informe_estudio.html     # informe HTML del estudio
 ```
 
 La marca no se «lava» creando otro estudio del mismo par con umbrales ajustados,
@@ -582,8 +758,10 @@ ordenan por PnL) y el error de un par no detiene a los demás.
 
 ## Docker
 
-La imagen del backend (Python 3.12, usuario sin privilegios) se construye desde
-`backend/Dockerfile` y se levanta con `docker-compose.yml`:
+`docker-compose.yml` levanta dos servicios: `backend` (la API: Python 3.12, usuario
+sin privilegios, `backend/Dockerfile`) y `frontend` (la interfaz compilada y servida
+por nginx sin privilegios en el puerto 8080, `frontend/Dockerfile`). La interfaz
+arranca cuando la API está sana.
 
 ```bash
 make docker-up
@@ -591,10 +769,18 @@ make docker-up
 docker compose up --build
 ```
 
+- **Interfaz en <http://localhost:8080>.** nginx reenvía `/api`, `/docs` y
+  `/openapi.json` a la API (la documentación también está en
+  <http://localhost:8080/docs>), conserva la cabecera Host para que la API acepte las
+  peticiones de la interfaz como de su mismo origen, guarda en caché del navegador los
+  archivos con hash y nunca `index.html`, y si la API no responde devuelve un error
+  JSON en español que la interfaz muestra.
 - API en <http://localhost:8000/api/health> y documentación en
-  <http://localhost:8000/docs>. Por defecto solo escucha en este equipo
-  (`127.0.0.1`), porque la API no tiene autenticación; `MRLAB_BIND=0.0.0.0` en
-  `.env` la abre a la red local.
+  <http://localhost:8000/docs>. Por defecto los dos puertos solo escuchan en este
+  equipo (`127.0.0.1`), porque la API no tiene autenticación. Para abrir la interfaz a
+  la red local: `MRLAB_FRONTEND_BIND=0.0.0.0` en `.env` y añade la IP o el nombre del
+  equipo a `MRLAB_ALLOWED_HOSTS` (por ejemplo `localhost,127.0.0.1,::1,192.168.1.20`);
+  `MRLAB_BIND=0.0.0.0` hace lo mismo con el puerto 8000 de la API.
 - La carpeta `./data` del repositorio se monta en `/app/data`: la caché, los
   estudios y los CSV subidos persisten entre reinicios. En Linux, el usuario del
   contenedor tiene uid 1000; si `./data` es de otro usuario, pon en `.env`
@@ -614,9 +800,11 @@ docker compose up --build
   lugar del real): `GIT_COMMIT=$(git rev-parse HEAD) docker compose up --build`; en
   PowerShell, `$env:GIT_COMMIT = git rev-parse HEAD; docker compose up --build;
   Remove-Item Env:GIT_COMMIT`. Sin él se registra «desconocido».
-- `make docker-config` valida `docker-compose.yml` sin necesidad del daemon. El
-  servicio de la interfaz web se añadirá en la fase 3 (está indicado, comentado,
-  en `docker-compose.yml`).
+- `MRLAB_MAX_UPLOAD_MB` se aplica a los dos servicios: nginx admite 1 MB más, así
+  que un CSV demasiado grande lo rechaza la API con su mensaje y el límite exacto.
+  `MRLAB_API_UPSTREAM` (por defecto `http://backend:8000`) cambia la dirección de la
+  API que usa nginx.
+- `make docker-config` valida `docker-compose.yml` sin necesidad del daemon.
 
 ## Fuentes de datos
 
@@ -707,14 +895,18 @@ variables con prefijo `MRLAB_` (ver `backend/src/mrlab/config.py`).
   incluso relaciones reales, así que muchos pares reales saldrán «inestables».
 - **Un par a la vez:** el ranking de un universo con corrección FDR y el
   walk-forward llegan en la fase 4; la cartera multi-par, en la fase 5.
+- **Interfaz:** solo en español y en modo claro; probada de forma automática en
+  Chromium a 1280 y 768 px de ancho. El estado de la sesión no se guarda en el
+  navegador: al recargar, lo que se conserva es la caché de datos y los estudios del
+  servidor (y lo que exportes en `run_config.json`).
 
 ## Estructura del repositorio
 
 ```text
 .
 ├── README.md
-├── Makefile                       # install, test, demo, lint, dev, api, openapi, docker-up…
-├── docker-compose.yml             # servicio backend (el frontend llega en la fase 3)
+├── Makefile                       # install, dev, test, lint, build, e2e, demo, openapi, docker-up…
+├── docker-compose.yml             # servicios backend (:8000) y frontend (nginx, :8080)
 ├── .env.example                   # configuración opcional (MRLAB_*)
 ├── backend/
 │   ├── pyproject.toml             # dependencias, ruff, pytest
@@ -722,6 +914,7 @@ variables con prefijo `MRLAB_` (ver `backend/src/mrlab/config.py`).
 │   ├── Dockerfile                 # imagen de la API (Python 3.12, usuario sin privilegios)
 │   ├── openapi.json               # esquema OpenAPI versionado (tipos TypeScript de la fase 3)
 │   ├── scripts/export_openapi.py  # lo regenera (make openapi)
+│   ├── scripts/vendor_swagger_ui.py  # copia Swagger UI (versión fija, SHA-256) para /docs sin internet
 │   ├── src/mrlab/
 │   │   ├── domain/                # modelos compartidos y errores (mensajes en español)
 │   │   ├── data/                  # proveedores (Yahoo, CSV, sintético), caché, validación, calendarios, proxies
@@ -730,13 +923,19 @@ variables con prefijo `MRLAB_` (ver `backend/src/mrlab/config.py`).
 │   │   ├── strategy/              # parámetros, máquina de estados, dimensionamiento
 │   │   ├── backtest/              # división de la muestra, motor, costes, métricas
 │   │   ├── analysis/              # análisis de un par (estado y causas), ejecución desde run_config
-│   │   ├── reporting/             # run_config.json reproducible, exportación CSV/JSON
+│   │   ├── reporting/             # run_config.json reproducible, exportación CSV/JSON, informe HTML
 │   │   ├── studies.py             # estudios: registro persistente de la prueba (data/studies/)
-│   │   └── api/                   # API FastAPI: routers, errores en español, trabajos, OpenAPI
+│   │   └── api/                   # API FastAPI: routers, errores en español, trabajos, OpenAPI, /docs local
 │   └── tests/                     # pruebas unitarias, de integración y de la API (pytest)
-├── frontend/                      # interfaz web React + TypeScript (fase 3)
+├── frontend/                      # interfaz web React + TypeScript + Vite (fase 3)
+│   ├── src/                       # app/, api/, store/, lib/, components/, tabs/ (las 9 pestañas)
+│   ├── e2e/                       # Playwright: flujo completo sin internet (make e2e)
+│   ├── scripts/                   # dev.mjs (make dev), e2e.mjs (make e2e), tipos-api.mjs
+│   ├── nginx/                     # configuración de nginx de la imagen
+│   ├── Dockerfile                 # compilación con Node 22 → nginx sin privilegios en :8080
+│   └── CONVENCIONES.md            # cómo se escribe una pestaña (estado, API, formato, gráficos)
 ├── data/                          # cache/, studies/, uploads/: archivos locales, ignorados por git
-├── docs/                          # especificación, arquitectura, decisiones, matemáticas
+├── docs/                          # especificación, arquitectura, decisiones, matemáticas, guía del alumno
 └── examples/
     ├── demo_ko_pep.py             # demo reproducible
     ├── _cli.py                    # argparse en español, común a los tres scripts
@@ -751,12 +950,16 @@ variables con prefijo `MRLAB_` (ver `backend/src/mrlab/config.py`).
   derivación breve y ejemplos numéricos.
 - [`docs/DECISIONS.md`](docs/DECISIONS.md): decisiones de diseño, con alternativas
   y justificación.
-- [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md): módulos, flujo de análisis y
-  contratos de la API.
+- [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md): módulos, flujo de análisis,
+  contratos de la API y estructura de la interfaz.
 - `/docs` de la API en ejecución (y `backend/openapi.json`): cada ruta, parámetro
   y campo, en español.
 - [`docs/ESPECIFICACION.md`](docs/ESPECIFICACION.md): requisitos originales.
-- `docs/GUIA_ALUMNO.md`: recorrido guiado de 15 minutos (pendiente).
+- [`docs/GUIA_ALUMNO.md`](docs/GUIA_ALUMNO.md): recorrido guiado de 15 minutos por
+  las 9 pestañas (par SINTÉTICO sin internet y, después, KO/PEP), con qué mirar y qué
+  **no** concluir.
+- [`frontend/CONVENCIONES.md`](frontend/CONVENCIONES.md): convenciones de la interfaz
+  (estado, cliente de la API, formato, gráficos, componentes y pruebas).
 
 ---
 

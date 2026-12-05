@@ -1,0 +1,238 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+import { api } from '@/api';
+import type {
+  AnalysisOut,
+  CorrelationRequest,
+  SeriesMetaOut,
+  SyntheticOut,
+  SyntheticRequest,
+} from '@/api/schema';
+import type * as ModuloPlotly from '@/lib/plotly';
+import { labStore } from '@/store';
+
+import { analisisPrueba, correlacionPrueba, metaPrueba } from './fixtures';
+import Correlaciones from './index';
+
+const plotly = vi.hoisted(() => ({
+  react: vi.fn((div: HTMLElement) => {
+    Object.assign(div, { on: vi.fn() });
+    return Promise.resolve(div);
+  }),
+  purge: vi.fn(),
+  Plots: { resize: vi.fn() },
+}));
+
+vi.mock('@/lib/plotly', async (original) => ({
+  ...(await original<typeof ModuloPlotly>()),
+  cargarPlotly: () => Promise.resolve(plotly),
+}));
+
+function fijarPar(a: SeriesMetaOut, b: SeriesMetaOut) {
+  const ref = (m: SeriesMetaOut) => ({
+    provider: m.asset.provider,
+    symbol: m.asset.symbol,
+    snapshot_id: m.snapshot_id,
+    start: m.requested_start,
+    end: m.requested_end,
+  });
+  labStore.setState((s) => ({
+    par: { ...s.par, a: ref(a), b: ref(b) },
+    series: { ...s.series, a, b },
+  }));
+}
+
+function sinteticoPrueba(escenario: SyntheticRequest['scenario']): SyntheticOut {
+  const sufijo = escenario === 'correlado_no_cointegrado' ? 'X' : 'Y';
+  return {
+    synthetic: true,
+    label: 'SINTÉTICO',
+    scenario: escenario,
+    scenario_label: escenario,
+    a: metaPrueba(`SINT-${sufijo}-A`, true),
+    b: metaPrueba(`SINT-${sufijo}-B`, true),
+    params: {},
+    note: '',
+  } as SyntheticOut;
+}
+
+beforeEach(() => {
+  labStore.getState().reiniciar();
+  plotly.react.mockClear();
+});
+
+describe('Correlaciones', () => {
+  it('sin par: los tres conceptos, el estado vacío y el filtro desactivado', async () => {
+    const usuario = userEvent.setup();
+    const correlaciones = vi.spyOn(api, 'correlaciones');
+    window.location.hash = '';
+    render(<Correlaciones />);
+    for (const c of ['correlacion', 'cointegracion', 'aptitud_ou']) {
+      expect(screen.getByTestId(`concepto-${c}`)).toBeInTheDocument();
+    }
+    expect(screen.getByText('La correlación nunca prueba la cointegración')).toBeInTheDocument();
+    const vacio = screen.getByTestId('estado-vacio');
+    expect(vacio).toHaveTextContent('Primero elige un par en Universo y datos…');
+    expect(correlaciones).not.toHaveBeenCalled();
+    // Filtro exploratorio: opcional y desactivado por defecto.
+    const filtro = screen.getByTestId('filtro-correlacion');
+    expect(
+      within(filtro).getByRole('checkbox', { name: /Aplicar el filtro de correlación/ }),
+    ).not.toBeChecked();
+    expect(within(filtro).getByRole('textbox', { name: /Correlación mínima/ })).toBeDisabled();
+    await usuario.click(within(vacio).getByRole('button', { name: 'Ir a 1. Universo y datos' }));
+    expect(window.location.hash).toBe('#universo');
+  });
+
+  it('con par: pide las correlaciones de la instantánea y cambia la ventana', async () => {
+    const usuario = userEvent.setup();
+    const correlaciones = vi
+      .spyOn(api, 'correlaciones')
+      .mockImplementation((cuerpo: CorrelationRequest) =>
+        Promise.resolve({ ...correlacionPrueba(['KO', 'PEP']), window: cuerpo.window ?? 63 }),
+      );
+    fijarPar(metaPrueba('KO'), metaPrueba('PEP'));
+    render(<Correlaciones />);
+    const resultados = await screen.findByTestId('resultados-correlacion');
+    expect(correlaciones).toHaveBeenCalledTimes(1);
+    const [cuerpo] = correlaciones.mock.calls[0] as [CorrelationRequest];
+    expect(cuerpo.window).toBe(63);
+    expect(cuerpo.pair).toEqual([0, 1]);
+    expect(cuerpo.series.map((s) => s.snapshot_id)).toEqual(['snap-KO', 'snap-PEP']);
+    expect(within(screen.getByTestId('mapas-calor')).getAllByTestId('grafico')).toHaveLength(2);
+    expect(resultados).toHaveTextContent('Par en estudio: KO y PEP');
+    expect(resultados).toHaveTextContent('0,40 a 0,80');
+
+    const ventana = screen.getByRole('textbox', { name: /Ventana de la correlación móvil/ });
+    await usuario.clear(ventana);
+    await usuario.type(ventana, '126{Enter}');
+    await waitFor(() => expect(correlaciones).toHaveBeenCalledTimes(2));
+    expect((correlaciones.mock.calls[1] as [CorrelationRequest])[0].window).toBe(126);
+    expect(await screen.findByText('Correlación móvil de 126 sesiones')).toBeInTheDocument();
+  });
+
+  it('muestra el error de la API tal cual y permite reintentar', async () => {
+    const usuario = userEvent.setup();
+    const correlaciones = vi
+      .spyOn(api, 'correlaciones')
+      .mockRejectedValueOnce(new Error('Sin fechas comunes entre las series.'))
+      .mockResolvedValue(correlacionPrueba(['KO', 'PEP']));
+    fijarPar(metaPrueba('KO'), metaPrueba('PEP'));
+    render(<Correlaciones />);
+    expect(
+      await screen.findByText(/No se pudieron calcular las correlaciones/),
+    ).toBeInTheDocument();
+    await usuario.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByTestId('resultados-correlacion')).toBeInTheDocument();
+    expect(correlaciones).toHaveBeenCalledTimes(2);
+  });
+
+  it('el filtro cambia la configuración del análisis y explica su descarte', async () => {
+    const usuario = userEvent.setup();
+    render(<Correlaciones />);
+    const filtro = screen.getByTestId('filtro-correlacion');
+    await usuario.click(
+      within(filtro).getByRole('checkbox', { name: /Aplicar el filtro de correlación/ }),
+    );
+    expect(labStore.getState().config.analysis.correlation_filter).toBe(true);
+    const minimo = within(filtro).getByRole('textbox', { name: /Correlación mínima/ });
+    expect(minimo).toBeEnabled();
+    await usuario.clear(minimo);
+    await usuario.type(minimo, '0,6{Enter}');
+    expect(labStore.getState().config.analysis.correlation_min).toBe(0.6);
+
+    const analisis = analisisPrueba(false);
+    analisis.analysis.discard_reasons = [
+      {
+        code: 'FILTRO_CORRELACION',
+        status: null,
+        message: 'La correlación en formación (0,20) es menor que el mínimo (0,60).',
+      },
+    ];
+    analisis.analysis.correlation_train = 0.2;
+    labStore.setState({ analisis });
+    expect(await within(filtro).findByText('No lo supera')).toBeInTheDocument();
+    expect(filtro).toHaveTextContent('La correlación en formación (0,20) es menor que el mínimo');
+
+    await usuario.click(screen.getByRole('button', { name: 'Restablecer el filtro' }));
+    expect(labStore.getState().config.analysis).toEqual({});
+    expect(labStore.getState().analisis).toBeNull();
+  });
+
+  it('ejemplo pedagógico: dos pares SINTÉTICOS lado a lado sin tocar el par actual', async () => {
+    const usuario = userEvent.setup();
+    const generar = vi
+      .spyOn(api, 'generarSintetico')
+      .mockImplementation((p: SyntheticRequest) => Promise.resolve(sinteticoPrueba(p.scenario)));
+    const correlaciones = vi
+      .spyOn(api, 'correlaciones')
+      .mockImplementation((c: CorrelationRequest) =>
+        Promise.resolve(
+          correlacionPrueba(
+            c.series.map((s) => s.symbol),
+            c.series[0]?.symbol.includes('-X-') ? 0.89 : 0.32,
+            { sintetico: true },
+          ),
+        ),
+      );
+    const analizar = vi.spyOn(api, 'analizar').mockImplementation((): Promise<AnalysisOut> =>
+      // Por construcción: X no está cointegrado; Y sí. Aquí X da un falso positivo.
+      Promise.resolve(analisisPrueba(true)),
+    );
+    render(<Correlaciones />);
+    await usuario.click(screen.getByRole('button', { name: 'Generar el ejemplo' }));
+    const ejemplo = await screen.findByTestId('ejemplo-pedagogico');
+    expect(generar).toHaveBeenCalledWith(
+      { scenario: 'correlado_no_cointegrado', seed: 7 },
+      expect.anything(),
+    );
+    expect(generar).toHaveBeenCalledWith(
+      { scenario: 'cointegrado_baja_correlacion', seed: 7 },
+      expect.anything(),
+    );
+    expect(correlaciones).toHaveBeenCalledTimes(2);
+    for (const llamada of analizar.mock.calls) {
+      expect(llamada[0].include_test).toBe(false);
+    }
+    const correlado = within(ejemplo).getByTestId('ejemplo-correlado_no_cointegrado');
+    const cointegrado = within(ejemplo).getByTestId('ejemplo-cointegrado_baja_correlacion');
+    expect(correlado).toHaveTextContent('0,89');
+    expect(cointegrado).toHaveTextContent('0,32');
+    expect(within(correlado).getAllByTestId('etiqueta-sintetico').length).toBeGreaterThan(0);
+    // La vida media solo aparece con un OU válido.
+    expect(cointegrado).toHaveTextContent('1,3 días de negociación');
+    // El falso positivo se señala como tal.
+    expect(correlado).toHaveTextContent('falso positivo');
+    expect(cointegrado).not.toHaveTextContent('no coincide con lo construido');
+    // El par actual no cambia.
+    expect(labStore.getState().par.a).toBeNull();
+  });
+
+  it('sin OU válido no muestra vida media ni λ', async () => {
+    const usuario = userEvent.setup();
+    vi.spyOn(api, 'generarSintetico').mockImplementation((p: SyntheticRequest) =>
+      Promise.resolve(sinteticoPrueba(p.scenario)),
+    );
+    vi.spyOn(api, 'correlaciones').mockImplementation((c: CorrelationRequest) =>
+      Promise.resolve(
+        correlacionPrueba(
+          c.series.map((s) => s.symbol),
+          0.5,
+          { sintetico: true },
+        ),
+      ),
+    );
+    vi.spyOn(api, 'analizar').mockResolvedValue(analisisPrueba(false));
+    render(<Correlaciones />);
+    await usuario.click(screen.getByRole('button', { name: 'Generar el ejemplo' }));
+    const ejemplo = await screen.findByTestId('ejemplo-pedagogico');
+    expect(ejemplo).not.toHaveTextContent('Vida media');
+    expect(ejemplo).not.toHaveTextContent('λ');
+    expect(within(ejemplo).getAllByText(/sin reversión demostrable/)).toHaveLength(2);
+    // El cointegrado por construcción que no se detecta también se señala.
+    expect(within(ejemplo).getByTestId('ejemplo-cointegrado_baja_correlacion')).toHaveTextContent(
+      'potencia limitada',
+    );
+  });
+});

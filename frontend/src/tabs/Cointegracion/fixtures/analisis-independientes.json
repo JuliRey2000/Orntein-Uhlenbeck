@@ -1,0 +1,703 @@
+{
+  "disclaimer": "Herramienta educativa. No constituye asesoría de inversión. Resultados históricos y simulados no garantizan resultados futuros.",
+  "synthetic": true,
+  "data_origin": "SINTETICO",
+  "config": {
+    "schema_version": 2,
+    "pair": {
+      "a": {
+        "provider": "synthetic",
+        "symbol": "SINT-U8AF86A20-A",
+        "snapshot_id": "synthetic_SINT-U8AF86A20-A_1d_1036824ad244",
+        "start": "2018-01-01",
+        "end": "2023-09-29"
+      },
+      "b": {
+        "provider": "synthetic",
+        "symbol": "SINT-U8AF86A20-B",
+        "snapshot_id": "synthetic_SINT-U8AF86A20-B_1d_57d60f7d3cd4",
+        "start": "2018-01-01",
+        "end": "2023-09-29"
+      },
+      "exec_a": null,
+      "exec_b": null
+    },
+    "analysis": {
+      "spread_type": "log",
+      "alpha_level": 0.05,
+      "fdr_q": 0.05,
+      "fdr_method": "bh",
+      "maxlag": 12,
+      "direction": null,
+      "split": { "train": 0.6, "validation": 0.2, "test": 0.2 },
+      "min_train_obs": 500,
+      "stability_window": 252,
+      "stability_step": 63,
+      "max_fail_frac": 0.4,
+      "half_life_max": 126.0,
+      "half_life_min": 1.0,
+      "correlation_filter": false,
+      "correlation_min": 0.5,
+      "forecast_horizons": [1, 5, 20],
+      "forecast_level": 0.95
+    },
+    "strategy": {
+      "entry_z": 2.0,
+      "exit_z": 0.5,
+      "stop_z": 3.5,
+      "stop_loss_pct": 0.05,
+      "max_holding_mult": 3.0,
+      "max_holding_min": 5,
+      "max_holding_override": null,
+      "cooldown_bars": 5,
+      "rearm": true,
+      "initial_capital": 10000.0,
+      "gross_exposure_target": 1.0,
+      "max_leverage": 2.0,
+      "allow_short": true,
+      "integer_units": false,
+      "zscore_mode": "fijo",
+      "rolling_window": 63
+    },
+    "costs": {
+      "commission_bps": 5.0,
+      "slippage_bps_equity": 5.0,
+      "slippage_bps_crypto": 10.0,
+      "borrow_rate_annual": 0.03,
+      "financing_rate_annual": 0.05,
+      "day_count": 365
+    },
+    "frozen_split": {
+      "train_start": "2018-01-01",
+      "train_end": "2021-06-11",
+      "validation_start": "2021-06-14",
+      "validation_end": "2022-08-05",
+      "test_start": "2022-08-08",
+      "test_end": "2023-09-29",
+      "n_train": 900,
+      "n_validation": 300,
+      "n_test": 300
+    },
+    "seeds": { "SINT-U8AF86A20-A": 7, "SINT-U8AF86A20-B": 7 },
+    "include_test": false,
+    "data_origin": "SINTETICO",
+    "series": [
+      {
+        "asset": {
+          "symbol": "SINT-U8AF86A20-A",
+          "name": "SINTÉTICO — Paseos aleatorios independientes (usuario 8AF86A20), serie A",
+          "asset_class": "accion",
+          "currency": "USD",
+          "provider": "synthetic",
+          "exchange": null,
+          "timezone": null,
+          "origin": "SINTETICO",
+          "executable": true,
+          "suggested_proxy": null,
+          "notes": ["Datos SINTÉTICOS generados por el laboratorio: no son precios históricos."]
+        },
+        "price_type": "sintetico",
+        "interval": "1d",
+        "snapshot_id": "synthetic_SINT-U8AF86A20-A_1d_1036824ad244",
+        "retrieved_at": null,
+        "requested_start": "2018-01-01",
+        "requested_end": "2023-09-29",
+        "coverage_start": "2018-01-01",
+        "coverage_end": "2023-09-29",
+        "n_obs": 1500,
+        "source_note": "SINTÉTICO — escenario «Paseos aleatorios independientes», semilla 7. Dos paseos aleatorios en log-precio con incrementos de correlación ρ=0 (A: deriva 0.0002, volatilidad 0.01; B: deriva 0.0002, volatilidad 0.01). Parámetros: {\"a_drift\": 0.0002, \"a_start_price\": 100.0, \"a_vol\": 0.01, \"alpha\": 0.0, \"b_drift\": 0.0002, \"b_start_price\": 100.0, \"b_vol\": 0.01, \"beta\": 1.0, \"n_obs\": 1500, \"ou_lambda\": 0.1, \"ou_mu\": 0.0, \"ou_sigma\": 0.01, \"rho\": 0.9, \"scenario\": \"independientes\", \"seed\": 7, \"start\": \"2018-01-01\", \"x0\": null}",
+        "seed": 7
+      },
+      {
+        "asset": {
+          "symbol": "SINT-U8AF86A20-B",
+          "name": "SINTÉTICO — Paseos aleatorios independientes (usuario 8AF86A20), serie B",
+          "asset_class": "accion",
+          "currency": "USD",
+          "provider": "synthetic",
+          "exchange": null,
+          "timezone": null,
+          "origin": "SINTETICO",
+          "executable": true,
+          "suggested_proxy": null,
+          "notes": ["Datos SINTÉTICOS generados por el laboratorio: no son precios históricos."]
+        },
+        "price_type": "sintetico",
+        "interval": "1d",
+        "snapshot_id": "synthetic_SINT-U8AF86A20-B_1d_57d60f7d3cd4",
+        "retrieved_at": null,
+        "requested_start": "2018-01-01",
+        "requested_end": "2023-09-29",
+        "coverage_start": "2018-01-01",
+        "coverage_end": "2023-09-29",
+        "n_obs": 1500,
+        "source_note": "SINTÉTICO — escenario «Paseos aleatorios independientes», semilla 7. Dos paseos aleatorios en log-precio con incrementos de correlación ρ=0 (A: deriva 0.0002, volatilidad 0.01; B: deriva 0.0002, volatilidad 0.01). Parámetros: {\"a_drift\": 0.0002, \"a_start_price\": 100.0, \"a_vol\": 0.01, \"alpha\": 0.0, \"b_drift\": 0.0002, \"b_start_price\": 100.0, \"b_vol\": 0.01, \"beta\": 1.0, \"n_obs\": 1500, \"ou_lambda\": 0.1, \"ou_mu\": 0.0, \"ou_sigma\": 0.01, \"rho\": 0.9, \"scenario\": \"independientes\", \"seed\": 7, \"start\": \"2018-01-01\", \"x0\": null}",
+        "seed": 7
+      }
+    ],
+    "test_history": [],
+    "code_version": "bc6b6c76d9bb4b65d40f5144aae2de50e01960e5-dirty",
+    "config_hash": "8b64b9ea21015e0bdd0347bef791892f8bf7cf2a1e733df4c86fe8a673c1837b"
+  },
+  "analysis": {
+    "symbol_a": "SINT-U8AF86A20-A",
+    "symbol_b": "SINT-U8AF86A20-B",
+    "exec_symbol_a": null,
+    "exec_symbol_b": null,
+    "status": "evidencia_insuficiente",
+    "status_label": "⚠️ Evidencia insuficiente",
+    "causes": [
+      {
+        "code": "EVIDENCIA_INSUFICIENTE",
+        "status": "evidencia_insuficiente",
+        "message": "El p-value ajustado de Engle–Granger en la dirección elegida (SINT-U8AF86A20-A sobre SINT-U8AF86A20-B) es 0,7177 > 0,05 (p original 0,4818; corrección de Benjamini–Hochberg sobre m = 2 pruebas): no hay evidencia suficiente de cointegración en la ventana evaluada."
+      },
+      {
+        "code": "VENTANAS_FALLIDAS",
+        "status": "inestable",
+        "message": "En 11 de 11 ventanas de 252 observaciones (100 %) el p-value de Engle–Granger superó el nivel 0,05; el máximo tolerado es 40 %. Con pocas observaciones por ventana la prueba de Engle–Granger tiene poca potencia, así que incluso una relación real puede no detectarse en algunas ventanas."
+      },
+      {
+        "code": "BETA_CAMBIA_SIGNO",
+        "status": "inestable",
+        "message": "β cambió de signo entre ventanas (mínimo -0,664, máximo 0,819): la relación entre los activos se invirtió dentro de la muestra de formación."
+      }
+    ],
+    "discard_reasons": [
+      {
+        "code": "EVIDENCIA_INSUFICIENTE",
+        "status": "evidencia_insuficiente",
+        "message": "El p-value ajustado de Engle–Granger en la dirección elegida (SINT-U8AF86A20-A sobre SINT-U8AF86A20-B) es 0,7177 > 0,05 (p original 0,4818; corrección de Benjamini–Hochberg sobre m = 2 pruebas): no hay evidencia suficiente de cointegración en la ventana evaluada."
+      },
+      {
+        "code": "VENTANAS_FALLIDAS",
+        "status": "inestable",
+        "message": "En 11 de 11 ventanas de 252 observaciones (100 %) el p-value de Engle–Granger superó el nivel 0,05; el máximo tolerado es 40 %. Con pocas observaciones por ventana la prueba de Engle–Granger tiene poca potencia, así que incluso una relación real puede no detectarse en algunas ventanas."
+      },
+      {
+        "code": "BETA_CAMBIA_SIGNO",
+        "status": "inestable",
+        "message": "β cambió de signo entre ventanas (mínimo -0,664, máximo 0,819): la relación entre los activos se invirtió dentro de la muestra de formación."
+      },
+      {
+        "code": "OU_NO_ESTACIONARIO",
+        "status": null,
+        "message": "El spread no muestra reversión estacionaria compatible con un OU: el coeficiente AR(1) estimado es b = 0,9904, menor que 1, pero no se distingue estadísticamente de 1: la prueba de Dickey–Fuller aumentada (ADF) no rechaza la raíz unitaria (estadístico -2,09 frente al valor crítico -3,34 al 5 %, p-value 0,4818; 0 rezagos de las diferencias elegidos por AIC, máximo 12; valores críticos de Engle–Granger, porque el spread es el residuo de una regresión estimada con estos mismos datos: es el mismo cálculo que la prueba de Engle–Granger sin corrección por comparaciones múltiples). Con estos datos no se puede distinguir el spread de un paseo aleatorio: un b algo menor que 1 es lo esperable incluso en un paseo aleatorio (sesgo de Dickey–Fuller), así que no hay evidencia de que las desviaciones se corrijan. No se calculan λ, μ, σ, vida media ni bandas. Sin un OU válido no hay μ ni σ_eq, así que no se puede calcular el z-score: la estrategia queda bloqueada para este par."
+      }
+    ],
+    "strategy_allowed": false,
+    "illustrative_only": true,
+    "illustrative_banner": "El par no superó los filtros: resultado solo ilustrativo. Motivos: Estado del par: ⚠️ Evidencia insuficiente. El spread no muestra reversión estacionaria compatible con un OU: el coeficiente AR(1) estimado es b = 0,9904, menor que 1, pero no se distingue estadísticamente de 1: la prueba de Dickey–Fuller aumentada (ADF) no rechaza la raíz unitaria (estadístico -2,09 frente al valor crítico -3,34 al 5 %, p-value 0,4818; 0 rezagos de las diferencias elegidos por AIC, máximo 12; valores críticos de Engle–Granger, porque el spread es el residuo de una regresión estimada con estos mismos datos: es el mismo cálculo que la prueba de Engle–Granger sin corrección por comparaciones múltiples). Con estos datos no se puede distinguir el spread de un paseo aleatorio: un b algo menor que 1 es lo esperable incluso en un paseo aleatorio (sesgo de Dickey–Fuller), así que no hay evidencia de que las desviaciones se corrijan. No se calculan λ, μ, σ, vida media ni bandas. Sin un OU válido no hay μ ni σ_eq, así que no se puede calcular el z-score: la estrategia queda bloqueada para este par.",
+    "illustrative_reasons": [
+      "Estado del par: ⚠️ Evidencia insuficiente.",
+      "El spread no muestra reversión estacionaria compatible con un OU: el coeficiente AR(1) estimado es b = 0,9904, menor que 1, pero no se distingue estadísticamente de 1: la prueba de Dickey–Fuller aumentada (ADF) no rechaza la raíz unitaria (estadístico -2,09 frente al valor crítico -3,34 al 5 %, p-value 0,4818; 0 rezagos de las diferencias elegidos por AIC, máximo 12; valores críticos de Engle–Granger, porque el spread es el residuo de una regresión estimada con estos mismos datos: es el mismo cálculo que la prueba de Engle–Granger sin corrección por comparaciones múltiples). Con estos datos no se puede distinguir el spread de un paseo aleatorio: un b algo menor que 1 es lo esperable incluso en un paseo aleatorio (sesgo de Dickey–Fuller), así que no hay evidencia de que las desviaciones se corrijan. No se calculan λ, μ, σ, vida media ni bandas. Sin un OU válido no hay μ ni σ_eq, así que no se puede calcular el z-score: la estrategia queda bloqueada para este par."
+    ],
+    "validation": {
+      "series": [
+        {
+          "symbol": "SINT-U8AF86A20-A",
+          "n_raw": 1500,
+          "n_clean": 1500,
+          "unsorted": false,
+          "duplicates_removed": 0,
+          "duplicate_dates": [],
+          "missing_values": 0,
+          "missing_dates": [],
+          "non_positive": 0,
+          "non_positive_dates": [],
+          "suspicious_jumps": [],
+          "crypto_gaps": [],
+          "issues": []
+        },
+        {
+          "symbol": "SINT-U8AF86A20-B",
+          "n_raw": 1500,
+          "n_clean": 1500,
+          "unsorted": false,
+          "duplicates_removed": 0,
+          "duplicate_dates": [],
+          "missing_values": 0,
+          "missing_dates": [],
+          "non_positive": 0,
+          "non_positive_dates": [],
+          "suspicious_jumps": [],
+          "crypto_gaps": [],
+          "issues": []
+        }
+      ],
+      "calendar": "bolsa",
+      "n_aligned": 1500,
+      "n_train_estimate": 900,
+      "min_train_obs": 500,
+      "only_in_a": 0,
+      "only_in_b": 0,
+      "currency_mismatch": false,
+      "log_spread_allowed": true,
+      "insufficient_data": false,
+      "blocked": false,
+      "issues": [],
+      "status_message": "Datos aptos para el análisis: 1.500 observaciones comunes, 900 en formación."
+    },
+    "calendar": "bolsa",
+    "time_unit": "día de negociación",
+    "periods_per_year": 252,
+    "split": {
+      "train_start": "2018-01-01",
+      "train_end": "2021-06-11",
+      "validation_start": "2021-06-14",
+      "validation_end": "2022-08-05",
+      "test_start": "2022-08-08",
+      "test_end": "2023-09-29",
+      "n_train": 900,
+      "n_validation": 300,
+      "n_test": 300
+    },
+    "integration": {
+      "SINT-U8AF86A20-A": {
+        "symbol": "SINT-U8AF86A20-A",
+        "alpha": 0.05,
+        "level_adf": {
+          "test": "ADF",
+          "series": "niveles",
+          "statistic": -1.9664698220766377,
+          "pvalue": 0.30146559525758,
+          "pvalue_bound": "exacto",
+          "lags": 0,
+          "nobs": 899,
+          "regression": "c",
+          "critical_values": {
+            "1%": -3.4376448499903653,
+            "5%": -2.8647603105890442,
+            "10%": -2.568484710325773
+          },
+          "rejects_null": false
+        },
+        "level_kpss": {
+          "test": "KPSS",
+          "series": "niveles",
+          "statistic": 1.964282141622655,
+          "pvalue": 0.01,
+          "pvalue_bound": "menor_que",
+          "lags": 18,
+          "nobs": 900,
+          "regression": "c",
+          "critical_values": { "10%": 0.347, "5%": 0.463, "2.5%": 0.574, "1%": 0.739 },
+          "rejects_null": true
+        },
+        "diff_adf": {
+          "test": "ADF",
+          "series": "diferencias",
+          "statistic": -30.508299474433564,
+          "pvalue": 0.0,
+          "pvalue_bound": "exacto",
+          "lags": 0,
+          "nobs": 898,
+          "regression": "c",
+          "critical_values": {
+            "1%": -3.4376529968296987,
+            "5%": -2.8647639026442993,
+            "10%": -2.5684866236774617
+          },
+          "rejects_null": true
+        },
+        "diff_kpss": {
+          "test": "KPSS",
+          "series": "diferencias",
+          "statistic": 0.06403552526760113,
+          "pvalue": 0.1,
+          "pvalue_bound": "mayor_que",
+          "lags": 3,
+          "nobs": 899,
+          "regression": "c",
+          "critical_values": { "10%": 0.347, "5%": 0.463, "2.5%": 0.574, "1%": 0.739 },
+          "rejects_null": false
+        },
+        "classification": "compatible_I1",
+        "explanation": "SINT-U8AF86A20-A: Compatible con I(1) (nivel de significancia 0,05). En niveles, ADF no rechaza la raíz unitaria (p = 0,3015) y KPSS rechaza la estacionariedad (p < 0,01). En primeras diferencias, ADF rechaza la raíz unitaria (p < 0,0001) y KPSS no rechaza la estacionariedad (p > 0,10). La serie deambula sin volver a un nivel fijo (como un paseo aleatorio), pero sus cambios diarios sí son estables: es el tipo de serie para el que tiene sentido buscar cointegración."
+      },
+      "SINT-U8AF86A20-B": {
+        "symbol": "SINT-U8AF86A20-B",
+        "alpha": 0.05,
+        "level_adf": {
+          "test": "ADF",
+          "series": "niveles",
+          "statistic": -1.7934562570120076,
+          "pvalue": 0.38371528597316573,
+          "pvalue_bound": "exacto",
+          "lags": 0,
+          "nobs": 899,
+          "regression": "c",
+          "critical_values": {
+            "1%": -3.4376448499903653,
+            "5%": -2.8647603105890442,
+            "10%": -2.568484710325773
+          },
+          "rejects_null": false
+        },
+        "level_kpss": {
+          "test": "KPSS",
+          "series": "niveles",
+          "statistic": 4.41911299029637,
+          "pvalue": 0.01,
+          "pvalue_bound": "menor_que",
+          "lags": 18,
+          "nobs": 900,
+          "regression": "c",
+          "critical_values": { "10%": 0.347, "5%": 0.463, "2.5%": 0.574, "1%": 0.739 },
+          "rejects_null": true
+        },
+        "diff_adf": {
+          "test": "ADF",
+          "series": "diferencias",
+          "statistic": -28.778037354574572,
+          "pvalue": 0.0,
+          "pvalue_bound": "exacto",
+          "lags": 0,
+          "nobs": 898,
+          "regression": "c",
+          "critical_values": {
+            "1%": -3.4376529968296987,
+            "5%": -2.8647639026442993,
+            "10%": -2.5684866236774617
+          },
+          "rejects_null": true
+        },
+        "diff_kpss": {
+          "test": "KPSS",
+          "series": "diferencias",
+          "statistic": 0.18390522116535113,
+          "pvalue": 0.1,
+          "pvalue_bound": "mayor_que",
+          "lags": 4,
+          "nobs": 899,
+          "regression": "c",
+          "critical_values": { "10%": 0.347, "5%": 0.463, "2.5%": 0.574, "1%": 0.739 },
+          "rejects_null": false
+        },
+        "classification": "compatible_I1",
+        "explanation": "SINT-U8AF86A20-B: Compatible con I(1) (nivel de significancia 0,05). En niveles, ADF no rechaza la raíz unitaria (p = 0,3837) y KPSS rechaza la estacionariedad (p < 0,01). En primeras diferencias, ADF rechaza la raíz unitaria (p < 0,0001) y KPSS no rechaza la estacionariedad (p > 0,10). La serie deambula sin volver a un nivel fijo (como un paseo aleatorio), pero sus cambios diarios sí son estables: es el tipo de serie para el que tiene sentido buscar cointegración."
+      }
+    },
+    "eg": [
+      {
+        "direction": "a_sobre_b",
+        "dependent": "SINT-U8AF86A20-A",
+        "independent": "SINT-U8AF86A20-B",
+        "statistic": -2.0895732199666024,
+        "pvalue": 0.48181860461750037,
+        "critical_values": {
+          "1%": -3.908663797174218,
+          "5%": -3.342934993930965,
+          "10%": -3.049171051817555
+        },
+        "nobs": 900,
+        "trend": "c",
+        "lags": 0,
+        "maxlag": 12,
+        "autolag": "aic",
+        "alpha_ols": 5.509014485458428,
+        "beta_ols": -0.18976169028646833,
+        "method": "Engle–Granger (statsmodels.coint, p-values de MacKinnon para residuos estimados)",
+        "warning": null
+      },
+      {
+        "direction": "b_sobre_a",
+        "dependent": "SINT-U8AF86A20-B",
+        "independent": "SINT-U8AF86A20-A",
+        "statistic": -1.6074826167199976,
+        "pvalue": 0.7177213214743088,
+        "critical_values": {
+          "1%": -3.908663797174218,
+          "5%": -3.342934993930965,
+          "10%": -3.049171051817555
+        },
+        "nobs": 900,
+        "trend": "c",
+        "lags": 0,
+        "maxlag": 12,
+        "autolag": "aic",
+        "alpha_ols": 10.04458688444528,
+        "beta_ols": -1.2467110623219795,
+        "method": "Engle–Granger (statsmodels.coint, p-values de MacKinnon para residuos estimados)",
+        "warning": null
+      }
+    ],
+    "eg_p_adjusted": { "a_sobre_b": 0.7177213214743088, "b_sobre_a": 0.7177213214743088 },
+    "eg_decision": {
+      "direction": "a_sobre_b",
+      "direction_was_auto": true,
+      "p_raw": { "a_sobre_b": 0.48181860461750037, "b_sobre_a": 0.7177213214743088 },
+      "p_adjusted": { "a_sobre_b": 0.7177213214743088, "b_sobre_a": 0.7177213214743088 },
+      "evidence": false,
+      "message": "Dirección usada: SINT-U8AF86A20-A sobre SINT-U8AF86A20-B (SINT-U8AF86A20-A como variable dependiente), elegida automáticamente por tener el menor p-value de Engle–Granger (0,4818 frente a 0,7177 en la dirección contraria). Con la corrección de Benjamini–Hochberg sobre las 2 direcciones del par, el p-value ajustado (0,7177) supera el nivel 0,05: la evidencia de cointegración es insuficiente al nivel elegido.",
+      "alpha_level": 0.05,
+      "fdr_method": "bh",
+      "family_size": 2
+    },
+    "chosen_direction": "a_sobre_b",
+    "direction_was_auto": true,
+    "dependent_symbol": "SINT-U8AF86A20-A",
+    "stability": {
+      "direction": "a_sobre_b",
+      "window": 252,
+      "step": 63,
+      "alpha_level": 0.05,
+      "max_fail_frac": 0.4,
+      "windows": [
+        {
+          "start": "2018-01-01",
+          "end": "2018-12-18",
+          "nobs": 252,
+          "statistic": -2.8476415483050954,
+          "pvalue": 0.1509959514051919,
+          "alpha": 2.460598794063981,
+          "beta": 0.5046347940657131,
+          "passed": false,
+          "evaluable": true,
+          "reason": null
+        },
+        {
+          "start": "2018-03-29",
+          "end": "2019-03-15",
+          "nobs": 252,
+          "statistic": -1.8178283790775525,
+          "pvalue": 0.6210224620411282,
+          "alpha": 1.0906910717914464,
+          "beta": 0.8185748393459031,
+          "passed": false,
+          "evaluable": true,
+          "reason": null
+        },
+        {
+          "start": "2018-06-26",
+          "end": "2019-06-12",
+          "nobs": 252,
+          "statistic": -1.6868628810561717,
+          "pvalue": 0.6828779635403184,
+          "alpha": 2.407934012117317,
+          "beta": 0.5107809318747735,
+          "passed": false,
+          "evaluable": true,
+          "reason": null
+        },
+        {
+          "start": "2018-09-21",
+          "end": "2019-09-09",
+          "nobs": 252,
+          "statistic": -0.3339391035291307,
+          "pvalue": 0.9742611494417568,
+          "alpha": 6.4207428519439835,
+          "beta": -0.420430511679581,
+          "passed": false,
+          "evaluable": true,
+          "reason": null
+        },
+        {
+          "start": "2018-12-19",
+          "end": "2019-12-05",
+          "nobs": 252,
+          "statistic": -1.8346669367558275,
+          "pvalue": 0.6127354198263749,
+          "alpha": 7.477721351287071,
+          "beta": -0.6640306257798546,
+          "passed": false,
+          "evaluable": true,
+          "reason": null
+        },
+        {
+          "start": "2019-03-18",
+          "end": "2020-03-03",
+          "nobs": 252,
+          "statistic": -2.053194234191251,
+          "pvalue": 0.5008400025367648,
+          "alpha": 5.662374342683216,
+          "beta": -0.2319104330566764,
+          "passed": false,
+          "evaluable": true,
+          "reason": null
+        },
+        {
+          "start": "2019-06-13",
+          "end": "2020-05-29",
+          "nobs": 252,
+          "statistic": -2.4906170498364584,
+          "pvalue": 0.2832228016752274,
+          "alpha": 4.92636143774949,
+          "beta": -0.046840581228066294,
+          "passed": false,
+          "evaluable": true,
+          "reason": null
+        },
+        {
+          "start": "2019-09-10",
+          "end": "2020-08-26",
+          "nobs": 252,
+          "statistic": -1.7128936798019263,
+          "pvalue": 0.6709884435892076,
+          "alpha": 5.096935666726513,
+          "beta": -0.08369538536255144,
+          "passed": false,
+          "evaluable": true,
+          "reason": null
+        },
+        {
+          "start": "2019-12-06",
+          "end": "2020-11-23",
+          "nobs": 252,
+          "statistic": -1.6722068479558099,
+          "pvalue": 0.6894747210364943,
+          "alpha": 5.183826385833685,
+          "beta": -0.10572868569381827,
+          "passed": false,
+          "evaluable": true,
+          "reason": null
+        },
+        {
+          "start": "2020-03-04",
+          "end": "2021-02-18",
+          "nobs": 252,
+          "statistic": -2.081663387364926,
+          "pvalue": 0.48595490877683833,
+          "alpha": 4.26984043571736,
+          "beta": 0.1304266968901547,
+          "passed": false,
+          "evaluable": true,
+          "reason": null
+        },
+        {
+          "start": "2020-06-01",
+          "end": "2021-05-18",
+          "nobs": 252,
+          "statistic": -2.624627079608125,
+          "pvalue": 0.22784918198998416,
+          "alpha": 4.9801446290164275,
+          "beta": -0.04754342518608318,
+          "passed": false,
+          "evaluable": true,
+          "reason": null
+        }
+      ],
+      "frac_fail": 1.0,
+      "beta_sign_change": true,
+      "unstable": true,
+      "reasons": [
+        "En 11 de 11 ventanas de 252 observaciones (100 %) el p-value de Engle–Granger superó el nivel 0,05; el máximo tolerado es 40 %. Con pocas observaciones por ventana la prueba de Engle–Granger tiene poca potencia, así que incluso una relación real puede no detectarse en algunas ventanas.",
+        "β cambió de signo entre ventanas (mínimo -0,664, máximo 0,819): la relación entre los activos se invirtió dentro de la muestra de formación."
+      ]
+    },
+    "hedge": {
+      "spread_type": "log",
+      "dependent": "SINT-U8AF86A20-A",
+      "independent": "SINT-U8AF86A20-B",
+      "alpha": 5.509014485458417,
+      "beta": -0.18976169028647277,
+      "alpha_se": 0.04739369611631473,
+      "beta_se": 0.011375369989274164,
+      "r_squared": 0.23657799848506755,
+      "nobs": 900,
+      "method": "MCO (solo formación)",
+      "estimation_start": "2018-01-01",
+      "estimation_end": "2021-06-11",
+      "units": "log-puntos (≈ fracción; 0,01 ≈ 1 %)",
+      "interpretation": "β ≈ elasticidad: un 1 % en SINT-U8AF86A20-B se asocia con un -0,1898 % en SINT-U8AF86A20-A (relación promedio estimada en la muestra de formación). El spread es log(SINT-U8AF86A20-A) − α − β·log(SINT-U8AF86A20-B), en log-puntos (0,01 ≈ 1 %). Como β es negativo, en la relación estimada SINT-U8AF86A20-A y SINT-U8AF86A20-B se mueven en sentidos opuestos, así que las dos piernas van en la misma dirección: comprar el spread significa comprar SINT-U8AF86A20-A y también comprar SINT-U8AF86A20-B; venderlo significa vender ambos.",
+      "warnings": [
+        "Con series cointegradas, los errores estándar y el R² de MCO no son válidos para la inferencia convencional: el estimador de β converge más rápido de lo habitual (superconsistencia) y los errores estándar usuales no lo describen bien. Un R² alto no prueba que la relación sea real ni estable. Se muestran solo como referencia descriptiva; la evidencia de cointegración la da la prueba de Engle–Granger."
+      ]
+    },
+    "ou": {
+      "nobs": 899,
+      "dt": 1.0,
+      "time_unit": "día de negociación",
+      "a": 5.3667215336392394e-5,
+      "b": 0.990380607975226,
+      "a_se": 0.0003378628023329639,
+      "b_se": 0.004606118809899431,
+      "s2": 0.0001026219865604898,
+      "message": "El spread no muestra reversión estacionaria compatible con un OU: el coeficiente AR(1) estimado es b = 0,9904, menor que 1, pero no se distingue estadísticamente de 1: la prueba de Dickey–Fuller aumentada (ADF) no rechaza la raíz unitaria (estadístico -2,09 frente al valor crítico -3,34 al 5 %, p-value 0,4818; 0 rezagos de las diferencias elegidos por AIC, máximo 12; valores críticos de Engle–Granger, porque el spread es el residuo de una regresión estimada con estos mismos datos: es el mismo cálculo que la prueba de Engle–Granger sin corrección por comparaciones múltiples). Con estos datos no se puede distinguir el spread de un paseo aleatorio: un b algo menor que 1 es lo esperable incluso en un paseo aleatorio (sesgo de Dickey–Fuller), así que no hay evidencia de que las desviaciones se corrijan. No se calculan λ, μ, σ, vida media ni bandas.",
+      "warnings": [],
+      "df_stat": -2.089573219966539,
+      "df_crit": -3.3357863315881056,
+      "df_pvalue": 0.4818186046175337,
+      "df_lags": 0,
+      "df_alpha": 0.05,
+      "df_estimated_residual": true,
+      "near_unit_root": true,
+      "status": "no_estacionario",
+      "valid": false
+    },
+    "forecasts": [],
+    "residuals": null,
+    "ou_stability": null,
+    "correlation_train": -0.015205781301427758,
+    "warnings": [
+      "Datos SINTÉTICOS: el par fue generado por el laboratorio con parámetros conocidos; no son precios históricos.",
+      "Con series cointegradas, los errores estándar y el R² de MCO no son válidos para la inferencia convencional: el estimador de β converge más rápido de lo habitual (superconsistencia) y los errores estándar usuales no lo describen bien. Un R² alto no prueba que la relación sea real ni estable. Se muestran solo como referencia descriptiva; la evidencia de cointegración la da la prueba de Engle–Granger."
+    ],
+    "prices": null,
+    "exec_prices": null,
+    "spread": {
+      "dates": [
+        "2018-01-01",
+        "2018-02-12",
+        "2018-03-26",
+        "2018-05-07",
+        "2018-06-18",
+        "2018-07-30",
+        "2018-09-10",
+        "2018-10-22",
+        "2018-12-03",
+        "2019-01-14",
+        "2019-02-25",
+        "2019-04-08",
+        "2019-05-20",
+        "2019-07-01",
+        "2019-08-12",
+        "2019-09-23",
+        "2019-11-04",
+        "2019-12-16",
+        "2020-01-27",
+        "2020-03-09",
+        "2020-04-20",
+        "2020-06-01",
+        "2020-07-13",
+        "2020-08-24",
+        "2020-10-05",
+        "2020-11-16",
+        "2020-12-28",
+        "2021-02-08",
+        "2021-03-22",
+        "2021-05-03",
+        "2021-06-11",
+        "2021-06-14",
+        "2021-07-26",
+        "2021-09-06",
+        "2021-10-18",
+        "2021-11-29",
+        "2022-01-10",
+        "2022-02-21",
+        "2022-04-04",
+        "2022-05-16",
+        "2022-06-27",
+        "2022-08-05"
+      ],
+      "values": [
+        -0.02995942092035475, 0.07510707805626504, 0.07465605377335693, 0.1464196511745104,
+        0.06038105880670708, 0.021117026433833286, 0.00422231674125817, -0.11567961101208912,
+        -0.1403640578391151, -0.09946243966761503, -0.16651025398034902, -0.1092033552169519,
+        -0.08292819479205604, -0.02985106528599124, 0.05189095211947581, 0.035402824130668864,
+        -0.00482363341309866, -0.03763672847056598, -0.06095870853319607, -0.03221906208184111,
+        -0.02117856503357629, 0.02053131101286043, 0.13297790799402165, 0.020630891851534883,
+        0.005606816234597911, 0.007722170472576728, 0.05596520490578771, 0.04207724962321602,
+        0.01384468387158333, 0.030541302583881325, 0.01846502801037231, 0.011550253682178546,
+        0.006290769783802164, 0.06480621522762986, 0.05438485836245477, 0.05364595965386609,
+        0.04623934500193194, 0.10061608935774835, 0.1231607431919074, 0.1307927452409462,
+        0.27040473266580156, 0.2719552495300255
+      ]
+    },
+    "spread_units": "log-puntos (≈ fracción; 0,01 ≈ 1 %)",
+    "zscore": null,
+    "bands": null,
+    "chart_end": "2022-08-05",
+    "chart_note": "Las series de los gráficos terminan el 2022-08-05, al final de la validación: el periodo de prueba (2022-08-08 a 2023-09-29) solo se muestra al ejecutar la prueba dentro de un estudio. Las estimaciones usan solo la formación."
+  }
+}

@@ -1,0 +1,187 @@
+{
+  "disclaimer": "Herramienta educativa. No constituye asesoría de inversión. Resultados históricos y simulados no garantizan resultados futuros.",
+  "synthetic": true,
+  "data_origin": "SINTETICO",
+  "config": {
+    "schema_version": 2,
+    "pair": {
+      "a": {
+        "provider": "synthetic",
+        "symbol": "SINT-U8AF86A20-A",
+        "snapshot_id": "synthetic_SINT-U8AF86A20-A_1d_1036824ad244",
+        "start": "2018-01-01",
+        "end": "2023-09-29"
+      },
+      "b": {
+        "provider": "synthetic",
+        "symbol": "SINT-U8AF86A20-B",
+        "snapshot_id": "synthetic_SINT-U8AF86A20-B_1d_57d60f7d3cd4",
+        "start": "2018-01-01",
+        "end": "2023-09-29"
+      },
+      "exec_a": null,
+      "exec_b": null
+    },
+    "analysis": {
+      "spread_type": "log",
+      "alpha_level": 0.05,
+      "fdr_q": 0.05,
+      "fdr_method": "bh",
+      "maxlag": 12,
+      "direction": null,
+      "split": { "train": 0.6, "validation": 0.2, "test": 0.2 },
+      "min_train_obs": 500,
+      "stability_window": 252,
+      "stability_step": 63,
+      "max_fail_frac": 0.4,
+      "half_life_max": 126.0,
+      "half_life_min": 1.0,
+      "correlation_filter": false,
+      "correlation_min": 0.5,
+      "forecast_horizons": [1, 5, 20],
+      "forecast_level": 0.95
+    },
+    "strategy": {
+      "entry_z": 2.0,
+      "exit_z": 0.5,
+      "stop_z": 3.5,
+      "stop_loss_pct": 0.05,
+      "max_holding_mult": 3.0,
+      "max_holding_min": 5,
+      "max_holding_override": null,
+      "cooldown_bars": 5,
+      "rearm": true,
+      "initial_capital": 10000.0,
+      "gross_exposure_target": 1.0,
+      "max_leverage": 2.0,
+      "allow_short": true,
+      "integer_units": false,
+      "zscore_mode": "fijo",
+      "rolling_window": 63
+    },
+    "costs": {
+      "commission_bps": 5.0,
+      "slippage_bps_equity": 5.0,
+      "slippage_bps_crypto": 10.0,
+      "borrow_rate_annual": 0.03,
+      "financing_rate_annual": 0.05,
+      "day_count": 365
+    },
+    "frozen_split": {
+      "train_start": "2018-01-01",
+      "train_end": "2021-06-11",
+      "validation_start": "2021-06-14",
+      "validation_end": "2022-08-05",
+      "test_start": "2022-08-08",
+      "test_end": "2023-09-29",
+      "n_train": 900,
+      "n_validation": 300,
+      "n_test": 300
+    },
+    "seeds": { "SINT-U8AF86A20-A": 7, "SINT-U8AF86A20-B": 7 },
+    "include_test": false,
+    "data_origin": "SINTETICO",
+    "series": [
+      {
+        "asset": {
+          "symbol": "SINT-U8AF86A20-A",
+          "name": "SINTÉTICO — Paseos aleatorios independientes (usuario 8AF86A20), serie A",
+          "asset_class": "accion",
+          "currency": "USD",
+          "provider": "synthetic",
+          "exchange": null,
+          "timezone": null,
+          "origin": "SINTETICO",
+          "executable": true,
+          "suggested_proxy": null,
+          "notes": ["Datos SINTÉTICOS generados por el laboratorio: no son precios históricos."]
+        },
+        "price_type": "sintetico",
+        "interval": "1d",
+        "snapshot_id": "synthetic_SINT-U8AF86A20-A_1d_1036824ad244",
+        "retrieved_at": null,
+        "requested_start": "2018-01-01",
+        "requested_end": "2023-09-29",
+        "coverage_start": "2018-01-01",
+        "coverage_end": "2023-09-29",
+        "n_obs": 1500,
+        "source_note": "SINTÉTICO — escenario «Paseos aleatorios independientes», semilla 7. Dos paseos aleatorios en log-precio con incrementos de correlación ρ=0 (A: deriva 0.0002, volatilidad 0.01; B: deriva 0.0002, volatilidad 0.01). Parámetros: {\"a_drift\": 0.0002, \"a_start_price\": 100.0, \"a_vol\": 0.01, \"alpha\": 0.0, \"b_drift\": 0.0002, \"b_start_price\": 100.0, \"b_vol\": 0.01, \"beta\": 1.0, \"n_obs\": 1500, \"ou_lambda\": 0.1, \"ou_mu\": 0.0, \"ou_sigma\": 0.01, \"rho\": 0.9, \"scenario\": \"independientes\", \"seed\": 7, \"start\": \"2018-01-01\", \"x0\": null}",
+        "seed": 7
+      },
+      {
+        "asset": {
+          "symbol": "SINT-U8AF86A20-B",
+          "name": "SINTÉTICO — Paseos aleatorios independientes (usuario 8AF86A20), serie B",
+          "asset_class": "accion",
+          "currency": "USD",
+          "provider": "synthetic",
+          "exchange": null,
+          "timezone": null,
+          "origin": "SINTETICO",
+          "executable": true,
+          "suggested_proxy": null,
+          "notes": ["Datos SINTÉTICOS generados por el laboratorio: no son precios históricos."]
+        },
+        "price_type": "sintetico",
+        "interval": "1d",
+        "snapshot_id": "synthetic_SINT-U8AF86A20-B_1d_57d60f7d3cd4",
+        "retrieved_at": null,
+        "requested_start": "2018-01-01",
+        "requested_end": "2023-09-29",
+        "coverage_start": "2018-01-01",
+        "coverage_end": "2023-09-29",
+        "n_obs": 1500,
+        "source_note": "SINTÉTICO — escenario «Paseos aleatorios independientes», semilla 7. Dos paseos aleatorios en log-precio con incrementos de correlación ρ=0 (A: deriva 0.0002, volatilidad 0.01; B: deriva 0.0002, volatilidad 0.01). Parámetros: {\"a_drift\": 0.0002, \"a_start_price\": 100.0, \"a_vol\": 0.01, \"alpha\": 0.0, \"b_drift\": 0.0002, \"b_start_price\": 100.0, \"b_vol\": 0.01, \"beta\": 1.0, \"n_obs\": 1500, \"ou_lambda\": 0.1, \"ou_mu\": 0.0, \"ou_sigma\": 0.01, \"rho\": 0.9, \"scenario\": \"independientes\", \"seed\": 7, \"start\": \"2018-01-01\", \"x0\": null}",
+        "seed": 7
+      }
+    ],
+    "test_history": [],
+    "code_version": "bc6b6c76d9bb4b65d40f5144aae2de50e01960e5-dirty",
+    "config_hash": "8b64b9ea21015e0bdd0347bef791892f8bf7cf2a1e733df4c86fe8a673c1837b"
+  },
+  "symbol_a": "SINT-U8AF86A20-A",
+  "symbol_b": "SINT-U8AF86A20-B",
+  "exec_symbol_a": null,
+  "exec_symbol_b": null,
+  "status": "evidencia_insuficiente",
+  "status_label": "⚠️ Evidencia insuficiente",
+  "strategy_allowed": false,
+  "illustrative_only": true,
+  "illustrative_banner": "El par no superó los filtros: resultado solo ilustrativo. Motivos: Estado del par: ⚠️ Evidencia insuficiente. El spread no muestra reversión estacionaria compatible con un OU: el coeficiente AR(1) estimado es b = 0,9904, menor que 1, pero no se distingue estadísticamente de 1: la prueba de Dickey–Fuller aumentada (ADF) no rechaza la raíz unitaria (estadístico -2,09 frente al valor crítico -3,34 al 5 %, p-value 0,4818; 0 rezagos de las diferencias elegidos por AIC, máximo 12; valores críticos de Engle–Granger, porque el spread es el residuo de una regresión estimada con estos mismos datos: es el mismo cálculo que la prueba de Engle–Granger sin corrección por comparaciones múltiples). Con estos datos no se puede distinguir el spread de un paseo aleatorio: un b algo menor que 1 es lo esperable incluso en un paseo aleatorio (sesgo de Dickey–Fuller), así que no hay evidencia de que las desviaciones se corrijan. No se calculan λ, μ, σ, vida media ni bandas. Sin un OU válido no hay μ ni σ_eq, así que no se puede calcular el z-score: la estrategia queda bloqueada para este par.",
+  "illustrative_reasons": [
+    "Estado del par: ⚠️ Evidencia insuficiente.",
+    "El spread no muestra reversión estacionaria compatible con un OU: el coeficiente AR(1) estimado es b = 0,9904, menor que 1, pero no se distingue estadísticamente de 1: la prueba de Dickey–Fuller aumentada (ADF) no rechaza la raíz unitaria (estadístico -2,09 frente al valor crítico -3,34 al 5 %, p-value 0,4818; 0 rezagos de las diferencias elegidos por AIC, máximo 12; valores críticos de Engle–Granger, porque el spread es el residuo de una regresión estimada con estos mismos datos: es el mismo cálculo que la prueba de Engle–Granger sin corrección por comparaciones múltiples). Con estos datos no se puede distinguir el spread de un paseo aleatorio: un b algo menor que 1 es lo esperable incluso en un paseo aleatorio (sesgo de Dickey–Fuller), así que no hay evidencia de que las desviaciones se corrijan. No se calculan λ, μ, σ, vida media ni bandas. Sin un OU válido no hay μ ni σ_eq, así que no se puede calcular el z-score: la estrategia queda bloqueada para este par."
+  ],
+  "discard_reasons": [
+    {
+      "code": "EVIDENCIA_INSUFICIENTE",
+      "status": "evidencia_insuficiente",
+      "message": "El p-value ajustado de Engle–Granger en la dirección elegida (SINT-U8AF86A20-A sobre SINT-U8AF86A20-B) es 0,7177 > 0,05 (p original 0,4818; corrección de Benjamini–Hochberg sobre m = 2 pruebas): no hay evidencia suficiente de cointegración en la ventana evaluada."
+    },
+    {
+      "code": "VENTANAS_FALLIDAS",
+      "status": "inestable",
+      "message": "En 11 de 11 ventanas de 252 observaciones (100 %) el p-value de Engle–Granger superó el nivel 0,05; el máximo tolerado es 40 %. Con pocas observaciones por ventana la prueba de Engle–Granger tiene poca potencia, así que incluso una relación real puede no detectarse en algunas ventanas."
+    },
+    {
+      "code": "BETA_CAMBIA_SIGNO",
+      "status": "inestable",
+      "message": "β cambió de signo entre ventanas (mínimo -0,664, máximo 0,819): la relación entre los activos se invirtió dentro de la muestra de formación."
+    },
+    {
+      "code": "OU_NO_ESTACIONARIO",
+      "status": null,
+      "message": "El spread no muestra reversión estacionaria compatible con un OU: el coeficiente AR(1) estimado es b = 0,9904, menor que 1, pero no se distingue estadísticamente de 1: la prueba de Dickey–Fuller aumentada (ADF) no rechaza la raíz unitaria (estadístico -2,09 frente al valor crítico -3,34 al 5 %, p-value 0,4818; 0 rezagos de las diferencias elegidos por AIC, máximo 12; valores críticos de Engle–Granger, porque el spread es el residuo de una regresión estimada con estos mismos datos: es el mismo cálculo que la prueba de Engle–Granger sin corrección por comparaciones múltiples). Con estos datos no se puede distinguir el spread de un paseo aleatorio: un b algo menor que 1 es lo esperable incluso en un paseo aleatorio (sesgo de Dickey–Fuller), así que no hay evidencia de que las desviaciones se corrijan. No se calculan λ, μ, σ, vida media ni bandas. Sin un OU válido no hay μ ni σ_eq, así que no se puede calcular el z-score: la estrategia queda bloqueada para este par."
+    }
+  ],
+  "segments": {},
+  "blocked_reason": "La simulación de la estrategia está bloqueada para este par. El spread no muestra reversión estacionaria compatible con un OU: el coeficiente AR(1) estimado es b = 0,9904, menor que 1, pero no se distingue estadísticamente de 1: la prueba de Dickey–Fuller aumentada (ADF) no rechaza la raíz unitaria (estadístico -2,09 frente al valor crítico -3,34 al 5 %, p-value 0,4818; 0 rezagos de las diferencias elegidos por AIC, máximo 12; valores críticos de Engle–Granger, porque el spread es el residuo de una regresión estimada con estos mismos datos: es el mismo cálculo que la prueba de Engle–Granger sin corrección por comparaciones múltiples). Con estos datos no se puede distinguir el spread de un paseo aleatorio: un b algo menor que 1 es lo esperable incluso en un paseo aleatorio (sesgo de Dickey–Fuller), así que no hay evidencia de que las desviaciones se corrijan. No se calculan λ, μ, σ, vida media ni bandas. Sin un OU válido no hay μ ni σ_eq, así que no se puede calcular el z-score: la estrategia queda bloqueada para este par.",
+  "execution_convention": "La señal se calcula con el cierre del día t usando solo información disponible hasta t, y se ejecuta al cierre del día t+1 (siguiente observación disponible). Con datos diarios no se afirma ninguna ejecución intradía.",
+  "in_sample_note": "Formación: dentro de muestra (los parámetros se estimaron con estos mismos datos); el resultado es solo ilustrativo.",
+  "test_included": false,
+  "test_contaminated": null,
+  "analysis_warnings": [
+    "Datos SINTÉTICOS: el par fue generado por el laboratorio con parámetros conocidos; no son precios históricos.",
+    "Con series cointegradas, los errores estándar y el R² de MCO no son válidos para la inferencia convencional: el estimador de β converge más rápido de lo habitual (superconsistencia) y los errores estándar usuales no lo describen bien. Un R² alto no prueba que la relación sea real ni estable. Se muestran solo como referencia descriptiva; la evidencia de cointegración la da la prueba de Engle–Granger."
+  ]
+}

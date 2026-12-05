@@ -3,7 +3,7 @@
 Sin argumentos analiza el par SINTÉTICO de ``examples/data/`` (no necesita
 internet). Con ``--csv-a`` y ``--csv-b`` analiza tus propios CSV (por ejemplo, KO
 y PEP descargados con ``make fetch-example``). Imprime un informe en español y
-exporta los resultados (CSV + run_config.json + LEEME.txt) a
+exporta los resultados (CSV + informe.html + run_config.json + LEEME.txt) a
 ``examples/output/<par>/``. La muestra de PRUEBA no se ejecuta salvo que se pida
 con ``--incluir-prueba``: se ejecuta una sola vez, con la configuración congelada;
 si después se vuelve a ejecutar con otra configuración, queda marcada como

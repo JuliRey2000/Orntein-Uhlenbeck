@@ -10,9 +10,11 @@ CONTRATO:
 - Archivos: ``operaciones.csv`` (una fila por operación y segmento),
   ``diario.csv`` (serie diaria de posiciones, PnL y capital por segmento),
   ``pruebas_estadisticas.csv`` (ADF/KPSS por serie, EG por dirección con p
-  original y ajustado, estabilidad por ventana, OU), ``run_config.json``,
-  ``LEEME.txt`` (convención de ejecución, aviso educativo, dividendos incluidos
-  en el precio ajustado, si hay prueba contaminada).
+  original y ajustado, estabilidad por ventana, OU), ``informe.html`` (informe
+  autocontenido con gráficos, ``mrlab.reporting.html_report``; funciona sin
+  internet), ``run_config.json``, ``LEEME.txt`` (convención de ejecución, aviso
+  educativo, dividendos incluidos en el precio ajustado, si hay prueba
+  contaminada).
 - Sin marcas de tiempo de generación dentro de los archivos.
 - ``export_zip_bytes``: ZIP con entradas en orden fijo y ``ZipInfo.date_time``
   fijo (1980, 1, 1, 0, 0, 0), compresión DEFLATED.
@@ -78,7 +80,9 @@ DAILY_FILE = "diario.csv"
 STATS_FILE = "pruebas_estadisticas.csv"
 CONFIG_FILE = "run_config.json"
 README_FILE = "LEEME.txt"
-FILE_ORDER = (TRADES_FILE, DAILY_FILE, STATS_FILE, CONFIG_FILE, README_FILE)
+#: Mismo nombre que ``mrlab.reporting.html_report.REPORT_FILE`` (ese módulo importa este).
+REPORT_FILE = "informe.html"
+FILE_ORDER = (TRADES_FILE, DAILY_FILE, STATS_FILE, REPORT_FILE, CONFIG_FILE, README_FILE)
 
 SEGMENT_ORDER = (Segment.TRAIN, Segment.VALIDATION, Segment.TEST)
 SEGMENT_LABELS = {
@@ -616,7 +620,7 @@ def _series_lines(result: RunResult) -> list[str]:
     return lines
 
 
-def _segment_lines(result: RunResult) -> list[str]:
+def segment_lines(result: RunResult) -> list[str]:
     split = result.analysis.split
     if split is None:
         return ["- No se dividió la muestra: el análisis se detuvo antes (ver estado y causas)."]
@@ -651,7 +655,7 @@ def _contaminated(result: RunResult) -> bool | None:
     return None if flag is None else bool(flag)
 
 
-def _contamination_lines(result: RunResult) -> list[str]:
+def contamination_lines(result: RunResult) -> list[str]:
     """«Prueba contaminada: …» y su alcance. Con ``test_contamination_note`` (registro
     persistente de un estudio) la marca y su motivo salen de ese registro."""
     flag = _contaminated(result)
@@ -665,7 +669,7 @@ def _lower_first(text: str) -> str:
     return text[:1].lower() + text[1:]
 
 
-def _price_note(result: RunResult) -> str:
+def price_note(result: RunResult) -> str:
     types = {s.meta.price_type for s in result.series.values()}
     notes = []
     if PriceType.ADJUSTED_CLOSE in types:
@@ -716,8 +720,8 @@ def readme_txt(result: RunResult, excel_es: bool = False) -> str:
         *_series_lines(result),
         "",
         "SEGMENTOS (fechas de corte congeladas en run_config.json)",
-        *_segment_lines(result),
-        *_contamination_lines(result),
+        *segment_lines(result),
+        *contamination_lines(result),
         "",
     ]
     bt = next(iter(result.backtests.values()), None)
@@ -735,7 +739,7 @@ def readme_txt(result: RunResult, excel_es: bool = False) -> str:
         EXECUTION_CONVENTION,
         "",
         "PRECIOS Y DIVIDENDOS",
-        _price_note(result),
+        price_note(result),
         "",
         "ARCHIVOS",
         f"- {names[TRADES_FILE]}: una fila por operación y segmento (entradas, salidas, motivo, "
@@ -745,6 +749,9 @@ def readme_txt(result: RunResult, excel_es: bool = False) -> str:
         f"- {names[STATS_FILE]}: pruebas estadísticas en formato largo (sección, elemento, campo, "
         "valor): validación, estado y causas, ADF/KPSS, Engle–Granger con p original y "
         "ajustado, estabilidad por ventanas, hedge ratio, OU, pronósticos y métricas.",
+        f"- {names[REPORT_FILE]}: informe autocontenido para abrir en el navegador (funciona sin "
+        "internet): estado del par y por qué se descartaría, fichas de las series, pruebas, OU, "
+        "gráficos interactivos, métricas con su explicación y configuración.",
         f"- {names[CONFIG_FILE]}: configuración completa con su hash. Cargarlo reproduce el "
         "análisis con las mismas instantáneas de la caché local (sin volver a descargar).",
         f"- {names[README_FILE]}: este archivo.",
@@ -778,10 +785,15 @@ def readme_txt(result: RunResult, excel_es: bool = False) -> str:
 
 def export_files(result: RunResult, excel_es: bool = False) -> dict[str, bytes]:
     """{nombre_archivo: contenido} en orden fijo."""
+    # Importación diferida: el informe HTML reutiliza los textos de este módulo (segmentos,
+    # marca de la prueba, nota de precios) y lo importa.
+    from mrlab.reporting.html_report import report_bytes
+
     contents = {
         TRADES_FILE: trades_csv(result, excel_es).encode("utf-8"),
         DAILY_FILE: daily_csv(result, excel_es).encode("utf-8"),
         STATS_FILE: stats_csv(result, excel_es).encode("utf-8"),
+        REPORT_FILE: report_bytes(result),
         CONFIG_FILE: run_config_bytes(result.config),
         README_FILE: readme_txt(result, excel_es).encode("utf-8"),
     }

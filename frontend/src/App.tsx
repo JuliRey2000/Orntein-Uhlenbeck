@@ -1,0 +1,117 @@
+import { Suspense, useEffect, useState } from 'react';
+
+import { BarraPestanas } from '@/app/BarraPestanas';
+import { Cabecera } from '@/app/Cabecera';
+import { PanelLateral } from '@/app/PanelLateral';
+import { COMPONENTES_PESTANA } from '@/app/pestanas';
+import { usePestanaActiva } from '@/app/usePestanaActiva';
+import { AvisoEducativo } from '@/components/AvisoEducativo';
+import { Cargando } from '@/components/Cargando';
+import { BandaSintetico } from '@/components/EtiquetaSintetico';
+import { MensajeError } from '@/components/MensajeError';
+import { idPanel, idTab, nombrePestana, PESTANAS, type PestanaId } from '@/lib/pestanas';
+import { labStore, selectEsSintetico, useLab, useOperacion } from '@/store';
+
+/**
+ * Estructura de la aplicación: cabecera, aviso educativo (siempre visible), barra de
+ * pestañas, contenido y panel lateral de descarte.
+ *
+ * Una pestaña se monta la primera vez que se abre y queda montada (oculta) al cambiar
+ * de pestaña: conserva su estado local y sus trabajos en curso.
+ */
+export function App() {
+  const activa = usePestanaActiva();
+  const sintetico = useLab(selectEsSintetico);
+  const { error: errorSalud } = useOperacion('salud');
+  const [visitadas, setVisitadas] = useState<PestanaId[]>([activa]);
+  if (!visitadas.includes(activa)) setVisitadas([...visitadas, activa]);
+
+  useEffect(() => {
+    void labStore.getState().iniciar();
+  }, []);
+
+  useEffect(() => {
+    document.title = `${nombrePestana(activa)} · Laboratorio de Reversión a la Media`;
+  }, [activa]);
+
+  return (
+    <div data-sintetico={sintetico} className="flex min-h-screen flex-col bg-fondo text-tinta">
+      <a
+        href="#contenido"
+        onClick={(e) => {
+          e.preventDefault();
+          document.getElementById('contenido')?.focus();
+        }}
+        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded focus:bg-superficie focus:px-3 focus:py-2"
+      >
+        Saltar al contenido
+      </a>
+      <Cabecera />
+      <AvisoEducativo variante="banda" />
+      {sintetico && <BandaSintetico />}
+      <BarraPestanas activa={activa} />
+
+      {errorSalud && (
+        <div className="mx-auto w-full max-w-[1600px] px-4 pt-4">
+          <MensajeError
+            error={errorSalud}
+            titulo="No hay conexión con la API del laboratorio"
+            onReintentar={() => void labStore.getState().iniciar()}
+          />
+        </div>
+      )}
+
+      <div className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-4 px-4 py-4 lg:flex-row lg:items-start">
+        <PanelLateral className="lg:sticky lg:top-4 lg:order-2 lg:w-80 lg:shrink-0" />
+        <main
+          id="contenido"
+          tabIndex={-1}
+          className="area-trabajo min-w-0 flex-1 rounded-lg p-1 outline-none sm:p-2 lg:order-1"
+        >
+          {PESTANAS.map(({ id }) => {
+            const Componente = COMPONENTES_PESTANA[id];
+            const visible = id === activa;
+            return (
+              <section
+                key={id}
+                id={idPanel(id)}
+                role="tabpanel"
+                aria-labelledby={idTab(id)}
+                hidden={!visible}
+                data-testid={`panel-${id}`}
+                className="space-y-6"
+              >
+                <h2 className="text-xl font-bold">{nombrePestana(id)}</h2>
+                {visitadas.includes(id) && (
+                  <Suspense fallback={<Cargando texto="Cargando la pestaña…" />}>
+                    <Componente />
+                  </Suspense>
+                )}
+              </section>
+            );
+          })}
+        </main>
+      </div>
+
+      <Pie />
+    </div>
+  );
+}
+
+function Pie() {
+  const salud = useLab((s) => s.salud);
+  return (
+    <footer className="border-t border-borde bg-superficie">
+      <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-x-1 px-4 py-3 text-xs text-tinta-suave">
+        <span>
+          Laboratorio de Reversión a la Media · Herramienta educativa
+          {salud ? ` · API ${salud.version} (código ${salud.code_version})` : ''}
+        </span>
+        <span aria-hidden="true">·</span>
+        <a href="/docs" target="_blank" rel="noopener noreferrer" className="text-acento underline">
+          Documentación de la API
+        </a>
+      </div>
+    </footer>
+  );
+}

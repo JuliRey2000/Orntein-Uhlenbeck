@@ -19,6 +19,7 @@ EXPECTED_FILES = [
     "operaciones.csv",
     "diario.csv",
     "pruebas_estadisticas.csv",
+    "informe.html",
     "run_config.json",
     "LEEME.txt",
 ]

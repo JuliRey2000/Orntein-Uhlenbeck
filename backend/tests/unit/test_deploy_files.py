@@ -1,8 +1,10 @@
-"""Archivos de despliegue (fase 2): Dockerfile, docker-compose.yml, .env.example y Makefile.
+"""Archivos de despliegue: Dockerfile del backend (fase 2) y del frontend (fase 3),
+docker-compose.yml, .env.example y Makefile.
 
 Aquí no hay Docker: se comprueba su contenido de forma estática para que no se desalineen de la
 configuración (``mrlab.config.Settings``) ni de lo que exige la especificación (usuario sin
-privilegios, GIT_COMMIT, HEALTHCHECK a /api/health, volumen ./data, un solo proceso…).
+privilegios, GIT_COMMIT, HEALTHCHECK a /api/health, volumen ./data, un solo proceso, nginx que
+conserva la cabecera Host…).
 """
 
 from __future__ import annotations
@@ -18,6 +20,20 @@ DOCKERIGNORE = BACKEND_ROOT / ".dockerignore"
 COMPOSE = REPO_ROOT / "docker-compose.yml"
 ENV_EXAMPLE = REPO_ROOT / ".env.example"
 MAKEFILE = REPO_ROOT / "Makefile"
+FRONTEND_ROOT = REPO_ROOT / "frontend"
+FRONT_DOCKERFILE = FRONTEND_ROOT / "Dockerfile"
+FRONT_DOCKERIGNORE = FRONTEND_ROOT / ".dockerignore"
+NGINX_TEMPLATE = FRONTEND_ROOT / "nginx" / "default.conf.template"
+NGINX_ENVSH = FRONTEND_ROOT / "nginx" / "05-mrlab.envsh"
+# Variables que solo usa docker-compose.yml (no son de Settings).
+COMPOSE_ONLY_VARS = {
+    "MRLAB_BIND",
+    "MRLAB_PORT",
+    "MRLAB_UID",
+    "MRLAB_GID",
+    "MRLAB_FRONTEND_BIND",
+    "MRLAB_API_UPSTREAM",
+}
 
 SETTINGS_VARS = {f"MRLAB_{name.upper()}" for name in Settings.model_fields}
 DATA_VARS = {
@@ -98,11 +114,19 @@ def test_dockerfile_env_matches_settings_and_copies_existing_files():
             assert source not in ignored, source
 
 
+def _ignored(path) -> set[str]:
+    return {
+        line.strip().rstrip("/")
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.startswith("#")
+    }
+
+
 def test_compose_backend_service():
     yaml = pytest.importorskip("yaml")
     compose = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))
     services = compose["services"]
-    assert set(services) == {"backend"}  # el frontend llega en la fase 3 (comentado)
+    assert set(services) == {"backend", "frontend"}
     backend = services["backend"]
     assert backend["build"]["context"] == "./backend"
     assert "GIT_COMMIT" in backend["build"]["args"]
@@ -115,8 +139,82 @@ def test_compose_backend_service():
         assert env[key] == value, key
     assert {"MRLAB_JOB_WORKERS", "MRLAB_MAX_UPLOAD_MB", "MRLAB_CORS_ORIGINS"} <= set(env)
     assert "--workers" in backend["command"] and "1" in backend["command"]
-    text = COMPOSE.read_text(encoding="utf-8")
-    assert "# frontend:" in text  # dónde entra el servicio de la fase 3
+
+
+def test_compose_frontend_service():
+    """Fase 3: nginx en :8080, solo en este equipo por defecto, después de que la API esté sana."""
+    yaml = pytest.importorskip("yaml")
+    compose = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))
+    frontend = compose["services"]["frontend"]
+    assert frontend["build"]["context"] == "./frontend"
+    assert frontend["ports"] == ["${MRLAB_FRONTEND_BIND:-127.0.0.1}:8080:8080"]
+    assert frontend["depends_on"] == {"backend": {"condition": "service_healthy"}}
+    env = frontend["environment"]
+    assert env["MRLAB_API_UPSTREAM"] == "${MRLAB_API_UPSTREAM:-http://backend:8000}"
+    # El mismo límite de subida que la API (nginx calcula el suyo a partir de él).
+    assert (
+        env["MRLAB_MAX_UPLOAD_MB"]
+        == compose["services"]["backend"]["environment"]["MRLAB_MAX_UPLOAD_MB"]
+    )
+    # La interfaz servida por nginx es uno de los orígenes autorizados por defecto.
+    cors = compose["services"]["backend"]["environment"]["MRLAB_CORS_ORIGINS"]
+    assert "http://localhost:8080" in cors
+
+
+def test_frontend_dockerfile_multistage_unprivileged_nginx():
+    text = FRONT_DOCKERFILE.read_text(encoding="utf-8")
+    steps = _instructions(text)
+    froms = [r for w, r in steps if w == "FROM"]
+    assert len(froms) == 2
+    # Versiones exactas de las imágenes base (reproducibilidad), nada de «latest».
+    assert re.fullmatch(r"node:\d+\.\d+\.\d+-bookworm-slim AS compilacion", froms[0])
+    assert re.fullmatch(r"nginxinc/nginx-unprivileged:\d+\.\d+\.\d+-alpine", froms[1])
+    assert any(w == "RUN" and r == "npm ci" for w, r in steps)
+    assert any(w == "RUN" and r == "npm run build" for w, r in steps)
+    assert any(
+        w == "COPY" and r == "--from=compilacion /app/dist /usr/share/nginx/html" for w, r in steps
+    )
+    user = [r for w, r in steps if w == "USER"]
+    assert user and user[-1] not in ("root", "0")
+    assert any(w == "EXPOSE" and r == "8080" for w, r in steps)
+    health = [r for w, r in steps if w == "HEALTHCHECK"]
+    assert health and "http://127.0.0.1:8080/healthz" in health[0]
+    env = _env_assignments(text)
+    assert env["MRLAB_API_UPSTREAM"] == "http://backend:8000"
+    assert env["NGINX_ENVSUBST_FILTER"] == "^MRLAB_"  # no tocar $http_host, $uri…
+    ignored = _ignored(FRONT_DOCKERIGNORE)
+    assert {"node_modules", "dist"} <= ignored
+    for word, rest in steps:
+        if word == "COPY" and not rest.startswith("--from"):
+            sources = [s for s in rest.split()[:-1] if not s.startswith("--")]
+            for source in sources:
+                if source != ".":
+                    assert (FRONTEND_ROOT / source).exists(), source
+                    assert source not in ignored, source
+
+
+def test_nginx_template_proxy_cache_and_limits():
+    text = NGINX_TEMPLATE.read_text(encoding="utf-8")
+    # La cabecera Host llega tal cual (con el puerto): la API la valida (MRLAB_ALLOWED_HOSTS) y
+    # trata Origin = http://<Host> como mismo origen. Con $host se perdería el puerto.
+    assert "proxy_set_header Host $http_host;" in text
+    assert "proxy_set_header Host $host;" not in text
+    assert "proxy_pass ${MRLAB_API_UPSTREAM};" in text
+    assert "location /api/ {" in text
+    assert "client_max_body_size ${MRLAB_NGINX_MAX_BODY};" in text
+    # Caché larga solo para los archivos con hash; index.html siempre se revalida.
+    assets = text.split("location /assets/ {", 1)[1].split("}", 1)[0]
+    assert "max-age=31536000, immutable" in assets
+    root = text.split("location / {", 1)[1].split("}", 1)[0]
+    assert '"no-cache"' in root and "/index.html" in root
+    assert "location = /healthz" in text
+    # Errores del propio nginx con el formato de la API y en español.
+    assert '"code":"API_NO_DISPONIBLE"' in text and '"code":"ARCHIVO_DEMASIADO_GRANDE"' in text
+    # Sin recursos externos: nada de CDN ni fuentes remotas.
+    assert "https://" not in text
+    envsh = NGINX_ENVSH.read_text(encoding="utf-8")
+    assert "MRLAB_NGINX_MAX_BODY" in envsh and "MRLAB_MAX_UPLOAD_MB" in envsh
+    assert "http://backend:8000" in envsh
 
 
 def test_env_example_lists_only_real_settings():
@@ -124,17 +222,55 @@ def test_env_example_lists_only_real_settings():
     mentioned = set(re.findall(r"^#?\s*(MRLAB_\w+)=", text, flags=re.M))
     assert {"MRLAB_JOB_WORKERS", "MRLAB_MAX_UPLOAD_MB"} <= mentioned
     # Las de Settings más las que solo usa docker-compose.yml.
-    assert mentioned <= SETTINGS_VARS | {"MRLAB_BIND", "MRLAB_PORT", "MRLAB_UID", "MRLAB_GID"}
+    assert mentioned <= SETTINGS_VARS | COMPOSE_ONLY_VARS
+    assert {"MRLAB_FRONTEND_BIND", "MRLAB_API_UPSTREAM"} <= mentioned
+
+
+def _recipe(text: str, target: str) -> str:
+    found = re.search(rf"^{re.escape(target)}:.*?(?=^\S|\Z)", text, flags=re.M | re.S)
+    assert found is not None, target
+    return found.group(0)
 
 
 def test_makefile_targets():
     text = MAKEFILE.read_text(encoding="utf-8")
     targets = set(re.findall(r"^([\w-]+):", text, flags=re.M))
-    assert {"dev", "api", "openapi", "docker-up", "docker-config", "test", "demo"} <= targets
-    dev = re.search(r"^dev:.*?(?=^\S|\Z)", text, flags=re.M | re.S)
-    assert dev is not None
-    assert "--reload" in dev.group(0)
-    assert "--host $(HOST) --port $(PORT)" in dev.group(0)
+    assert {
+        "install",
+        "dev",
+        "api",
+        "api-dev",
+        "test",
+        "lint",
+        "build",
+        "e2e",
+        "openapi",
+        "openapi-check",
+        "docker-up",
+        "docker-config",
+        "docker-build",
+        "demo",
+    } <= targets
+    # make dev arranca la API (con recarga) y Vite a la vez con scripts/dev.mjs.
+    dev = _recipe(text, "dev")
+    assert "frontend/scripts/dev.mjs" in dev
+    assert "--host $(HOST) --port $(PORT)" in dev
+    dev_script = (FRONTEND_ROOT / "scripts" / "dev.mjs").read_text(encoding="utf-8")
+    assert "'--reload'" in dev_script and "'--reload-dir'" in dev_script
+    api_dev = _recipe(text, "api-dev")
+    assert "--reload" in api_dev and "--host $(HOST) --port $(PORT)" in api_dev
+    # Instalación con versiones fijadas en los dos lados.
+    install = _recipe(text, "install-backend") + _recipe(text, "install-frontend")
+    assert "requirements-dev.lock" in install and "$(NPM) ci" in install
+    # Pruebas, lint y contrato: backend y frontend.
+    test_frontend = _recipe(text, "test-frontend")
+    assert "typecheck" in test_frontend and "test" in test_frontend
+    lint = _recipe(text, "lint")
+    assert "ruff check" in lint and "ruff format --check" in lint
+    assert "run lint" in lint and "format:check" in lint
+    assert "gen:types" in _recipe(text, "openapi")
+    assert "check:types" in _recipe(text, "openapi-check")
+    assert "frontend/scripts/e2e.mjs" in _recipe(text, "e2e")
     assert re.search(r"^HOST \?= 127\.0\.0\.1$", text, flags=re.M)
     assert re.search(r"^PORT \?= 8000$", text, flags=re.M)
     # El hash que make docker-up pasa a la imagen lleva «-dirty» con cambios sin confirmar.

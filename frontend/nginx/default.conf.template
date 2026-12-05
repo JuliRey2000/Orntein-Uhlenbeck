@@ -1,0 +1,106 @@
+# Interfaz del Laboratorio de Reversión a la Media servida por nginx (imagen frontend).
+#
+# Plantilla: al arrancar el contenedor, envsubst la copia en /etc/nginx/conf.d/default.conf
+# sustituyendo SOLO las variables que empiezan por MRLAB_ (NGINX_ENVSUBST_FILTER):
+#   ${MRLAB_API_UPSTREAM}    API del laboratorio (por defecto http://backend:8000; sin ruta)
+#   ${MRLAB_NGINX_MAX_BODY}  límite de cuerpo: MRLAB_MAX_UPLOAD_MB + 1 MB (05-mrlab.envsh)
+# Las variables propias de nginx ($http_host, $uri…) no se tocan.
+
+server {
+    listen 8080;
+    server_name _;
+    server_tokens off;
+
+    root /usr/share/nginx/html;
+    index index.html;
+    charset utf-8;
+    # text/html ya está incluido por defecto (repetirlo da un aviso al arrancar).
+    charset_types text/plain text/css application/javascript application/json image/svg+xml;
+
+    # Un poco más que MRLAB_MAX_UPLOAD_MB: así quien rechaza un CSV demasiado grande es la
+    # API, con su mensaje en español y el límite exacto (decisión F12).
+    client_max_body_size ${MRLAB_NGINX_MAX_BODY};
+
+    gzip on;
+    gzip_comp_level 5;
+    gzip_min_length 1024;
+    gzip_vary on;
+    gzip_types text/plain text/css text/csv application/javascript application/json image/svg+xml;
+
+    include /etc/nginx/snippets/seguridad.conf;
+
+    # Errores que genera el propio nginx, con el formato de error de la API (en español).
+    error_page 413 = @demasiado_grande;
+
+    # Comprobación de salud del contenedor (solo nginx; la API tiene su propio HEALTHCHECK).
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # API del laboratorio. La cabecera Host llega SIN CAMBIOS ($http_host, con el puerto): la
+    # API comprueba el nombre (MRLAB_ALLOWED_HOSTS, F43) y acepta la petición como de mismo
+    # origen porque Origin = http://<Host> (F29), igual que el proxy de Vite en desarrollo.
+    location /api/ {
+        proxy_pass ${MRLAB_API_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # Descargas de Yahoo con reintentos y análisis largos: más de 60 s es posible.
+        proxy_connect_timeout 10s;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+        # Las respuestas de error de la API (JSON en español) pasan tal cual; solo los
+        # errores del propio nginx (API apagada o sin respuesta, cuerpo demasiado grande) se
+        # sustituyen. (Un error_page aquí anula los del server: se repite el 413.)
+        error_page 502 503 504 = @api_no_disponible;
+        error_page 413 = @demasiado_grande;
+    }
+
+    # Documentación interactiva de la API (Swagger UI servido por la API, sin internet).
+    location ~ ^/(docs|redoc|openapi\.json)$ {
+        proxy_pass ${MRLAB_API_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        error_page 502 503 504 = @api_no_disponible;
+    }
+    location /static/swagger-ui/ {
+        proxy_pass ${MRLAB_API_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        error_page 502 503 504 = @api_no_disponible;
+    }
+
+    # Archivos con hash en el nombre (Vite): no cambian nunca → caché de un año.
+    location /assets/ {
+        include /etc/nginx/snippets/seguridad.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        try_files $uri =404;
+    }
+
+    # index.html y el resto: siempre se revalidan, para que un despliegue nuevo se vea al
+    # recargar. Cualquier ruta desconocida devuelve la aplicación (las pestañas van en el #).
+    location / {
+        include /etc/nginx/snippets/seguridad.conf;
+        add_header Cache-Control "no-cache" always;
+        try_files $uri $uri/ /index.html;
+    }
+
+    location @api_no_disponible {
+        include /etc/nginx/snippets/seguridad.conf;
+        add_header Cache-Control "no-store" always;
+        default_type application/json;
+        return 503 '{"error":{"code":"API_NO_DISPONIBLE","message":"No se pudo conectar con la API del laboratorio. Comprueba que el servicio backend está en marcha (docker compose ps) y vuelve a intentarlo.","details":{}}}';
+    }
+
+    location @demasiado_grande {
+        include /etc/nginx/snippets/seguridad.conf;
+        add_header Cache-Control "no-store" always;
+        default_type application/json;
+        return 413 '{"error":{"code":"ARCHIVO_DEMASIADO_GRANDE","message":"El archivo o el cuerpo de la petición es demasiado grande para el servidor web (límite MRLAB_MAX_UPLOAD_MB).","details":{}}}';
+    }
+}

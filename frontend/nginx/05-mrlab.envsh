@@ -1,0 +1,28 @@
+#!/bin/sh
+# Prepara las variables de la plantilla de nginx. El entrypoint de la imagen lo carga con «.»
+# (por eso es .envsh) antes de 20-envsubst-on-templates.sh.
+#   MRLAB_API_UPSTREAM    sin la barra final (proxy_pass no admite una ruta en las location
+#                         con expresión regular).
+#   MRLAB_NGINX_MAX_BODY  MRLAB_MAX_UPLOAD_MB redondeado hacia arriba + 1 MB, p. ej. «11m».
+
+MRLAB_API_UPSTREAM="${MRLAB_API_UPSTREAM:-http://backend:8000}"
+MRLAB_API_UPSTREAM="${MRLAB_API_UPSTREAM%/}"
+case "$MRLAB_API_UPSTREAM" in
+    http://*/*|https://*/*)
+        echo "MRLAB_API_UPSTREAM no lleva ruta, solo esquema, nombre y puerto (p. ej. http://backend:8000; recibido: «$MRLAB_API_UPSTREAM»)." >&2
+        exit 1
+        ;;
+    http://?*|https://?*) ;;
+    *)
+        echo "MRLAB_API_UPSTREAM debe empezar por http:// o https:// (p. ej. http://backend:8000; recibido: «$MRLAB_API_UPSTREAM»)." >&2
+        exit 1
+        ;;
+esac
+export MRLAB_API_UPSTREAM
+
+MRLAB_NGINX_MAX_BODY="$(awk -v mb="${MRLAB_MAX_UPLOAD_MB:-10}" 'BEGIN {
+    v = mb + 0; if (v <= 0) v = 10;
+    n = int(v); if (n < v) n++;
+    printf "%dm", n + 1
+}')"
+export MRLAB_NGINX_MAX_BODY

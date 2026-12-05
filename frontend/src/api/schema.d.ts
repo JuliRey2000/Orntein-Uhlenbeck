@@ -1,0 +1,8450 @@
+/**
+ * ARCHIVO GENERADO: no lo edites a mano.
+ * Origen: backend/openapi.json (contrato de la API del laboratorio).
+ * Regenerar: `npm run gen:types` · Comprobar: `npm run check:types`.
+ */
+
+export interface paths {
+    "/api/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Estado del servicio
+         * @description Comprueba que la API responde y que puede escribir en sus carpetas de datos (caché, estudios y archivos subidos), y devuelve la versión del laboratorio y del código. Si alguna carpeta no se puede escribir, «status» es «degradado» y «problems» explica qué hacer (la comprobación de Docker marca entonces el contenedor como no saludable).
+         */
+        get: operations["health_api_health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Proveedores de datos
+         * @description Lista los proveedores habilitados con su descripción y avisos (p. ej. que Yahoo Finance es una fuente gratuita no oficial). Nunca incluye claves de API ni variables de entorno.
+         */
+        get: operations["providers_api_providers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/examples": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pares de ejemplo
+         * @description Pares precargados para empezar (KO/PEP, SPY/GLD, QQQ/BTC-USD, XOM/CVX y un par SINTÉTICO). No se asume que ninguno esté cointegrado: hay que comprobarlo con el análisis.
+         */
+        get: operations["examples_api_examples_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/proxies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Proxies ejecutables sugeridos
+         * @description Índices y futuros no ejecutables con el instrumento sugerido para simular. La sugerencia nunca se aplica en silencio: el usuario debe elegir el proxy.
+         */
+        get: operations["proxies_api_proxies_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/glossary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Glosario
+         * @description Textos en español de conceptos, estados y métricas (para tooltips).
+         */
+        get: operations["glossary_api_glossary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assets/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Buscar activos
+         * @description Busca activos por símbolo o nombre en un proveedor. Los índices y futuros aparecen como no ejecutables, con un proxy SUGERIDO (nunca se sustituye en silencio).
+         */
+        get: operations["search_assets_api_assets_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assets/metadata": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Metadatos de un activo
+         * @description Metadatos de un símbolo (nombre, clase, moneda, si es ejecutable). Para índices y futuros indica que hace falta un proxy ejecutable y SUGIERE uno, sin sustituirlo. El símbolo va como parámetro de consulta porque puede contener «^» o «=» (p. ej. «^GSPC», «GC=F»).
+         */
+        get: operations["asset_metadata_api_assets_metadata_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assets/{provider}/{symbol}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Metadatos de un activo (ruta)
+         * @description Igual que /api/assets/metadata, con el proveedor y el símbolo en la ruta. Los caracteres especiales del símbolo van codificados (p. ej. «^GSPC» → «%5EGSPC», «GC=F» → «GC%3DF»). Nunca sustituye un índice por su proxy: solo lo sugiere.
+         */
+        get: operations["asset_metadata_path_api_assets__provider___symbol__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data/load": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cargar series de un proveedor
+         * @description Carga uno o varios símbolos para un rango de fechas. Usa la caché local si una instantánea cubre el rango (sin red); si no, descarga y guarda una instantánea inmutable. Si algunos símbolos fallan, la respuesta trae las series cargadas y un error en español por cada símbolo fallido; si fallan todos, responde con el error del primero (404 símbolo sin datos, 429 límite de peticiones, 503 sin conexión).
+         */
+        post: operations["load_data_api_data_load_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data/synthetic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generar un par SINTÉTICO
+         * @description Genera un par de series SINTÉTICAS con semilla fija (cointegrado, cointegrado con baja correlación, correlacionado no cointegrado o independientes), lo registra y guarda ambas series en la caché con su snapshot_id (reproducible). Los datos llevan siempre la etiqueta SINTÉTICO y nunca modifican datos históricos.
+         */
+        post: operations["generate_synthetic_api_data_synthetic_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data/cache": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Instantáneas en la caché
+         * @description Lista las instantáneas guardadas en la caché local (más recientes primero), con filtro opcional por proveedor y símbolo. Nunca descarga.
+         */
+        get: operations["list_cache_api_data_cache_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Precios de una instantánea
+         * @description Devuelve los precios de cierre de una instantánea de la caché (para gráficos), con recorte opcional por fechas. Solo usa la caché: nunca descarga ni rellena fechas. Si la instantánea no existe → 404 SNAPSHOT_NO_ENCONTRADO.
+         */
+        get: operations["series_data_api_data_series_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Validar los datos de un par
+         * @description Informe de validación previo a cualquier análisis (sección 2.3): orden y duplicados, faltantes (nunca se rellenan), precios ≤ 0, historial común mínimo, monedas distintas, saltos sospechosos y calendario (siempre intersección de fechas). Un par bloqueado no es un error HTTP: el informe lo indica con «blocked» y sus causas.
+         */
+        post: operations["validate_data_api_data_validate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data/csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cargar un archivo CSV
+         * @description Sube un CSV con columnas date y close (opcional open, high, low, volume; se aceptan «fecha» y «cierre», separador coma, punto y coma o tabulador). Hay que declarar la moneda, la clase de activo y el tipo de precio. La serie se valida, se registra y queda en la caché con su snapshot_id. Si el archivo tiene la columna tipo_datos = SINTETICO o su nombre empieza por SINTETICO_, la serie se trata como SINTÉTICA aunque el formulario diga otra cosa, y la respuesta lo avisa. El tamaño máximo lo fija el servidor (413 si se supera).
+         */
+        post: operations["upload_csv_api_data_csv_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/correlations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Correlaciones de rendimientos
+         * @description Matriz de correlación de log-rendimientos (Pearson y Spearman) con el número de observaciones de cada celda, precios normalizados (base 100), correlación móvil y rendimientos del par elegido. Cada par de series usa la intersección de sus fechas (nunca se rellenan fechas). Es un filtro exploratorio: nunca una prueba de cointegración.
+         */
+        post: operations["correlations_api_correlations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pairs/analyze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Analizar un par
+         * @description Análisis completo de un par con la configuración dada: validación de datos, ADF/KPSS, Engle–Granger en ambas direcciones con corrección por pruebas múltiples, estabilidad por ventanas, hedge ratio por MCO (solo formación), spread y ajuste OU, con el estado del par (uno de cinco) y el panel «¿Por qué se descartó?». Con un OU no válido la respuesta no incluye λ, vida media, bandas ni z. La configuración devuelta queda fijada (instantáneas y fechas de corte) para reproducir el análisis. No ejecuta el periodo de prueba: include_test = true responde 400 (la prueba solo se ejecuta en un estudio).
+         */
+        post: operations["analyze_api_pairs_analyze_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ou/simulate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Simular un proceso OU (SINTÉTICO)
+         * @description Simula trayectorias de un proceso Ornstein–Uhlenbeck con la transición EXACTA (no Euler): trayectorias, media y bandas teóricas, histograma del tiempo hasta cruzar μ y vida media teórica frente a empírica. Todo se calcula con las n_paths trayectorias; solo se devuelven paths_returned para dibujar. Es un modo educativo: los datos son SINTÉTICOS y nunca modifican datos históricos ni la caché.
+         */
+        post: operations["simulate_api_ou_simulate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/backtest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Backtest de formación y validación
+         * @description Simula la estrategia en FORMACIÓN (dentro de muestra, solo ilustrativa) y en VALIDACIÓN, cada segmento por separado, con el capital inicial y los parámetros fijos de formación. La señal se calcula con el cierre de t y se ejecuta al cierre de t+1. Devuelve la serie diaria (posiciones, PnL bruto, costes por tipo, PnL neto, capital, exposición y apalancamiento), las operaciones, los eventos y las métricas con su ayuda. Si la estrategia está bloqueada (p. ej. OU no válido o índice sin proxy ejecutable), no hay segmentos y «blocked_reason» explica por qué. include_test = true responde 400: la prueba solo se ejecuta en un estudio.
+         */
+        post: operations["backtest_api_backtest_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/backtest/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Comparar pares (en segundo plano)
+         * @description Crea un trabajo en segundo plano que analiza y simula cada par con su propio capital (formación y validación; nunca la prueba). Consulta el progreso y el resultado en GET /api/jobs/{job_id}: el resultado conserva el orden de la petición y nunca se ordena por PnL. El error de un par (en español) no detiene a los demás.
+         */
+        post: operations["compare_api_backtest_compare_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar estudios
+         * @description Estudios guardados, los más recientes primero.
+         */
+        get: operations["list_studies_api_studies_get"];
+        put?: never;
+        /**
+         * Crear un estudio
+         * @description Congela la configuración de un par: fija las instantáneas de datos y las fechas de corte (formación/validación/prueba) y la guarda en data/studies/. Es la única vía para ejecutar la prueba fuera de muestra. La configuración se envía sin la prueba (include_test = false; si no → 400).
+         */
+        post: operations["create_study_api_studies_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studies/{study_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Consultar un estudio
+         * @description Configuración congelada, ejecuciones de la prueba, cambios registrados y estado de la prueba (contaminada o no, con su motivo).
+         */
+        get: operations["get_study_api_studies__study_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Eliminar un estudio
+         * @description Quita el estudio de la lista. Si su prueba ya se ejecutó, su registro se conserva en data/studies/eliminados/: un estudio nuevo del mismo par, con un periodo de prueba que se solape, sabrá que la prueba ya se vio y nacerá contaminado si usa otra configuración. Borrar y volver a crear un estudio no «lava» la marca.
+         */
+        delete: operations["delete_study_api_studies__study_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studies/{study_id}/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Cambiar parámetros de un estudio
+         * @description Cambia parámetros de la estrategia, de los costes o del análisis (solo los campos enviados; los demás conservan su valor). Los datos del par, las instantáneas y la división no cambian. Cada cambio queda registrado. Si la prueba ya se ejecutó, cualquier cambio marca el estudio como «prueba contaminada» de forma PERMANENTE (también en las exportaciones), aunque después se vuelva a la configuración original.
+         */
+        put: operations["update_study_api_studies__study_id__config_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studies/{study_id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ejecutar la prueba fuera de muestra
+         * @description Ejecuta el segmento de PRUEBA con la configuración congelada del estudio y lo registra (hash y fecha). Devuelve el backtest con formación, validación y prueba, y el estado de la prueba: si la configuración cambió después de verla, o si se ejecuta con otra configuración, la prueba queda contaminada de forma permanente. Si la estrategia está bloqueada para el par (p. ej. OU no válido), responde 422 y no registra nada.
+         */
+        post: operations["run_study_test_api_studies__study_id__test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studies/{study_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Exportar un estudio (ZIP)
+         * @description ZIP reproducible del estudio (mismo formato que /api/export). Incluye el segmento de prueba solo si ya se ejecutó en este estudio, y el LEEME y pruebas_estadisticas.csv dicen si la prueba está contaminada y por qué, según el registro persistente del estudio.
+         */
+        get: operations["export_study_api_studies__study_id__export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studies/{study_id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Informe HTML de un estudio
+         * @description Informe HTML autocontenido del estudio: el mismo informe.html que va dentro de su ZIP (GET /api/studies/{id}/export), con los mismos bytes. Incluye el segmento de prueba y sus gráficos solo si la prueba ya se ejecutó en este estudio, y muestra si está contaminada y por qué, según el registro persistente del estudio. Funciona sin internet.
+         */
+        get: operations["report_study_api_studies__study_id__report_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Exportar un análisis (ZIP)
+         * @description Ejecuta el análisis y el backtest de formación y validación con la configuración dada y devuelve un ZIP reproducible: operaciones, serie diaria, pruebas estadísticas, informe HTML autocontenido (el de /api/report), run_config.json (con su hash y las instantáneas de datos usadas) y LEEME.txt. La misma configuración con la misma caché produce exactamente los mismos bytes. Cada fila indica si los datos son históricos o SINTÉTICOS. La prueba no se exporta desde aquí (include_test = true → 400): se exporta desde su estudio.
+         */
+        post: operations["export_api_export_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Informe HTML de un análisis
+         * @description Ejecuta el análisis y el backtest de formación y validación con la configuración dada y devuelve el informe HTML autocontenido en español: estado del par y por qué se descartaría, fichas de las series, validación, pruebas ADF/KPSS y Engle–Granger, α y β, modelo OU (solo si es válido), gráficos interactivos, métricas con su explicación y configuración (hash, versión del código, instantáneas). Es exactamente el informe.html del ZIP de /api/export con la misma configuración (mismos bytes) y funciona sin internet. Las mismas reglas que la exportación: la prueba no se muestra desde aquí (include_test = true → 400 PRUEBA_SOLO_EN_ESTUDIO); el informe con la prueba se obtiene desde su estudio (GET /api/studies/{id}/report).
+         */
+        post: operations["report_api_report_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reproducir un run_config.json (ZIP)
+         * @description Reproduce exactamente un análisis exportado a partir de su run_config.json, usando SOLO las instantáneas de la caché local (nunca descarga): con la misma caché, el ZIP es idéntico byte a byte al original. Si falta una instantánea responde 404 (SNAPSHOT_NO_ENCONTRADO). Un archivo modificado después de exportarlo se rechaza. Un run_config.json que incluye la prueba solo se reproduce si un estudio de este servidor registra esa ejecución de la prueba (si no → 400 PRUEBA_SOLO_EN_ESTUDIO): no es una evaluación nueva, y la marca de prueba contaminada y su motivo salen del registro del estudio, no del archivo. En ese caso el ZIP es el mismo que exporta el estudio.
+         */
+        post: operations["replay_api_runs_replay_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/replay/json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reproducir un run_config.json (JSON)
+         * @description Igual que /runs/replay, pero devuelve el análisis y el backtest en JSON para mostrarlos en la interfaz. Solo usa la caché local (nunca descarga).
+         */
+        post: operations["replay_json_api_runs_replay_json_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar trabajos
+         * @description Trabajos en segundo plano, los más recientes primero (sin el resultado).
+         */
+        get: operations["list_jobs_api_jobs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Consultar un trabajo
+         * @description Estado, progreso y, cuando termina, el resultado o el error (en español, sin trazas). Consulta periódicamente esta ruta para mostrar el progreso.
+         */
+        get: operations["get_job_api_jobs__job_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Cancelar un trabajo
+         * @description Cancela un trabajo pendiente, o pide detener uno en curso (se detiene en el próximo punto de control y queda «cancelado»). Un trabajo que ya terminó no se puede cancelar (409).
+         */
+        delete: operations["cancel_job_api_jobs__job_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+}
+export type webhooks = Record<string, never>;
+export interface components {
+    schemas: {
+        /**
+         * AnalysisConfig
+         * @description Parámetros del análisis estadístico del par.
+         */
+        AnalysisConfig: {
+            /**
+             * @description Tipo de spread: «log» (por defecto; log-precios) o «precio».
+             * @default log
+             */
+            spread_type?: components["schemas"]["SpreadType"];
+            /**
+             * Alpha Level
+             * @description Nivel α de las pruebas (por defecto 0,05). La evidencia de cointegración usa el p-value AJUSTADO por pruebas múltiples de la dirección elegida.
+             * @default 0.05
+             */
+            alpha_level?: number;
+            /**
+             * Fdr Q
+             * @description q de la corrección por pruebas múltiples (por defecto 0,05).
+             * @default 0.05
+             */
+            fdr_q?: number;
+            /**
+             * Fdr Method
+             * @description Corrección: «bh» (Benjamini–Hochberg, por defecto) o «by» (Benjamini–Yekutieli).
+             * @default bh
+             */
+            fdr_method?: string;
+            /**
+             * Maxlag
+             * @description Rezagos máximos de ADF y Engle–Granger, elegidos por AIC (por defecto 12).
+             * @default 12
+             */
+            maxlag?: number;
+            /** @description Dirección de Engle–Granger: «a_sobre_b» (A dependiente) o «b_sobre_a». Null = automática (la de menor p-value, indicada en la respuesta). */
+            direction?: components["schemas"]["Direction"] | null;
+            /**
+             * @description División cronológica formación/validación/prueba (60/20/20 por defecto).
+             * @default {
+             *       "train": 0.6,
+             *       "validation": 0.2,
+             *       "test": 0.2
+             *     }
+             */
+            split?: components["schemas"]["SplitConfig"];
+            /**
+             * Min Train Obs
+             * @description Mínimo de observaciones comunes en formación (por defecto 500).
+             * @default 500
+             */
+            min_train_obs?: number;
+            /**
+             * Stability Window
+             * @description Ventana de estabilidad, en observaciones (por defecto 252).
+             * @default 252
+             */
+            stability_window?: number;
+            /**
+             * Stability Step
+             * @description Paso entre ventanas de estabilidad (por defecto 63).
+             * @default 63
+             */
+            stability_step?: number;
+            /**
+             * Max Fail Frac
+             * @description Fracción máxima de ventanas que no rechazan antes de declarar «resultado inestable» (por defecto 0,40).
+             * @default 0.4
+             */
+            max_fail_frac?: number;
+            /**
+             * Half Life Max
+             * @description Vida media máxima operable, en días de negociación (por defecto 126).
+             * @default 126
+             */
+            half_life_max?: number;
+            /**
+             * Half Life Min
+             * @description Vida media mínima operable, en días de negociación (por defecto 1).
+             * @default 1
+             */
+            half_life_min?: number;
+            /**
+             * Correlation Filter
+             * @description Filtro exploratorio de correlación (por defecto desactivado). Nunca sustituye a la prueba de cointegración.
+             * @default false
+             */
+            correlation_filter?: boolean;
+            /**
+             * Correlation Min
+             * @description Correlación mínima del filtro, si está activado (por defecto 0,5).
+             * @default 0.5
+             */
+            correlation_min?: number;
+            /**
+             * Forecast Horizons
+             * @description Horizontes de pronóstico del OU, en observaciones (por defecto 1, 5, 20).
+             * @default [
+             *       1,
+             *       5,
+             *       20
+             *     ]
+             */
+            forecast_horizons?: number[];
+            /**
+             * Forecast Level
+             * @description Nivel de los intervalos de pronóstico (por defecto 0,95).
+             * @default 0.95
+             */
+            forecast_level?: number;
+        };
+        /**
+         * AnalysisConfigIn
+         * @description Parámetros del análisis estadístico del par.
+         */
+        AnalysisConfigIn: {
+            /**
+             * @description Tipo de spread: «log» (por defecto; log-precios) o «precio».
+             * @default log
+             */
+            spread_type?: components["schemas"]["SpreadType"];
+            /**
+             * Alpha Level
+             * @description Nivel α de las pruebas (por defecto 0,05). La evidencia de cointegración usa el p-value AJUSTADO por pruebas múltiples de la dirección elegida.
+             * @default 0.05
+             */
+            alpha_level?: number;
+            /**
+             * Fdr Q
+             * @description q de la corrección por pruebas múltiples (por defecto 0,05).
+             * @default 0.05
+             */
+            fdr_q?: number;
+            /**
+             * Fdr Method
+             * @description Corrección: «bh» (Benjamini–Hochberg, por defecto) o «by» (Benjamini–Yekutieli).
+             * @default bh
+             */
+            fdr_method?: string;
+            /**
+             * Maxlag
+             * @description Rezagos máximos de ADF y Engle–Granger, elegidos por AIC (por defecto 12).
+             * @default 12
+             */
+            maxlag?: number;
+            /** @description Dirección de Engle–Granger: «a_sobre_b» (A dependiente) o «b_sobre_a». Null = automática (la de menor p-value, indicada en la respuesta). */
+            direction?: components["schemas"]["Direction"] | null;
+            /**
+             * @description División cronológica formación/validación/prueba (60/20/20 por defecto).
+             * @default {
+             *       "train": 0.6,
+             *       "validation": 0.2,
+             *       "test": 0.2
+             *     }
+             */
+            split?: components["schemas"]["SplitConfigIn"];
+            /**
+             * Min Train Obs
+             * @description Mínimo de observaciones comunes en formación (por defecto 500).
+             * @default 500
+             */
+            min_train_obs?: number;
+            /**
+             * Stability Window
+             * @description Ventana de estabilidad, en observaciones (por defecto 252).
+             * @default 252
+             */
+            stability_window?: number;
+            /**
+             * Stability Step
+             * @description Paso entre ventanas de estabilidad (por defecto 63).
+             * @default 63
+             */
+            stability_step?: number;
+            /**
+             * Max Fail Frac
+             * @description Fracción máxima de ventanas que no rechazan antes de declarar «resultado inestable» (por defecto 0,40).
+             * @default 0.4
+             */
+            max_fail_frac?: number;
+            /**
+             * Half Life Max
+             * @description Vida media máxima operable, en días de negociación (por defecto 126).
+             * @default 126
+             */
+            half_life_max?: number;
+            /**
+             * Half Life Min
+             * @description Vida media mínima operable, en días de negociación (por defecto 1).
+             * @default 1
+             */
+            half_life_min?: number;
+            /**
+             * Correlation Filter
+             * @description Filtro exploratorio de correlación (por defecto desactivado). Nunca sustituye a la prueba de cointegración.
+             * @default false
+             */
+            correlation_filter?: boolean;
+            /**
+             * Correlation Min
+             * @description Correlación mínima del filtro, si está activado (por defecto 0,5).
+             * @default 0.5
+             */
+            correlation_min?: number;
+            /**
+             * Forecast Horizons
+             * @description Horizontes de pronóstico del OU, en observaciones (por defecto 1, 5, 20).
+             * @default [
+             *       1,
+             *       5,
+             *       20
+             *     ]
+             */
+            forecast_horizons?: number[];
+            /**
+             * Forecast Level
+             * @description Nivel de los intervalos de pronóstico (por defecto 0,95).
+             * @default 0.95
+             */
+            forecast_level?: number;
+        };
+        /**
+         * AnalysisOut
+         * @description Respuesta de /pairs/analyze.
+         */
+        AnalysisOut: {
+            /**
+             * Disclaimer
+             * @description Aviso educativo obligatorio.
+             * @default Herramienta educativa. No constituye asesoría de inversión. Resultados históricos y simulados no garantizan resultados futuros.
+             */
+            disclaimer?: string;
+            /**
+             * Synthetic
+             * @description True si algún dato usado es SINTÉTICO.
+             * @default false
+             */
+            synthetic?: boolean;
+            /** @description HISTORICO o SINTETICO */
+            data_origin: components["schemas"]["DataOrigin"];
+            /** @description Configuración fijada (instantáneas, fechas de corte, semillas y hash): reenviarla reproduce exactamente el análisis */
+            config: components["schemas"]["RunConfig"];
+            /** @description Análisis completo del par */
+            analysis: components["schemas"]["PairAnalysisOut"];
+        };
+        /**
+         * AnalysisPatch
+         * @description Cambios del análisis: solo los campos enviados (la división «split» está congelada).
+         */
+        AnalysisPatch: {
+            /** @description Tipo de spread: «log» (por defecto; log-precios) o «precio». */
+            spread_type?: components["schemas"]["SpreadType"] | null;
+            /**
+             * Alpha Level
+             * @description Nivel α de las pruebas (por defecto 0,05). La evidencia de cointegración usa el p-value AJUSTADO por pruebas múltiples de la dirección elegida.
+             */
+            alpha_level?: number | null;
+            /**
+             * Fdr Q
+             * @description q de la corrección por pruebas múltiples (por defecto 0,05).
+             */
+            fdr_q?: number | null;
+            /**
+             * Fdr Method
+             * @description Corrección: «bh» (Benjamini–Hochberg, por defecto) o «by» (Benjamini–Yekutieli).
+             */
+            fdr_method?: string | null;
+            /**
+             * Maxlag
+             * @description Rezagos máximos de ADF y Engle–Granger, elegidos por AIC (por defecto 12).
+             */
+            maxlag?: number | null;
+            /** @description Dirección de Engle–Granger: «a_sobre_b» (A dependiente) o «b_sobre_a». Null = automática (la de menor p-value, indicada en la respuesta). */
+            direction?: components["schemas"]["Direction"] | null;
+            /** @description División cronológica formación/validación/prueba (60/20/20 por defecto). */
+            split?: components["schemas"]["SplitConfig"] | null;
+            /**
+             * Min Train Obs
+             * @description Mínimo de observaciones comunes en formación (por defecto 500).
+             */
+            min_train_obs?: number | null;
+            /**
+             * Stability Window
+             * @description Ventana de estabilidad, en observaciones (por defecto 252).
+             */
+            stability_window?: number | null;
+            /**
+             * Stability Step
+             * @description Paso entre ventanas de estabilidad (por defecto 63).
+             */
+            stability_step?: number | null;
+            /**
+             * Max Fail Frac
+             * @description Fracción máxima de ventanas que no rechazan antes de declarar «resultado inestable» (por defecto 0,40).
+             */
+            max_fail_frac?: number | null;
+            /**
+             * Half Life Max
+             * @description Vida media máxima operable, en días de negociación (por defecto 126).
+             */
+            half_life_max?: number | null;
+            /**
+             * Half Life Min
+             * @description Vida media mínima operable, en días de negociación (por defecto 1).
+             */
+            half_life_min?: number | null;
+            /**
+             * Correlation Filter
+             * @description Filtro exploratorio de correlación (por defecto desactivado). Nunca sustituye a la prueba de cointegración.
+             */
+            correlation_filter?: boolean | null;
+            /**
+             * Correlation Min
+             * @description Correlación mínima del filtro, si está activado (por defecto 0,5).
+             */
+            correlation_min?: number | null;
+            /**
+             * Forecast Horizons
+             * @description Horizontes de pronóstico del OU, en observaciones (por defecto 1, 5, 20).
+             */
+            forecast_horizons?: number[] | null;
+            /**
+             * Forecast Level
+             * @description Nivel de los intervalos de pronóstico (por defecto 0,95).
+             */
+            forecast_level?: number | null;
+        };
+        /**
+         * AssetClass
+         * @description Clase de activo.
+         * @enum {string}
+         */
+        AssetClass: "accion" | "etf" | "indice" | "futuro" | "cripto" | "divisa" | "otro";
+        /**
+         * AssetInfo
+         * @description Identidad económica de un activo (sección 2.2).
+         */
+        AssetInfo: {
+            /**
+             * Symbol
+             * @description Símbolo de la serie en el proveedor (p. ej. «^GSPC» en Yahoo).
+             */
+            symbol: string;
+            /**
+             * Name
+             * @description Nombre económico (p. ej. «S&P 500»). Los datos SINTÉTICOS empiezan por «SINTÉTICO —».
+             */
+            name: string;
+            /** @description Clase de activo: «accion», «etf», «indice», «futuro», «cripto», «divisa», «otro». */
+            asset_class: components["schemas"]["AssetClass"];
+            /**
+             * Currency
+             * @description Moneda (código ISO de 3 letras). Null si el proveedor no la informa: en ese caso el análisis queda bloqueado hasta conocerla.
+             */
+            currency: string | null;
+            /**
+             * Provider
+             * @description Proveedor de datos (p. ej. «yahoo», «csv», «synthetic»).
+             */
+            provider: string;
+            /**
+             * Exchange
+             * @description Bolsa o mercado, si el proveedor lo informa.
+             */
+            exchange?: string | null;
+            /**
+             * Timezone
+             * @description Zona horaria del mercado, si el proveedor la informa.
+             */
+            timezone?: string | null;
+            /**
+             * @description Tipo de datos: «HISTORICO», «SINTETICO». Los datos SINTÉTICOS nunca se presentan como históricos.
+             * @default HISTORICO
+             */
+            origin?: components["schemas"]["DataOrigin"];
+            /**
+             * Executable
+             * @description False para índices y futuros: no se pueden comprar ni vender directamente y la simulación exige elegir un instrumento ejecutable (proxy).
+             * @default true
+             */
+            executable?: boolean;
+            /**
+             * Suggested Proxy
+             * @description Proxy ejecutable SUGERIDO para índices y futuros. Nunca se sustituye en silencio: el usuario debe confirmarlo.
+             */
+            suggested_proxy?: string | null;
+            /**
+             * Notes
+             * @description Notas en español sobre el activo (proxy, cortos en cripto, datos sintéticos…).
+             * @default []
+             */
+            notes?: string[];
+        };
+        /**
+         * AssetInfoOut
+         * @description Identidad económica de un activo (sección 2.2).
+         */
+        AssetInfoOut: {
+            /**
+             * Symbol
+             * @description Símbolo de la serie en el proveedor (p. ej. «^GSPC» en Yahoo).
+             */
+            symbol: string;
+            /**
+             * Name
+             * @description Nombre económico (p. ej. «S&P 500»). Los datos SINTÉTICOS empiezan por «SINTÉTICO —».
+             */
+            name: string;
+            /** @description Clase de activo: «accion», «etf», «indice», «futuro», «cripto», «divisa», «otro». */
+            asset_class: components["schemas"]["AssetClass"];
+            /**
+             * Currency
+             * @description Moneda (código ISO de 3 letras). Null si el proveedor no la informa: en ese caso el análisis queda bloqueado hasta conocerla.
+             */
+            currency: string | null;
+            /**
+             * Provider
+             * @description Proveedor de datos (p. ej. «yahoo», «csv», «synthetic»).
+             */
+            provider: string;
+            /**
+             * Exchange
+             * @description Bolsa o mercado, si el proveedor lo informa.
+             */
+            exchange?: string | null;
+            /**
+             * Timezone
+             * @description Zona horaria del mercado, si el proveedor la informa.
+             */
+            timezone?: string | null;
+            /**
+             * @description Tipo de datos: «HISTORICO», «SINTETICO». Los datos SINTÉTICOS nunca se presentan como históricos.
+             * @default HISTORICO
+             */
+            origin?: components["schemas"]["DataOrigin"];
+            /**
+             * Executable
+             * @description False para índices y futuros: no se pueden comprar ni vender directamente y la simulación exige elegir un instrumento ejecutable (proxy).
+             * @default true
+             */
+            executable?: boolean;
+            /**
+             * Suggested Proxy
+             * @description Proxy ejecutable SUGERIDO para índices y futuros. Nunca se sustituye en silencio: el usuario debe confirmarlo.
+             */
+            suggested_proxy?: string | null;
+            /**
+             * Notes
+             * @description Notas en español sobre el activo (proxy, cortos en cripto, datos sintéticos…).
+             * @default []
+             */
+            notes?: string[];
+        };
+        /**
+         * AssetMetadataOut
+         * @description Metadatos de un activo, con el proxy SUGERIDO si no es ejecutable.
+         */
+        AssetMetadataOut: {
+            /** @description Metadatos del activo. */
+            asset: components["schemas"]["AssetInfoOut"];
+            /**
+             * Requires Proxy
+             * @description True si el activo no es ejecutable (índice o futuro): para simular hay que elegir explícitamente un instrumento ejecutable.
+             */
+            requires_proxy: boolean;
+            /** @description Proxy SUGERIDO (solo si requires_proxy). Nunca se sustituye en silencio. */
+            proxy?: components["schemas"]["ProxySuggestionOut"] | null;
+            /**
+             * Synthetic
+             * @description True si la serie es SINTÉTICA.
+             */
+            synthetic: boolean;
+            /**
+             * Note
+             * @description Explicación en español para mostrar junto al activo.
+             */
+            note: string;
+        };
+        /**
+         * BacktestOut
+         * @description Respuesta de /backtest (y del segmento de prueba de un estudio).
+         */
+        BacktestOut: {
+            /**
+             * Disclaimer
+             * @description Aviso educativo obligatorio.
+             * @default Herramienta educativa. No constituye asesoría de inversión. Resultados históricos y simulados no garantizan resultados futuros.
+             */
+            disclaimer?: string;
+            /**
+             * Synthetic
+             * @description True si algún dato usado es SINTÉTICO.
+             * @default false
+             */
+            synthetic?: boolean;
+            /** @description HISTORICO o SINTETICO */
+            data_origin: components["schemas"]["DataOrigin"];
+            /** @description Configuración fijada (instantáneas y división) */
+            config: components["schemas"]["RunConfig"];
+            /**
+             * Symbol A
+             * @description Símbolo de la serie A analizada
+             */
+            symbol_a: string;
+            /**
+             * Symbol B
+             * @description Símbolo de la serie B analizada
+             */
+            symbol_b: string;
+            /**
+             * Exec Symbol A
+             * @description Instrumento ejecutable de A (proxy); null = se opera la propia serie
+             */
+            exec_symbol_a?: string | null;
+            /**
+             * Exec Symbol B
+             * @description Instrumento ejecutable de B (proxy); null = se opera la propia serie
+             */
+            exec_symbol_b?: string | null;
+            /** @description Estado del par */
+            status: components["schemas"]["PairStatus"];
+            /**
+             * Status Label
+             * @description Etiqueta del estado en español
+             */
+            status_label: string;
+            /**
+             * Strategy Allowed
+             * @description True si se puede simular la estrategia
+             */
+            strategy_allowed: boolean;
+            /**
+             * Illustrative Only
+             * @description True si el resultado es solo ilustrativo
+             */
+            illustrative_only: boolean;
+            /**
+             * Illustrative Banner
+             * @description Banner «solo ilustrativo»
+             */
+            illustrative_banner?: string | null;
+            /**
+             * Illustrative Reasons
+             * @description Motivos del banner «solo ilustrativo»
+             */
+            illustrative_reasons?: string[];
+            /**
+             * Discard Reasons
+             * @description Panel «¿Por qué se descartó este par?»
+             */
+            discard_reasons?: components["schemas"]["Cause"][];
+            /**
+             * Segments
+             * @description Backtest por segmento (formacion, validacion, prueba)
+             */
+            segments?: {
+                [key: string]: components["schemas"]["BacktestSegmentOut"];
+            };
+            /**
+             * Blocked Reason
+             * @description Por qué no se simuló (si la estrategia está bloqueada)
+             */
+            blocked_reason?: string | null;
+            /**
+             * Execution Convention
+             * @description Convención t → t+1
+             * @default La señal se calcula con el cierre del día t usando solo información disponible hasta t, y se ejecuta al cierre del día t+1 (siguiente observación disponible). Con datos diarios no se afirma ninguna ejecución intradía.
+             */
+            execution_convention?: string;
+            /**
+             * In Sample Note
+             * @description Nota sobre la formación
+             * @default Formación: dentro de muestra (los parámetros se estimaron con estos mismos datos); el resultado es solo ilustrativo.
+             */
+            in_sample_note?: string;
+            /**
+             * Test Included
+             * @description True si se simuló el segmento de prueba
+             */
+            test_included: boolean;
+            /**
+             * Test Contaminated
+             * @description Prueba contaminada (null si la prueba no se simuló)
+             */
+            test_contaminated?: boolean | null;
+            /**
+             * Analysis Warnings
+             * @description Avisos del análisis del par que afectan a la lectura del backtest (p. ej. riesgo de base al operar un proxy, fechas excluidas al alinear, datos SINTÉTICOS)
+             */
+            analysis_warnings?: string[];
+        };
+        /**
+         * BacktestSegmentOut
+         * @description Backtest de un segmento (formación, validación o prueba).
+         */
+        BacktestSegmentOut: {
+            /** @description formacion, validacion o prueba */
+            segment: components["schemas"]["Segment"];
+            /**
+             * Label
+             * @description Nombre del segmento en español
+             */
+            label: string;
+            /**
+             * In Sample
+             * @description True para formación (dentro de muestra, ilustrativo)
+             */
+            in_sample: boolean;
+            /**
+             * Start
+             * @description Primera fecha simulada
+             */
+            start?: string | null;
+            /**
+             * End
+             * @description Última fecha simulada
+             */
+            end?: string | null;
+            /** @description Serie diaria en columnas: date, z, state, q_y, q_x, price_y, price_x, pnl_gross, cost_commission, cost_slippage, cost_borrow, cost_financing, cost_total, pnl_net, equity, gross_exposure, net_exposure, leverage, realized_cum, unrealized, trade_id, event */
+            daily?: components["schemas"]["ColumnsOut"] | null;
+            /**
+             * Trades
+             * @description Operaciones
+             */
+            trades?: components["schemas"]["Trade"][];
+            /**
+             * Events
+             * @description Eventos del motor
+             */
+            events?: components["schemas"]["Event"][];
+            /** @description Métricas del segmento */
+            metrics?: components["schemas"]["Metrics"] | null;
+            /**
+             * Metric Help
+             * @description Ayuda de una línea por métrica
+             */
+            metric_help?: {
+                [key: string]: string;
+            };
+            /**
+             * Warnings
+             * @description Avisos del backtest
+             */
+            warnings?: string[];
+            /**
+             * Max Holding Bars
+             * @description Tiempo máximo, en observaciones
+             */
+            max_holding_bars?: number | null;
+            /**
+             * Legs
+             * @description Piernas y (dependiente) y x
+             */
+            legs?: {
+                [key: string]: components["schemas"]["LegOut"];
+            } | null;
+            /**
+             * Beta
+             * @description β del spread (fijo de formación)
+             */
+            beta?: number | null;
+            /** @description log o precio */
+            spread_type?: components["schemas"]["SpreadType"] | null;
+            /** @description Calendario efectivo */
+            calendar?: components["schemas"]["CalendarType"] | null;
+            /**
+             * Periods Per Year
+             * @description Periodos por año (252 o 365)
+             */
+            periods_per_year?: number | null;
+            /**
+             * Error
+             * @description Por qué no se pudo simular el segmento
+             */
+            error?: string | null;
+        };
+        /**
+         * BandsOut
+         * @description Bandas estacionarias del OU: μ ± 1 y ± 2 σ_eq (solo con un OU válido).
+         */
+        BandsOut: {
+            /**
+             * Mu
+             * @description μ: referencia estadística del modelo (nunca «valor justo»)
+             */
+            mu: number;
+            /**
+             * Sigma Eq
+             * @description Desviación estacionaria σ_eq = σ/√(2λ)
+             */
+            sigma_eq: number;
+            /**
+             * Upper1
+             * @description μ + 1·σ_eq
+             */
+            upper1: number;
+            /**
+             * Lower1
+             * @description μ − 1·σ_eq
+             */
+            lower1: number;
+            /**
+             * Upper2
+             * @description μ + 2·σ_eq
+             */
+            upper2: number;
+            /**
+             * Lower2
+             * @description μ − 2·σ_eq
+             */
+            lower2: number;
+            /**
+             * Note
+             * @description Bandas frente a intervalos predictivos
+             * @default Las bandas μ ± k·σ_eq describen dónde se mueve el spread a largo plazo (distribución estacionaria). Los intervalos de pronóstico describen dónde podría estar dentro de h días partiendo del valor actual (distribución condicional): son más estrechos a horizontes cortos y se acercan a las bandas estacionarias cuando h crece.
+             */
+            note?: string;
+        };
+        /**
+         * CSVUploadForm
+         * @description Formulario multipart: archivo CSV y metadatos de la serie.
+         */
+        CSVUploadForm: {
+            /**
+             * File
+             * Format: binary
+             * @description Archivo CSV (UTF-8 o Windows-1252; fechas AAAA-MM-DD).
+             */
+            file: string;
+            /**
+             * Symbol
+             * @description Símbolo de la serie (p. ej. «KO»).
+             */
+            symbol: string;
+            /**
+             * Currency
+             * @description Moneda: código ISO de 3 letras (p. ej. USD, EUR, MXN).
+             */
+            currency: string;
+            /**
+             * Asset Class
+             * @description Clase de activo: accion, etf, indice, futuro, cripto, divisa, otro.
+             */
+            asset_class: string;
+            /**
+             * Price Type
+             * @description Tipo de precio: cierre_ajustado, cierre, sintetico («cierre_ajustado» si incluye splits y dividendos).
+             */
+            price_type: string;
+            /**
+             * Name
+             * @description Nombre (si se omite, el símbolo).
+             * @default
+             */
+            name?: string;
+            /**
+             * Origin
+             * @description Tipo de datos: HISTORICO, SINTETICO (opcional). El nombre del archivo o la columna tipo_datos pueden forzar SINTETICO; nunca al revés.
+             */
+            origin?: string | null;
+            /**
+             * Seed
+             * @description Semilla del generador (opcional; implica datos SINTÉTICOS).
+             */
+            seed?: string | null;
+        };
+        /**
+         * CSVUploadOut
+         * @description Serie del CSV registrada y guardada en la caché.
+         */
+        CSVUploadOut: {
+            /**
+             * Disclaimer
+             * @description Aviso educativo obligatorio.
+             * @default Herramienta educativa. No constituye asesoría de inversión. Resultados históricos y simulados no garantizan resultados futuros.
+             */
+            disclaimer?: string;
+            /**
+             * Synthetic
+             * @description True si algún dato usado es SINTÉTICO.
+             * @default false
+             */
+            synthetic?: boolean;
+            /** @description Serie registrada y guardada en la caché. */
+            series: components["schemas"]["SeriesMetaOut"];
+            /**
+             * Synthetic Forced
+             * @description True si el archivo se trata como SINTÉTICO aunque el formulario declaraba datos históricos (columna tipo_datos o nombre SINTETICO_…).
+             * @default false
+             */
+            synthetic_forced?: boolean;
+            /**
+             * Notices
+             * @description Avisos en español.
+             */
+            notices?: string[];
+        };
+        /**
+         * CalendarType
+         * @description Calendario del par: «bolsa», «cripto_7d» o «mixto» (siempre intersección de fechas).
+         * @enum {string}
+         */
+        CalendarType: "bolsa" | "cripto_7d" | "mixto";
+        /**
+         * Cause
+         * @description Causa del estado de un par o razón de descarte («¿Por qué se descartó?»).
+         */
+        Cause: {
+            /**
+             * Code
+             * @description Código estable de la causa (p. ej. «EG_NO_RECHAZA», «OU_NO_VALIDO»).
+             */
+            code: string;
+            /** @description Estado del par que provoca (null si solo es informativa o un descarte). */
+            status: components["schemas"]["PairStatus"] | null;
+            /**
+             * Message
+             * @description Explicación en español.
+             */
+            message: string;
+        };
+        /**
+         * ColumnsOut
+         * @description Tabla columnar: ``columns[nombre] = lista``; todas las listas miden lo mismo.
+         */
+        ColumnsOut: {
+            /**
+             * Columns
+             * @description Columnas de la tabla: nombre → lista de valores (fechas AAAA-MM-DD; null si no hay dato).
+             */
+            columns: {
+                [key: string]: unknown[];
+            };
+        };
+        /**
+         * CompareItem
+         * @description Resultado de un par de la comparación (orden de la petición).
+         */
+        CompareItem: {
+            /**
+             * Index
+             * @description Posición del par en la petición (desde 0).
+             */
+            index: number;
+            /**
+             * Label
+             * @description Par, p. ej. «KO / PEP» (con el proxy ejecutable si lo hay).
+             */
+            label: string;
+            /**
+             * Symbol A
+             * @description Símbolo de la serie A.
+             */
+            symbol_a: string;
+            /**
+             * Symbol B
+             * @description Símbolo de la serie B.
+             */
+            symbol_b: string;
+            /** @description Estado del par (null si hubo un error). */
+            status?: components["schemas"]["PairStatus"] | null;
+            /**
+             * Status Label
+             * @description Etiqueta del estado en español.
+             */
+            status_label?: string | null;
+            /**
+             * Strategy Allowed
+             * @description True si se pudo simular la estrategia.
+             * @default false
+             */
+            strategy_allowed?: boolean;
+            /**
+             * Illustrative Only
+             * @description True si el resultado es solo ilustrativo.
+             * @default true
+             */
+            illustrative_only?: boolean;
+            /**
+             * Illustrative Banner
+             * @description Banner «solo ilustrativo».
+             */
+            illustrative_banner?: string | null;
+            /**
+             * Discard Reasons
+             * @description Panel «¿Por qué se descartó este par?».
+             */
+            discard_reasons?: components["schemas"]["Cause"][];
+            /**
+             * Blocked Reason
+             * @description Por qué no se simuló (si aplica).
+             */
+            blocked_reason?: string | null;
+            /**
+             * Warnings
+             * @description Avisos del análisis del par (p. ej. riesgo de base al operar un proxy, datos SINTÉTICOS).
+             */
+            warnings?: string[];
+            /**
+             * Initial Capital
+             * @description Capital inicial de ESTE par.
+             */
+            initial_capital: number;
+            /** @description Métricas del segmento de VALIDACIÓN (null si no se simuló). */
+            validation_metrics?: components["schemas"]["Metrics"] | null;
+            /**
+             * Error del segmento de validación
+             * @description Por qué no se pudo simular la validación (si aplica).
+             */
+            validation_error?: string | null;
+            /**
+             * Synthetic
+             * @description True si el par usa datos SINTÉTICOS.
+             * @default false
+             */
+            synthetic?: boolean;
+            /** @description HISTORICO o SINTETICO. */
+            data_origin?: components["schemas"]["DataOrigin"] | null;
+            /** @description Configuración fijada (para reproducir este par con /backtest). */
+            config?: components["schemas"]["RunConfig"] | null;
+            /** @description Error en español si el par no se pudo analizar (los demás siguen). */
+            error?: components["schemas"]["ErrorBody"] | null;
+        };
+        /**
+         * CompareRequest
+         * @description Pares a comparar, cada uno con su configuración completa (y su propio capital).
+         */
+        CompareRequest: {
+            /**
+             * Configs
+             * @description Configuraciones a comparar (de 2 a 10). Cada par usa su propio capital inicial (strategy.initial_capital).
+             */
+            configs: components["schemas"]["RunConfigIn"][];
+        };
+        /**
+         * CompareResult
+         * @description Resultado del trabajo de comparación (en GET /api/jobs/{id} → result).
+         */
+        CompareResult: {
+            /**
+             * Disclaimer
+             * @description Aviso educativo obligatorio.
+             * @default Herramienta educativa. No constituye asesoría de inversión. Resultados históricos y simulados no garantizan resultados futuros.
+             */
+            disclaimer?: string;
+            /**
+             * Synthetic
+             * @description True si algún dato usado es SINTÉTICO.
+             * @default false
+             */
+            synthetic?: boolean;
+            /**
+             * Items
+             * @description Un resultado por par, en el orden de entrada.
+             */
+            items: components["schemas"]["CompareItem"][];
+            /**
+             * Metric Help
+             * @description Ayuda de una línea por métrica.
+             */
+            metric_help?: {
+                [key: string]: string;
+            };
+            /**
+             * Note
+             * @description Cómo leer la comparación.
+             * @default Cada par se simula por separado con su propio capital inicial. Las filas siguen el orden de la petición: nunca se ordenan por PnL, porque ordenar por resultado retrospectivo invita a elegir el par que mejor salió por azar. Las métricas son de VALIDACIÓN (fuera de la muestra de formación); la prueba solo se ejecuta dentro de un estudio.
+             */
+            note?: string;
+        };
+        /**
+         * CorrelationOut
+         * @description Explorador de relaciones (sección 3): correlación de log-rendimientos.
+         */
+        CorrelationOut: {
+            /**
+             * Disclaimer
+             * @description Aviso educativo obligatorio.
+             * @default Herramienta educativa. No constituye asesoría de inversión. Resultados históricos y simulados no garantizan resultados futuros.
+             */
+            disclaimer?: string;
+            /**
+             * Synthetic
+             * @description True si algún dato usado es SINTÉTICO.
+             * @default false
+             */
+            synthetic?: boolean;
+            /** @description HISTORICO o SINTETICO (si alguna serie lo es). */
+            data_origin: components["schemas"]["DataOrigin"];
+            /**
+             * Symbols
+             * @description Etiqueta de cada serie (filas y columnas).
+             */
+            symbols: string[];
+            /**
+             * Pearson
+             * @description Matriz de Pearson de log-rendimientos (cada par sobre sus fechas comunes).
+             */
+            pearson: (number | null)[][];
+            /**
+             * Spearman
+             * @description Matriz de Spearman.
+             */
+            spearman: (number | null)[][];
+            /**
+             * Nobs
+             * @description Rendimientos usados en cada celda.
+             */
+            nobs: number[][];
+            /**
+             * Pair
+             * @description Índices del par elegido.
+             */
+            pair: number[];
+            /**
+             * Pair Symbols
+             * @description Etiquetas del par elegido.
+             */
+            pair_symbols: string[];
+            /**
+             * Window
+             * @description Ventana de la correlación móvil.
+             */
+            window: number;
+            /** @description Precios normalizados (base 100). */
+            normalized: components["schemas"]["NormalizedOut"];
+            /** @description Correlación móvil (Pearson, solo hacia atrás; null hasta completar la ventana). */
+            rolling: components["schemas"]["SeriesOut"];
+            /** @description Log-rendimientos del par (para la dispersión). */
+            returns: components["schemas"]["ReturnsOut"];
+            /**
+             * Concepts
+             * @description Correlación, cointegración y aptitud para OU: tres conceptos distintos.
+             */
+            concepts: {
+                [key: string]: string;
+            };
+            /**
+             * Note
+             * @description La correlación no es una prueba de cointegración.
+             */
+            note: string;
+            /**
+             * Warnings
+             * @description Avisos (calendarios, etc.).
+             */
+            warnings?: string[];
+            /**
+             * Series Meta
+             * @description Metadatos de cada serie, con snapshot_id.
+             */
+            series_meta: components["schemas"]["SeriesMetaOut"][];
+        };
+        /**
+         * CorrelationRequest
+         * @description Series a comparar y ventana de la correlación móvil.
+         * @example {
+         *       "series": [
+         *         {
+         *           "end": "2021-12-31",
+         *           "provider": "yahoo",
+         *           "start": "2016-01-04",
+         *           "symbol": "KO"
+         *         },
+         *         {
+         *           "end": "2021-12-31",
+         *           "provider": "yahoo",
+         *           "start": "2016-01-04",
+         *           "symbol": "PEP"
+         *         }
+         *       ],
+         *       "window": 63
+         *     }
+         */
+        CorrelationRequest: {
+            /**
+             * Series
+             * @description Series a comparar (de 2 a 30).
+             */
+            series: components["schemas"]["SeriesQueryIn"][];
+            /**
+             * Window
+             * @description Ventana de la correlación móvil, en observaciones comunes (por defecto 63).
+             * @default 63
+             */
+            window?: number;
+            /**
+             * Pair
+             * @description Índices (desde 0) de las dos series para la correlación móvil, los rendimientos y la dispersión. Por defecto [0, 1].
+             */
+            pair?: number[] | null;
+        };
+        /**
+         * CostParams
+         * @description Costes (sección 9). Comisión y slippage en puntos básicos del nocional operado.
+         */
+        CostParams: {
+            /**
+             * Commission Bps
+             * @description Comisión por pierna, pb del nocional operado
+             * @default 5
+             */
+            commission_bps?: number;
+            /**
+             * Slippage Bps Equity
+             * @description Slippage por pierna, pb (acciones y ETF)
+             * @default 5
+             */
+            slippage_bps_equity?: number;
+            /**
+             * Slippage Bps Crypto
+             * @description Slippage por pierna, pb (cripto)
+             * @default 10
+             */
+            slippage_bps_crypto?: number;
+            /**
+             * Borrow Rate Annual
+             * @description Préstamo de cortos, anual sobre el corto
+             * @default 0.03
+             */
+            borrow_rate_annual?: number;
+            /**
+             * Financing Rate Annual
+             * @description Financiación del exceso sobre 1×, anual
+             * @default 0.05
+             */
+            financing_rate_annual?: number;
+            /**
+             * Day Count
+             * @description Base de días naturales para devengos (C2: 365)
+             * @default 365
+             */
+            day_count?: number;
+        };
+        /**
+         * CostParamsIn
+         * @description Costes (sección 9). Comisión y slippage en puntos básicos del nocional operado.
+         */
+        CostParamsIn: {
+            /**
+             * Commission Bps
+             * @description Comisión por pierna, pb del nocional operado
+             * @default 5
+             */
+            commission_bps?: number;
+            /**
+             * Slippage Bps Equity
+             * @description Slippage por pierna, pb (acciones y ETF)
+             * @default 5
+             */
+            slippage_bps_equity?: number;
+            /**
+             * Slippage Bps Crypto
+             * @description Slippage por pierna, pb (cripto)
+             * @default 10
+             */
+            slippage_bps_crypto?: number;
+            /**
+             * Borrow Rate Annual
+             * @description Préstamo de cortos, anual sobre el corto
+             * @default 0.03
+             */
+            borrow_rate_annual?: number;
+            /**
+             * Financing Rate Annual
+             * @description Financiación del exceso sobre 1×, anual
+             * @default 0.05
+             */
+            financing_rate_annual?: number;
+            /**
+             * Day Count
+             * @description Base de días naturales para devengos (C2: 365)
+             * @default 365
+             */
+            day_count?: number;
+        };
+        /**
+         * CostsPatch
+         * @description Cambios de los costes: solo los campos enviados; los demás conservan su valor.
+         */
+        CostsPatch: {
+            /**
+             * Commission Bps
+             * @description Comisión por pierna, pb del nocional operado
+             */
+            commission_bps?: number | null;
+            /**
+             * Slippage Bps Equity
+             * @description Slippage por pierna, pb (acciones y ETF)
+             */
+            slippage_bps_equity?: number | null;
+            /**
+             * Slippage Bps Crypto
+             * @description Slippage por pierna, pb (cripto)
+             */
+            slippage_bps_crypto?: number | null;
+            /**
+             * Borrow Rate Annual
+             * @description Préstamo de cortos, anual sobre el corto
+             */
+            borrow_rate_annual?: number | null;
+            /**
+             * Financing Rate Annual
+             * @description Financiación del exceso sobre 1×, anual
+             */
+            financing_rate_annual?: number | null;
+            /**
+             * Day Count
+             * @description Base de días naturales para devengos (C2: 365)
+             */
+            day_count?: number | null;
+        };
+        /**
+         * DataOrigin
+         * @description Tipo de datos: HISTORICO o SINTETICO (nunca se presentan como históricos).
+         * @enum {string}
+         */
+        DataOrigin: "HISTORICO" | "SINTETICO";
+        /**
+         * Direction
+         * @description Dirección de Engle–Granger: «a_sobre_b» (A dependiente) o «b_sobre_a».
+         * @enum {string}
+         */
+        Direction: "a_sobre_b" | "b_sobre_a";
+        /**
+         * EGDecision
+         * @description Decisión de cointegración con el p-value ajustado por pruebas múltiples.
+         */
+        EGDecision: {
+            /** @description Dirección elegida. */
+            direction: components["schemas"]["Direction"];
+            /**
+             * Direction Was Auto
+             * @description True si se eligió automáticamente (la de menor p-value).
+             */
+            direction_was_auto: boolean;
+            /**
+             * P Raw
+             * @description p-value original por dirección.
+             */
+            p_raw: {
+                [key: string]: number;
+            };
+            /**
+             * P Adjusted
+             * @description p-value ajustado por pruebas múltiples, por dirección.
+             */
+            p_adjusted: {
+                [key: string]: number;
+            };
+            /**
+             * Evidence
+             * @description True si el p-value ajustado de la dirección elegida es menor que α.
+             */
+            evidence: boolean;
+            /**
+             * Message
+             * @description Explicación en español.
+             */
+            message: string;
+            /**
+             * Alpha Level
+             * @description Nivel α.
+             * @default 0.05
+             */
+            alpha_level?: number;
+            /**
+             * Fdr Method
+             * @description Corrección por pruebas múltiples («bh» o «by»).
+             * @default bh
+             */
+            fdr_method?: string;
+            /**
+             * Family Size
+             * @description Número de pruebas de la familia corregida.
+             * @default 2
+             */
+            family_size?: number;
+        };
+        /**
+         * EGResult
+         * @description Prueba de Engle–Granger en una dirección.
+         */
+        EGResult: {
+            /** @description Dirección: «a_sobre_b» (A dependiente) o «b_sobre_a». */
+            direction: components["schemas"]["Direction"];
+            /**
+             * Dependent
+             * @description Serie dependiente.
+             */
+            dependent: string;
+            /**
+             * Independent
+             * @description Serie independiente.
+             */
+            independent: string;
+            /**
+             * Statistic
+             * @description Estadístico de Engle–Granger.
+             */
+            statistic: number;
+            /**
+             * Pvalue
+             * @description p-value de MacKinnon para residuos estimados (nunca el de un ADF ordinario sobre los residuos).
+             */
+            pvalue: number;
+            /**
+             * Critical Values
+             * @description Valores críticos (1 %, 5 %, 10 %).
+             */
+            critical_values: {
+                [key: string]: number;
+            };
+            /**
+             * Nobs
+             * @description Observaciones usadas.
+             */
+            nobs: number;
+            /**
+             * Trend
+             * @description Términos deterministas (c = constante).
+             * @default c
+             */
+            trend?: string;
+            /**
+             * Lags
+             * @description Rezagos elegidos.
+             */
+            lags: number;
+            /**
+             * Maxlag
+             * @description Rezagos máximos considerados.
+             */
+            maxlag: number;
+            /**
+             * Autolag
+             * @description Criterio de selección de rezagos (AIC).
+             * @default aic
+             */
+            autolag?: string;
+            /**
+             * Alpha Ols
+             * @description α de la regresión de cointegración.
+             */
+            alpha_ols: number;
+            /**
+             * Beta Ols
+             * @description β de la regresión de cointegración.
+             */
+            beta_ols: number;
+            /**
+             * Method
+             * @description Método y fuente de los p-values.
+             * @default Engle–Granger (statsmodels.coint, p-values de MacKinnon para residuos estimados)
+             */
+            method?: string;
+            /**
+             * Warning
+             * @description Aviso (p. ej. series casi colineales: prueba no fiable).
+             */
+            warning?: string | null;
+        };
+        /**
+         * EGStability
+         * @description Estabilidad de Engle–Granger por ventanas dentro de la formación.
+         */
+        EGStability: {
+            /** @description Dirección evaluada. */
+            direction: components["schemas"]["Direction"];
+            /**
+             * Window
+             * @description Tamaño de ventana (observaciones).
+             */
+            window: number;
+            /**
+             * Step
+             * @description Paso entre ventanas.
+             */
+            step: number;
+            /**
+             * Alpha Level
+             * @description Nivel α por ventana.
+             */
+            alpha_level: number;
+            /**
+             * Max Fail Frac
+             * @description Fracción máxima de ventanas que no rechazan.
+             */
+            max_fail_frac: number;
+            /**
+             * Windows
+             * @description Resultado de cada ventana.
+             */
+            windows: components["schemas"]["EGWindow"][];
+            /**
+             * Frac Fail
+             * @description Fracción de ventanas evaluables que no rechazan.
+             */
+            frac_fail: number | null;
+            /**
+             * Beta Sign Change
+             * @description True si β cambia de signo entre ventanas.
+             */
+            beta_sign_change: boolean;
+            /**
+             * Unstable
+             * @description True si el resultado es inestable entre ventanas.
+             */
+            unstable: boolean;
+            /**
+             * Reasons
+             * @description Motivos de la inestabilidad, en español.
+             */
+            reasons: string[];
+        };
+        /**
+         * EGWindow
+         * @description Engle–Granger en una ventana de la formación.
+         */
+        EGWindow: {
+            /**
+             * Start
+             * Format: date
+             * @description Inicio de la ventana.
+             */
+            start: string;
+            /**
+             * End
+             * Format: date
+             * @description Fin de la ventana.
+             */
+            end: string;
+            /**
+             * Nobs
+             * @description Observaciones de la ventana.
+             */
+            nobs: number;
+            /**
+             * Statistic
+             * @description Estadístico de Engle–Granger (null si la ventana no se pudo evaluar).
+             */
+            statistic?: number | null;
+            /**
+             * Pvalue
+             * @description p-value sin ajustar de la ventana.
+             */
+            pvalue?: number | null;
+            /**
+             * Alpha
+             * @description α de la ventana.
+             */
+            alpha?: number | null;
+            /**
+             * Beta
+             * @description β de la ventana.
+             */
+            beta?: number | null;
+            /**
+             * Passed
+             * @description True si la ventana rechaza la hipótesis nula (p < α).
+             */
+            passed: boolean;
+            /**
+             * Evaluable
+             * @description False si la ventana no se pudo evaluar.
+             * @default true
+             */
+            evaluable?: boolean;
+            /**
+             * Reason
+             * @description Por qué no se pudo evaluar (en español).
+             */
+            reason?: string | null;
+        };
+        /**
+         * ErrorBody
+         * @description Error de la API: código estable, mensaje en español y detalles.
+         */
+        ErrorBody: {
+            /**
+             * Code
+             * @description Código estable del error (para programas)
+             */
+            code: string;
+            /**
+             * Message
+             * @description Mensaje en español para el usuario
+             */
+            message: string;
+            /**
+             * Details
+             * @description Datos adicionales del error (p. ej. «campos» con cada dato no válido).
+             */
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * ErrorResponse
+         * @description Formato único de los errores de la API.
+         */
+        ErrorResponse: {
+            /** @description Error con código estable y mensaje en español. */
+            error: components["schemas"]["ErrorBody"];
+        };
+        /**
+         * Event
+         * @description Evento del backtest (señal no ejecutable, reducción de apalancamiento…).
+         */
+        Event: {
+            /**
+             * Date
+             * Format: date
+             * @description Fecha del evento.
+             */
+            date: string;
+            /**
+             * Kind
+             * @description Tipo de evento (p. ej. «senal_no_ejecutable», «reduccion_apalancamiento», «capital_agotado»).
+             */
+            kind: string;
+            /**
+             * Message
+             * @description Explicación en español.
+             */
+            message: string;
+            /**
+             * Details
+             * @description Datos adicionales del evento.
+             * @default {}
+             */
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * ExampleOut
+         * @description Par de ejemplo precargado. No se asume que ninguno esté cointegrado.
+         */
+        ExampleOut: {
+            /**
+             * Key
+             * @description Identificador del ejemplo.
+             */
+            key: string;
+            /**
+             * Provider
+             * @description Proveedor de los datos del ejemplo.
+             */
+            provider: string;
+            /**
+             * Symbol A
+             * @description Símbolo de la pierna A.
+             */
+            symbol_a: string;
+            /**
+             * Symbol B
+             * @description Símbolo de la pierna B.
+             */
+            symbol_b: string;
+            /**
+             * Title
+             * @description Título para mostrar.
+             */
+            title: string;
+            /**
+             * Description
+             * @description Descripción pedagógica (no promete ningún resultado).
+             */
+            description: string;
+            /**
+             * Synthetic
+             * @description True si el ejemplo usa datos SINTÉTICOS.
+             * @default false
+             */
+            synthetic?: boolean;
+            /**
+             * Available
+             * @description True si el proveedor del ejemplo está habilitado en este servidor.
+             * @default true
+             */
+            available?: boolean;
+        };
+        /**
+         * ExitReason
+         * @description Condición de salida. Prioridad: stop monetario > stop z > tiempo máximo > salida normal («salida_forzada»: capital agotado o reducción imposible).
+         * @enum {string}
+         */
+        ExitReason: "stop_monetario" | "stop_z" | "tiempo_maximo" | "salida_normal" | "salida_forzada";
+        /**
+         * ExportRequest
+         * @description Configuración a exportar y formato de los CSV.
+         */
+        ExportRequest: {
+            /** @description Configuración (include_test debe ser false). */
+            config: components["schemas"]["RunConfigIn"];
+            /**
+             * Excel Es
+             * @description CSV para Excel en español: separador «;», coma decimal y UTF-8 con BOM. Por defecto, separador «,» y punto decimal.
+             * @default false
+             */
+            excel_es?: boolean;
+        };
+        /**
+         * GlossaryOut
+         * @description Textos en español para tooltips y explicaciones.
+         */
+        GlossaryOut: {
+            /**
+             * Disclaimer
+             * @description Aviso educativo obligatorio.
+             * @default Herramienta educativa. No constituye asesoría de inversión. Resultados históricos y simulados no garantizan resultados futuros.
+             */
+            disclaimer?: string;
+            /**
+             * Concepts
+             * @description Correlación, cointegración y aptitud para OU: tres conceptos distintos.
+             */
+            concepts: {
+                [key: string]: string;
+            };
+            /**
+             * Correlation Note
+             * @description La correlación nunca prueba la cointegración.
+             */
+            correlation_note: string;
+            /**
+             * Fdr Explanation
+             * @description Por qué se ajustan los p-values (FDR).
+             */
+            fdr_explanation: string;
+            /**
+             * Status Labels
+             * @description Etiqueta de cada estado posible de un par.
+             */
+            status_labels: {
+                [key: string]: string;
+            };
+            /**
+             * Integration Labels
+             * @description Interpretación combinada ADF + KPSS de cada serie.
+             */
+            integration_labels: {
+                [key: string]: string;
+            };
+            /**
+             * Price Type Labels
+             * @description Etiqueta de cada tipo de precio.
+             */
+            price_type_labels: {
+                [key: string]: string;
+            };
+            /**
+             * Metric Help
+             * @description Ayuda de una línea por métrica del backtest.
+             */
+            metric_help: {
+                [key: string]: string;
+            };
+            /**
+             * Execution Convention
+             * @description Convención de ejecución (señal t, orden t+1).
+             */
+            execution_convention: string;
+            /**
+             * Dividends Note
+             * @description Por qué los dividendos no se suman aparte.
+             */
+            dividends_note: string;
+            /**
+             * Yahoo Notice
+             * @description Aviso sobre Yahoo Finance (fuente no oficial).
+             */
+            yahoo_notice: string;
+            /**
+             * Synthetic Note
+             * @description Aviso que acompaña a todo dato SINTÉTICO.
+             */
+            synthetic_note: string;
+        };
+        /**
+         * HealthOut
+         * @description Estado del servicio y versión del código.
+         */
+        HealthOut: {
+            /**
+             * Status
+             * @description «ok» si el servicio responde y puede escribir en sus carpetas de datos; «degradado» si alguna no se puede escribir (ver «problems»): cargar datos, subir archivos o crear estudios fallaría.
+             * @default ok
+             * @enum {string}
+             */
+            status?: "ok" | "degradado";
+            /**
+             * Problems
+             * @description Problemas detectados, en español (vacío si «ok»).
+             */
+            problems?: string[];
+            /**
+             * Version
+             * @description Versión del laboratorio.
+             */
+            version: string;
+            /**
+             * Code Version
+             * @description Versión del código: hash de git (con «-dirty» si hay cambios sin confirmar), la variable GIT_COMMIT en Docker, o «desconocido».
+             */
+            code_version: string;
+            /**
+             * Disclaimer
+             * @description Aviso educativo obligatorio.
+             * @default Herramienta educativa. No constituye asesoría de inversión. Resultados históricos y simulados no garantizan resultados futuros.
+             */
+            disclaimer?: string;
+        };
+        /**
+         * HedgeFit
+         * @description Hedge ratio (α, β) estimado por MCO solo con la formación.
+         */
+        HedgeFit: {
+            /** @description Tipo de spread: «log» o «precio». */
+            spread_type: components["schemas"]["SpreadType"];
+            /**
+             * Dependent
+             * @description Serie dependiente (la que se explica).
+             */
+            dependent: string;
+            /**
+             * Independent
+             * @description Serie independiente.
+             */
+            independent: string;
+            /**
+             * Alpha
+             * @description α estimado por MCO (solo formación).
+             */
+            alpha: number;
+            /**
+             * Beta
+             * @description β (hedge ratio) estimado por MCO (solo formación).
+             */
+            beta: number;
+            /**
+             * Alpha Se
+             * @description Error estándar MCO de α (orientativo: ver el aviso sobre la inferencia).
+             */
+            alpha_se: number;
+            /**
+             * Beta Se
+             * @description Error estándar MCO de β (orientativo: ver el aviso sobre la inferencia).
+             */
+            beta_se: number;
+            /**
+             * R Squared
+             * @description R² de la regresión de formación.
+             */
+            r_squared: number;
+            /**
+             * Nobs
+             * @description Observaciones usadas en la estimación.
+             */
+            nobs: number;
+            /**
+             * Method
+             * @description Método de estimación.
+             * @default MCO (solo formación)
+             */
+            method?: string;
+            /**
+             * Estimation Start
+             * Format: date
+             * @description Inicio del periodo de estimación (formación).
+             */
+            estimation_start: string;
+            /**
+             * Estimation End
+             * Format: date
+             * @description Fin del periodo de estimación (formación).
+             */
+            estimation_end: string;
+            /**
+             * Units
+             * @description Unidades del spread.
+             */
+            units: string;
+            /**
+             * Interpretation
+             * @description Interpretación de β en español.
+             */
+            interpretation: string;
+            /**
+             * Warnings
+             * @description Avisos en español.
+             * @default []
+             */
+            warnings?: string[];
+        };
+        /**
+         * HistogramOut
+         * @description Histograma: número de trayectorias según el día en que cruzaron μ por primera vez.
+         */
+        HistogramOut: {
+            /**
+             * Bins
+             * @description Bordes de los intervalos (len(bins) = len(counts) + 1), en días.
+             */
+            bins: number[];
+            /**
+             * Counts
+             * @description Trayectorias que cruzaron μ en cada intervalo.
+             */
+            counts: number[];
+        };
+        /**
+         * IntegrationResult
+         * @description Orden de integración de una serie (ADF + KPSS).
+         */
+        IntegrationResult: {
+            /**
+             * Symbol
+             * @description Símbolo de la serie.
+             */
+            symbol: string;
+            /**
+             * Alpha
+             * @description Nivel de las pruebas.
+             */
+            alpha: number;
+            /** @description ADF sobre log-precios (niveles). */
+            level_adf: components["schemas"]["UnitRootTest"];
+            /** @description KPSS sobre log-precios (niveles). */
+            level_kpss: components["schemas"]["UnitRootTest"];
+            /** @description ADF sobre las primeras diferencias. */
+            diff_adf: components["schemas"]["UnitRootTest"];
+            /** @description KPSS sobre las primeras diferencias. */
+            diff_kpss: components["schemas"]["UnitRootTest"];
+            /**
+             * Classification
+             * @description Interpretación combinada: «compatible_I1», «posiblemente_estacionaria» o «ambiguo».
+             * @enum {string}
+             */
+            classification: "compatible_I1" | "posiblemente_estacionaria" | "ambiguo";
+            /**
+             * Explanation
+             * @description Explicación en español.
+             */
+            explanation: string;
+        };
+        /**
+         * JobAccepted
+         * @description Trabajo creado: consulta su progreso y su resultado en GET /api/jobs/{job_id}.
+         */
+        JobAccepted: {
+            /**
+             * Job Id
+             * @description Identificador del trabajo.
+             */
+            job_id: string;
+            /**
+             * Status
+             * @description Estado inicial del trabajo («pendiente»).
+             */
+            status: string;
+            /**
+             * Status Url
+             * @description Ruta para consultar el progreso y el resultado.
+             */
+            status_url: string;
+            /**
+             * Message
+             * @description Explicación en español.
+             */
+            message: string;
+        };
+        /**
+         * JobOut
+         * @description Trabajo en segundo plano con su progreso y, al terminar, su resultado o su error.
+         */
+        JobOut: {
+            /**
+             * Id
+             * @description Identificador del trabajo.
+             */
+            id: string;
+            /**
+             * Kind
+             * @description Tipo de trabajo (p. ej. «comparacion»).
+             */
+            kind: string;
+            /**
+             * Title
+             * @description Descripción corta.
+             */
+            title: string;
+            /**
+             * Status
+             * @description Estado: «pendiente», «en_curso», «completado», «error» o «cancelado».
+             * @default pendiente
+             * @enum {string}
+             */
+            status?: "pendiente" | "en_curso" | "completado" | "error" | "cancelado";
+            /**
+             * Progress
+             * @description Progreso de 0 a 1.
+             * @default 0
+             */
+            progress?: number;
+            /**
+             * Message
+             * @description Último mensaje de progreso, en español.
+             * @default
+             */
+            message?: string;
+            /**
+             * Created At
+             * Format: date-time
+             * @description Creación (UTC, ISO 8601).
+             */
+            created_at: string;
+            /**
+             * Started At
+             * @description Inicio de la ejecución (UTC).
+             */
+            started_at?: string | null;
+            /**
+             * Finished At
+             * @description Fin de la ejecución (UTC).
+             */
+            finished_at?: string | null;
+            /**
+             * Cancel Requested
+             * @description True si se pidió cancelarlo mientras se ejecutaba.
+             * @default false
+             */
+            cancel_requested?: boolean;
+            /**
+             * Result
+             * @description Resultado (solo si está completado). Para kind = «comparacion»: CompareResult, con una fila por par en el orden de la petición.
+             */
+            result?: components["schemas"]["CompareResult"] | {
+                [key: string]: unknown;
+            } | null;
+            /** @description Error en español {code, message, details} si terminó con error (sin trazas). */
+            error?: components["schemas"]["ErrorBody"] | null;
+            /**
+             * Synthetic
+             * @description True si el resultado usa datos SINTÉTICOS (null mientras no termina).
+             */
+            synthetic?: boolean | null;
+        };
+        /**
+         * JobSummaryOut
+         * @description Resumen de un trabajo (sin el resultado).
+         */
+        JobSummaryOut: {
+            /**
+             * Id
+             * @description Identificador del trabajo.
+             */
+            id: string;
+            /**
+             * Kind
+             * @description Tipo de trabajo (p. ej. «comparacion»).
+             */
+            kind: string;
+            /**
+             * Title
+             * @description Descripción corta.
+             */
+            title: string;
+            /**
+             * Status
+             * @description Estado: «pendiente», «en_curso», «completado», «error» o «cancelado».
+             * @enum {string}
+             */
+            status: "pendiente" | "en_curso" | "completado" | "error" | "cancelado";
+            /**
+             * Progress
+             * @description Progreso de 0 a 1.
+             */
+            progress: number;
+            /**
+             * Message
+             * @description Último mensaje de progreso, en español.
+             */
+            message: string;
+            /**
+             * Created At
+             * Format: date-time
+             * @description Creación (UTC, ISO 8601).
+             */
+            created_at: string;
+            /**
+             * Finished At
+             * @description Fin de la ejecución (UTC).
+             */
+            finished_at?: string | null;
+            /** @description Error en español {code, message, details} si terminó con error (sin trazas). */
+            error?: components["schemas"]["ErrorBody"] | null;
+            /**
+             * Synthetic
+             * @description True si el resultado usa datos SINTÉTICOS (null mientras no termina).
+             */
+            synthetic?: boolean | null;
+        };
+        /**
+         * LegOut
+         * @description Pierna del backtest.
+         */
+        LegOut: {
+            /**
+             * Symbol
+             * @description Instrumento operado
+             */
+            symbol: string;
+            /** @description Clase de activo (decide el slippage) */
+            asset_class: components["schemas"]["AssetClass"];
+        };
+        /**
+         * LjungBoxResult
+         * @description Prueba de Ljung–Box en un rezago.
+         */
+        LjungBoxResult: {
+            /**
+             * Lag
+             * @description Rezago.
+             */
+            lag: number;
+            /**
+             * Statistic
+             * @description Estadístico de Ljung–Box.
+             */
+            statistic: number;
+            /**
+             * Pvalue
+             * @description p-value.
+             */
+            pvalue: number;
+        };
+        /**
+         * LoadRequest
+         * @description Símbolos y rango de fechas a cargar de un proveedor.
+         */
+        LoadRequest: {
+            /**
+             * Provider
+             * @description Proveedor (p. ej. «yahoo»). Si se omite, el proveedor por defecto.
+             */
+            provider?: string | null;
+            /**
+             * Symbols
+             * @description Símbolos a cargar (de 1 a 30, sin repetir), p. ej. ["KO", "PEP"].
+             */
+            symbols: string[];
+            /**
+             * Start
+             * Format: date
+             * @description Fecha de inicio (AAAA-MM-DD), inclusive.
+             */
+            start: string;
+            /**
+             * End
+             * Format: date
+             * @description Fecha de fin (AAAA-MM-DD), inclusive.
+             */
+            end: string;
+            /**
+             * Refresh
+             * @description True para forzar una descarga nueva aunque haya datos en caché. Una descarga nueva puede traer precios distintos (otro snapshot_id): los análisis anteriores siguen reproduciéndose con su instantánea.
+             * @default false
+             */
+            refresh?: boolean;
+        };
+        /**
+         * LoadResponse
+         * @description Series cargadas (con su snapshot_id), errores por símbolo y avisos.
+         */
+        LoadResponse: {
+            /**
+             * Disclaimer
+             * @description Aviso educativo obligatorio.
+             * @default Herramienta educativa. No constituye asesoría de inversión. Resultados históricos y simulados no garantizan resultados futuros.
+             */
+            disclaimer?: string;
+            /**
+             * Synthetic
+             * @description True si algún dato usado es SINTÉTICO.
+             * @default false
+             */
+            synthetic?: boolean;
+            /**
+             * Series
+             * @description Series cargadas (en el orden pedido), con su snapshot_id.
+             */
+            series: components["schemas"]["SeriesMetaOut"][];
+            /**
+             * Errors
+             * @description Símbolos que fallaron, cada uno con su error.
+             */
+            errors?: components["schemas"]["SymbolErrorOut"][];
+            /**
+             * Cached
+             * @description Símbolos servidos desde la caché local, sin descargar.
+             */
+            cached?: string[];
+            /**
+             * Notices
+             * @description Avisos en español: índices o futuros no ejecutables (con el proxy SUGERIDO, que nunca se aplica en silencio), datos SINTÉTICOS, cripto spot…
+             */
+            notices?: string[];
+        };
+        /**
+         * Metrics
+         * @description Métricas del segmento (cada una con su ayuda en metric_help).
+         */
+        Metrics: {
+            /**
+             * Initial Capital
+             * @description Capital asignado al par al inicio del segmento.
+             */
+            initial_capital: number;
+            /**
+             * Final Equity
+             * @description Capital al último cierre del segmento, incluido el resultado no realizado.
+             */
+            final_equity: number;
+            /**
+             * Net Pnl
+             * @description Ganancia o pérdida total después de todos los costes (realizada + no realizada).
+             */
+            net_pnl: number;
+            /**
+             * Gross Pnl
+             * @description Ganancia o pérdida por movimiento de precios, antes de costes.
+             */
+            gross_pnl: number;
+            /**
+             * Total Return
+             * @description Variación total del capital en el segmento: capital final / capital inicial − 1.
+             */
+            total_return: number;
+            /**
+             * Annualized Return
+             * @description Retorno total expresado como tasa anual compuesta equivalente.
+             */
+            annualized_return: number | null;
+            /**
+             * Max Drawdown
+             * @description Mayor caída del capital desde un máximo previo, en fracción del máximo.
+             */
+            max_drawdown: number;
+            /**
+             * Max Drawdown Duration
+             * @description Observaciones desde el máximo previo hasta recuperarlo (o hasta el final si no se recupera).
+             */
+            max_drawdown_duration: number;
+            /**
+             * Max Drawdown Start
+             * @description Fecha del máximo previo a la peor caída.
+             */
+            max_drawdown_start?: string | null;
+            /**
+             * Max Drawdown End
+             * @description Fecha en que se recuperó el máximo, o el último cierre si no se recuperó.
+             */
+            max_drawdown_end?: string | null;
+            /**
+             * Max Drawdown Recovered
+             * @description Indica si el capital volvió a su máximo previo dentro del segmento.
+             */
+            max_drawdown_recovered?: boolean | null;
+            /**
+             * Sharpe
+             * @description Rendimiento medio diario neto dividido por su volatilidad, anualizado (tasa libre de riesgo 0).
+             */
+            sharpe: number | null;
+            /**
+             * Sharpe Convention
+             * @description Convención usada en el Sharpe: tasa libre de riesgo y periodos por año.
+             */
+            sharpe_convention: string;
+            /**
+             * Periods Per Year
+             * @description Observaciones por año para anualizar: 252 (acciones, ETF, mixtos) o 365 (solo cripto).
+             */
+            periods_per_year: number;
+            /**
+             * N Observations
+             * @description Número de cierres diarios simulados en el segmento.
+             */
+            n_observations: number;
+            /**
+             * N Trades
+             * @description Operaciones cerradas en el segmento (no incluye la que quede abierta al final).
+             */
+            n_trades: number;
+            /**
+             * N Open At End
+             * @description Operaciones que siguen abiertas al último cierre; su resultado es no realizado.
+             */
+            n_open_at_end: number;
+            /**
+             * Win Rate
+             * @description Fracción de operaciones cerradas con PnL neto positivo.
+             */
+            win_rate: number | null;
+            /**
+             * Avg Win
+             * @description PnL neto medio de las operaciones cerradas con resultado positivo.
+             */
+            avg_win: number | null;
+            /**
+             * Avg Loss
+             * @description PnL neto medio de las operaciones cerradas con resultado negativo (valor negativo).
+             */
+            avg_loss: number | null;
+            /**
+             * Profit Factor
+             * @description Suma de ganancias / suma de pérdidas de las operaciones cerradas; no definido si no hubo pérdidas.
+             */
+            profit_factor: number | null;
+            /**
+             * Avg Holding Bars
+             * @description Duración media de las operaciones cerradas, en observaciones.
+             */
+            avg_holding_bars: number | null;
+            /**
+             * Turnover
+             * @description Nocional total operado (todas las piernas y ajustes) dividido por el capital inicial.
+             */
+            turnover: number;
+            /**
+             * Turnover Annual
+             * @description Rotación expresada por año.
+             */
+            turnover_annual: number | null;
+            /**
+             * Avg Gross Exposure
+             * @description Exposición bruta media diaria (suma de ambas piernas) / capital inicial, incluidos días sin posición.
+             */
+            avg_gross_exposure: number;
+            /**
+             * Max Leverage Used
+             * @description Mayor apalancamiento observado al cierre: exposición bruta / capital.
+             */
+            max_leverage_used: number;
+            /**
+             * Total Costs
+             * @description Suma de comisiones, slippage, préstamo de cortos y financiación.
+             */
+            total_costs: number;
+            /**
+             * Costs By Type
+             * @description Costes desglosados: comisión, slippage, préstamo de cortos y financiación.
+             */
+            costs_by_type: {
+                [key: string]: number;
+            };
+            /**
+             * Costs Pct Of Gross
+             * @description Costes totales como fracción del PnL bruto; no aplica si el PnL bruto es ≤ 0.
+             */
+            costs_pct_of_gross: number | null;
+            /**
+             * Realized Pnl
+             * @description PnL neto de las operaciones ya cerradas.
+             */
+            realized_pnl: number;
+            /**
+             * Unrealized Pnl
+             * @description PnL neto (marcado a mercado, menos costes ya pagados) de la operación abierta al final.
+             */
+            unrealized_pnl: number;
+            /**
+             * Warnings
+             * @description Avisos sobre la fiabilidad de las métricas (p. ej. pocas operaciones).
+             * @default []
+             */
+            warnings?: string[];
+        };
+        /**
+         * NormalizedOut
+         * @description Precios normalizados (base 100) sobre las fechas comunes.
+         */
+        NormalizedOut: {
+            /**
+             * Dates
+             * @description Fechas comunes a todas las series (intersección).
+             */
+            dates: string[];
+            /**
+             * Series
+             * @description Precios en base 100 desde la primera fecha común, por serie.
+             */
+            series: {
+                [key: string]: (number | null)[];
+            };
+        };
+        /**
+         * OUForecast
+         * @description Pronóstico del OU a un horizonte, con su intervalo predictivo.
+         */
+        OUForecast: {
+            /**
+             * Horizon
+             * @description Horizonte h (días de negociación).
+             */
+            horizon: number;
+            /**
+             * Mean
+             * @description E[X_{t+h} | X_t].
+             */
+            mean: number;
+            /**
+             * Std
+             * @description Desviación estándar condicional.
+             */
+            std: number;
+            /**
+             * Lower
+             * @description Límite inferior del intervalo predictivo.
+             */
+            lower: number;
+            /**
+             * Upper
+             * @description Límite superior del intervalo predictivo.
+             */
+            upper: number;
+            /**
+             * Level
+             * @description Nivel de confianza del intervalo.
+             */
+            level: number;
+        };
+        /**
+         * OUInvalidOut
+         * @description Ajuste OU NO válido: sin λ, μ, σ, σ_eq, vida media ni bandas (sección 17).
+         */
+        OUInvalidOut: {
+            /**
+             * Nobs
+             * @description Transiciones usadas en el AR(1) de formación
+             */
+            nobs: number;
+            /**
+             * Dt
+             * @description Δt en observaciones
+             */
+            dt: number;
+            /**
+             * Time Unit
+             * @description Unidad de tiempo
+             */
+            time_unit: string;
+            /**
+             * A
+             * @description Constante del AR(1) X_{t+1} = a + b·X_t + ε
+             */
+            a?: number | null;
+            /**
+             * B
+             * @description Coeficiente del AR(1)
+             */
+            b?: number | null;
+            /**
+             * A Se
+             * @description Error estándar de a
+             */
+            a_se?: number | null;
+            /**
+             * B Se
+             * @description Error estándar de b
+             */
+            b_se?: number | null;
+            /**
+             * S2
+             * @description Varianza residual del AR(1)
+             */
+            s2?: number | null;
+            /**
+             * Message
+             * @description Interpretación en español
+             */
+            message: string;
+            /**
+             * Warnings
+             * @description Avisos del ajuste
+             */
+            warnings?: string[];
+            /**
+             * Df Stat
+             * @description Estadístico de Dickey–Fuller aumentado
+             */
+            df_stat?: number | null;
+            /**
+             * Df Crit
+             * @description Valor crítico de MacKinnon al nivel df_alpha
+             */
+            df_crit?: number | null;
+            /**
+             * Df Pvalue
+             * @description p-value de MacKinnon
+             */
+            df_pvalue?: number | null;
+            /**
+             * Df Lags
+             * @description Rezagos de las diferencias (AIC)
+             */
+            df_lags?: number | null;
+            /**
+             * Df Alpha
+             * @description Nivel de la prueba de raíz unitaria
+             */
+            df_alpha: number;
+            /**
+             * Df Estimated Residual
+             * @description True: valores críticos de residuo estimado (como Engle–Granger)
+             */
+            df_estimated_residual: boolean;
+            /**
+             * Near Unit Root
+             * @description 0 < b < 1 pero b no se distingue de 1
+             */
+            near_unit_root: boolean;
+            /**
+             * @description Motivo por el que no es un OU válido (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            status: "b_no_positivo" | "datos_insuficientes" | "no_estacionario";
+            /**
+             * Valid
+             * @description Siempre false: sin λ, μ, σ, σ_eq, vida media ni bandas.
+             * @default false
+             * @constant
+             */
+            valid?: false;
+        };
+        /**
+         * OUStability
+         * @description Estabilidad de los parámetros del OU por ventanas.
+         */
+        OUStability: {
+            /**
+             * Window
+             * @description Tamaño de ventana (observaciones).
+             */
+            window: number;
+            /**
+             * Step
+             * @description Paso entre ventanas.
+             */
+            step: number;
+            /**
+             * Windows
+             * @description Parámetros por ventana.
+             */
+            windows: components["schemas"]["OUWindow"][];
+            /**
+             * N Invalid
+             * @description Ventanas sin parámetros (b fuera de (0, 1) o datos insuficientes).
+             */
+            n_invalid: number;
+            /**
+             * Cv Lambda
+             * @description Coeficiente de variación de λ entre ventanas.
+             */
+            cv_lambda: number | null;
+            /**
+             * Message
+             * @description Interpretación en español.
+             */
+            message: string;
+            /**
+             * Unit Root Alpha
+             * @description Nivel de la prueba ADF por ventana.
+             * @default 0.05
+             */
+            unit_root_alpha?: number;
+            /**
+             * N Unit Root Tested
+             * @description Ventanas en las que se pudo calcular la prueba ADF.
+             * @default 0
+             */
+            n_unit_root_tested?: number;
+            /**
+             * N Unit Root Rejected
+             * @description Ventanas en las que la prueba ADF rechaza la raíz unitaria.
+             * @default 0
+             */
+            n_unit_root_rejected?: number;
+        };
+        /**
+         * OUUnitsOut
+         * @description Unidades de los parámetros del OU (Δt = 1 observación).
+         */
+        OUUnitsOut: {
+            /**
+             * Time Unit
+             * @description Unidad de tiempo, p. ej. «día de negociación»
+             */
+            time_unit: string;
+            /**
+             * Lam
+             * @description Unidad de λ (velocidad de reversión)
+             */
+            lam: string;
+            /**
+             * Half Life
+             * @description Unidad de la vida media
+             */
+            half_life: string;
+            /**
+             * Sigma
+             * @description Unidad de σ (volatilidad instantánea)
+             */
+            sigma: string;
+            /**
+             * Sigma Eq
+             * @description Unidad de σ_eq (desviación estacionaria)
+             */
+            sigma_eq: string;
+            /**
+             * Mu
+             * @description Unidad de μ (nivel del spread)
+             */
+            mu: string;
+        };
+        /**
+         * OUValidOut
+         * @description Ajuste OU válido: 0 < b < 1 y la prueba ADF rechaza la raíz unitaria (decisión O7).
+         */
+        OUValidOut: {
+            /**
+             * Nobs
+             * @description Transiciones usadas en el AR(1) de formación
+             */
+            nobs: number;
+            /**
+             * Dt
+             * @description Δt en observaciones
+             */
+            dt: number;
+            /**
+             * Time Unit
+             * @description Unidad de tiempo
+             */
+            time_unit: string;
+            /**
+             * A
+             * @description Constante del AR(1) X_{t+1} = a + b·X_t + ε
+             */
+            a?: number | null;
+            /**
+             * B
+             * @description Coeficiente del AR(1)
+             */
+            b?: number | null;
+            /**
+             * A Se
+             * @description Error estándar de a
+             */
+            a_se?: number | null;
+            /**
+             * B Se
+             * @description Error estándar de b
+             */
+            b_se?: number | null;
+            /**
+             * S2
+             * @description Varianza residual del AR(1)
+             */
+            s2?: number | null;
+            /**
+             * Message
+             * @description Interpretación en español
+             */
+            message: string;
+            /**
+             * Warnings
+             * @description Avisos del ajuste
+             */
+            warnings?: string[];
+            /**
+             * Df Stat
+             * @description Estadístico de Dickey–Fuller aumentado
+             */
+            df_stat?: number | null;
+            /**
+             * Df Crit
+             * @description Valor crítico de MacKinnon al nivel df_alpha
+             */
+            df_crit?: number | null;
+            /**
+             * Df Pvalue
+             * @description p-value de MacKinnon
+             */
+            df_pvalue?: number | null;
+            /**
+             * Df Lags
+             * @description Rezagos de las diferencias (AIC)
+             */
+            df_lags?: number | null;
+            /**
+             * Df Alpha
+             * @description Nivel de la prueba de raíz unitaria
+             */
+            df_alpha: number;
+            /**
+             * Df Estimated Residual
+             * @description True: valores críticos de residuo estimado (como Engle–Granger)
+             */
+            df_estimated_residual: boolean;
+            /**
+             * Near Unit Root
+             * @description 0 < b < 1 pero b no se distingue de 1
+             */
+            near_unit_root: boolean;
+            /**
+             * @description Estado del ajuste (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            status: "valido";
+            /**
+             * Valid
+             * @description Siempre true: el ajuste OU es válido.
+             * @default true
+             * @constant
+             */
+            valid?: true;
+            /**
+             * Lam
+             * @description λ: velocidad de reversión
+             */
+            lam: number;
+            /**
+             * Mu
+             * @description μ: referencia estadística del modelo
+             */
+            mu: number;
+            /**
+             * Sigma
+             * @description σ: volatilidad instantánea
+             */
+            sigma: number;
+            /**
+             * Sigma Eq
+             * @description σ_eq = σ/√(2λ)
+             */
+            sigma_eq: number;
+            /**
+             * Half Life
+             * @description Vida media = ln 2/λ
+             */
+            half_life: number;
+            /**
+             * Mu Se
+             * @description Error estándar asintótico de μ
+             */
+            mu_se?: number | null;
+            /** @description Unidades de cada parámetro */
+            units: components["schemas"]["OUUnitsOut"];
+        };
+        /**
+         * OUWindow
+         * @description Parámetros del OU en una ventana.
+         */
+        OUWindow: {
+            /**
+             * Start
+             * Format: date
+             * @description Inicio de la ventana.
+             */
+            start: string;
+            /**
+             * End
+             * Format: date
+             * @description Fin de la ventana.
+             */
+            end: string;
+            /**
+             * Nobs
+             * @description Observaciones de la ventana.
+             */
+            nobs: number;
+            /**
+             * Estimable
+             * @description True si 0 < b < 1 en la ventana (parámetros calculables).
+             */
+            estimable: boolean;
+            /**
+             * B
+             * @description Coeficiente AR(1) b.
+             */
+            b?: number | null;
+            /**
+             * Lam
+             * @description λ de la ventana.
+             */
+            lam?: number | null;
+            /**
+             * Mu
+             * @description μ de la ventana.
+             */
+            mu?: number | null;
+            /**
+             * Sigma
+             * @description σ de la ventana.
+             */
+            sigma?: number | null;
+            /**
+             * Sigma Eq
+             * @description σ_eq de la ventana.
+             */
+            sigma_eq?: number | null;
+            /**
+             * Half Life
+             * @description Vida media de la ventana.
+             */
+            half_life?: number | null;
+            /**
+             * Unit Root Rejected
+             * @description True si la prueba ADF rechaza la raíz unitaria (informativa).
+             */
+            unit_root_rejected?: boolean | null;
+            /**
+             * Df Stat
+             * @description Estadístico ADF de la ventana.
+             */
+            df_stat?: number | null;
+            /**
+             * Df Pvalue
+             * @description p-value ADF de la ventana.
+             */
+            df_pvalue?: number | null;
+            /**
+             * Df Lags
+             * @description Rezagos de la prueba ADF.
+             */
+            df_lags?: number | null;
+        };
+        /**
+         * PairAnalysisOut
+         * @description Análisis completo de un par: estado, causas, pruebas, spread y OU.
+         */
+        PairAnalysisOut: {
+            /**
+             * Symbol A
+             * @description Símbolo de la serie A analizada
+             */
+            symbol_a: string;
+            /**
+             * Symbol B
+             * @description Símbolo de la serie B analizada
+             */
+            symbol_b: string;
+            /**
+             * Exec Symbol A
+             * @description Instrumento ejecutable de A (proxy); null = se opera la propia serie
+             */
+            exec_symbol_a?: string | null;
+            /**
+             * Exec Symbol B
+             * @description Instrumento ejecutable de B (proxy); null = se opera la propia serie
+             */
+            exec_symbol_b?: string | null;
+            /** @description Estado del par (uno de exactamente cinco) */
+            status: components["schemas"]["PairStatus"];
+            /**
+             * Status Label
+             * @description Etiqueta del estado en español, con su símbolo
+             */
+            status_label: string;
+            /**
+             * Causes
+             * @description Todas las causas del estado, por precedencia
+             */
+            causes: components["schemas"]["Cause"][];
+            /**
+             * Discard Reasons
+             * @description Panel «¿Por qué se descartó este par?»
+             */
+            discard_reasons: components["schemas"]["Cause"][];
+            /**
+             * Strategy Allowed
+             * @description True si se puede simular la estrategia
+             */
+            strategy_allowed: boolean;
+            /**
+             * Illustrative Only
+             * @description True si el resultado es solo ilustrativo
+             */
+            illustrative_only: boolean;
+            /**
+             * Illustrative Banner
+             * @description Banner «solo ilustrativo»
+             */
+            illustrative_banner?: string | null;
+            /**
+             * Illustrative Reasons
+             * @description Motivos del banner
+             */
+            illustrative_reasons: string[];
+            /** @description Informe de validación de datos */
+            validation: components["schemas"]["ValidationReportOut"];
+            /** @description Calendario efectivo */
+            calendar?: components["schemas"]["CalendarType"] | null;
+            /**
+             * Time Unit
+             * @description Unidad de tiempo del OU
+             */
+            time_unit?: string | null;
+            /**
+             * Periods Per Year
+             * @description Periodos por año para anualizar
+             */
+            periods_per_year?: number | null;
+            /** @description Fechas de corte congeladas 60/20/20 */
+            split?: components["schemas"]["SampleSplit"] | null;
+            /**
+             * Integration
+             * @description ADF/KPSS por símbolo (niveles y diferencias)
+             */
+            integration?: {
+                [key: string]: components["schemas"]["IntegrationResult"];
+            };
+            /**
+             * Eg
+             * @description Engle–Granger por dirección
+             */
+            eg?: components["schemas"]["EGResult"][];
+            /**
+             * Eg P Adjusted
+             * @description p-values ajustados (FDR) por dirección
+             */
+            eg_p_adjusted?: {
+                [key: string]: number | null;
+            };
+            /** @description Decisión de Engle–Granger */
+            eg_decision?: components["schemas"]["EGDecision"] | null;
+            /** @description Dirección elegida */
+            chosen_direction?: components["schemas"]["Direction"] | null;
+            /**
+             * Direction Was Auto
+             * @description True si la dirección fue la de menor p-value
+             */
+            direction_was_auto: boolean;
+            /**
+             * Dependent Symbol
+             * @description Variable dependiente del spread
+             */
+            dependent_symbol?: string | null;
+            /** @description Estabilidad por ventanas */
+            stability?: components["schemas"]["EGStability"] | null;
+            /** @description α, β por MCO (solo formación) */
+            hedge?: components["schemas"]["HedgeFit"] | null;
+            /**
+             * Ou
+             * @description Ajuste OU (formación)
+             */
+            ou?: (components["schemas"]["OUValidOut"] | components["schemas"]["OUInvalidOut"]) | null;
+            /**
+             * Forecasts
+             * @description Pronósticos a 1, 5 y 20 desde el fin de formación
+             */
+            forecasts?: components["schemas"]["OUForecast"][];
+            /** @description Diagnóstico de residuos */
+            residuals?: components["schemas"]["ResidualDiagnostics"] | null;
+            /** @description Estabilidad de λ, μ, σ */
+            ou_stability?: components["schemas"]["OUStability"] | null;
+            /**
+             * Correlation Train
+             * @description Pearson de log-rendimientos en formación (solo exploratorio)
+             */
+            correlation_train?: number | null;
+            /**
+             * Warnings
+             * @description Avisos del análisis
+             */
+            warnings?: string[];
+            /** @description Precios analizados, alineados */
+            prices?: components["schemas"]["PricesOut"] | null;
+            /** @description Precios de los instrumentos ejecutables (si hay proxy) */
+            exec_prices?: components["schemas"]["PricesOut"] | null;
+            /** @description Spread con α, β fijos de formación */
+            spread?: components["schemas"]["SeriesOut"] | null;
+            /**
+             * Spread Units
+             * @description Unidades del spread
+             */
+            spread_units?: string | null;
+            /** @description z con μ y σ_eq fijos de formación; null si el OU no es válido */
+            zscore?: components["schemas"]["SeriesOut"] | null;
+            /** @description Bandas del OU; null si no es válido */
+            bands?: components["schemas"]["BandsOut"] | null;
+            /**
+             * Chart End
+             * @description Última fecha de las series para gráficos
+             */
+            chart_end?: string | null;
+            /**
+             * Chart Note
+             * @description Por qué las series terminan en chart_end
+             */
+            chart_note?: string | null;
+        };
+        /**
+         * PairSpec
+         * @description Par analizado y sus instrumentos ejecutables (proxies) opcionales.
+         */
+        PairSpec: {
+            /** @description Serie A del par. */
+            a: components["schemas"]["SeriesRef"];
+            /** @description Serie B del par. */
+            b: components["schemas"]["SeriesRef"];
+            /** @description Instrumento ejecutable (proxy) de la pierna A, para índices y futuros (p. ej. SPY para ^GSPC). Debe elegirse explícitamente: el laboratorio nunca sustituye un índice por su proxy en silencio; sin él, la simulación queda bloqueada (PROXY_REQUERIDO). */
+            exec_a?: components["schemas"]["SeriesRef"] | null;
+            /** @description Instrumento ejecutable (proxy) de la pierna B (ver exec_a). */
+            exec_b?: components["schemas"]["SeriesRef"] | null;
+        };
+        /**
+         * PairSpecIn
+         * @description Par analizado y sus instrumentos ejecutables (proxies) opcionales.
+         */
+        PairSpecIn: {
+            /** @description Serie A del par. */
+            a: components["schemas"]["SeriesRefIn"];
+            /** @description Serie B del par. */
+            b: components["schemas"]["SeriesRefIn"];
+            /** @description Instrumento ejecutable (proxy) de la pierna A, para índices y futuros (p. ej. SPY para ^GSPC). Debe elegirse explícitamente: el laboratorio nunca sustituye un índice por su proxy en silencio; sin él, la simulación queda bloqueada (PROXY_REQUERIDO). */
+            exec_a?: components["schemas"]["SeriesRefIn"] | null;
+            /** @description Instrumento ejecutable (proxy) de la pierna B (ver exec_a). */
+            exec_b?: components["schemas"]["SeriesRefIn"] | null;
+        };
+        /**
+         * PairStatus
+         * @description Estado del par: «evidencia» (✅ evidencia de cointegración en la ventana evaluada), «evidencia_insuficiente», «supuestos_dudosos», «inestable» (⚠️) o «datos_insuficientes» (⛔).
+         * @enum {string}
+         */
+        PairStatus: "evidencia" | "evidencia_insuficiente" | "supuestos_dudosos" | "inestable" | "datos_insuficientes";
+        /**
+         * PriceType
+         * @description Tipo de precio.
+         * @enum {string}
+         */
+        PriceType: "cierre_ajustado" | "cierre" | "sintetico";
+        /**
+         * PricesOut
+         * @description Precios alineados de las dos piernas (formato columnar, mismas fechas).
+         */
+        PricesOut: {
+            /**
+             * Symbol A
+             * @description Símbolo de la pierna A
+             */
+            symbol_a: string;
+            /**
+             * Symbol B
+             * @description Símbolo de la pierna B
+             */
+            symbol_b: string;
+            /**
+             * Dates
+             * @description Fechas ISO (AAAA-MM-DD)
+             */
+            dates: string[];
+            /**
+             * A
+             * @description Precios de A
+             */
+            a: (number | null)[];
+            /**
+             * B
+             * @description Precios de B
+             */
+            b: (number | null)[];
+        };
+        /**
+         * ProviderOut
+         * @description Proveedor de datos habilitado (sin claves ni variables de entorno).
+         */
+        ProviderOut: {
+            /**
+             * Name
+             * @description Nombre del proveedor (se usa en las peticiones).
+             */
+            name: string;
+            /**
+             * Label
+             * @description Nombre para mostrar.
+             */
+            label: string;
+            /**
+             * Description
+             * @description Descripción en español.
+             */
+            description: string;
+            /**
+             * Kind
+             * @description «en_linea»: descarga datos de un servicio externo; «archivo»: CSV cargado por el usuario; «sintetico»: datos generados con semilla (nunca históricos).
+             * @enum {string}
+             */
+            kind: "en_linea" | "archivo" | "sintetico";
+            /**
+             * Is Default
+             * @description True si es el proveedor por defecto.
+             */
+            is_default: boolean;
+            /**
+             * Synthetic
+             * @description True si el proveedor genera datos SINTÉTICOS.
+             */
+            synthetic: boolean;
+            /**
+             * Notices
+             * @description Avisos para mostrar junto al proveedor (en español).
+             */
+            notices?: string[];
+        };
+        /**
+         * ProxySuggestionOut
+         * @description Proxy ejecutable sugerido para un índice o futuro (nunca se sustituye en silencio).
+         */
+        ProxySuggestionOut: {
+            /**
+             * Reference
+             * @description Símbolo de la referencia no ejecutable (p. ej. «^GSPC»).
+             */
+            reference: string;
+            /**
+             * Name
+             * @description Nombre de la referencia.
+             */
+            name: string;
+            /**
+             * Proxy
+             * @description Instrumento ejecutable sugerido (p. ej. «SPY»).
+             */
+            proxy: string;
+            /**
+             * Note
+             * @description Explicación del riesgo de base entre la referencia y el proxy.
+             */
+            note: string;
+        };
+        /**
+         * ReplayForm
+         * @description Formulario multipart: run_config.json y formato de los CSV.
+         */
+        ReplayForm: {
+            /**
+             * File
+             * Format: binary
+             * @description run_config.json exportado por el laboratorio (con o sin prefijo SINTETICO_).
+             */
+            file: string;
+            /**
+             * Excel Es
+             * @description CSV para Excel en español (separador «;», coma decimal, BOM).
+             * @default false
+             */
+            excel_es?: boolean;
+        };
+        /**
+         * ReplayJsonForm
+         * @description Formulario multipart: run_config.json.
+         */
+        ReplayJsonForm: {
+            /**
+             * File
+             * Format: binary
+             * @description run_config.json exportado por el laboratorio (con o sin prefijo SINTETICO_).
+             */
+            file: string;
+        };
+        /**
+         * ReplayOut
+         * @description Reproducción de un run_config.json en JSON (para la interfaz).
+         */
+        ReplayOut: {
+            /** @description Análisis del par reproducido. */
+            analysis: components["schemas"]["AnalysisOut"];
+            /** @description Backtest reproducido (con la prueba si la incluía). */
+            backtest: components["schemas"]["BacktestOut"];
+            /**
+             * Test Included
+             * @description True si el run_config.json incluía la prueba.
+             */
+            test_included: boolean;
+            /**
+             * Test Contaminated
+             * @description Prueba contaminada según el registro persistente del estudio (null si no incluye la prueba).
+             */
+            test_contaminated?: boolean | null;
+            /**
+             * Test Contamination Note
+             * @description Origen y motivo de la marca, según el registro del estudio.
+             */
+            test_contamination_note?: string | null;
+        };
+        /**
+         * ReportRequest
+         * @description Configuración del informe.
+         */
+        ReportRequest: {
+            /** @description Configuración (include_test debe ser false). */
+            config: components["schemas"]["RunConfigIn"];
+        };
+        /**
+         * ResidualDiagnostics
+         * @description Diagnóstico de los residuos del AR(1) (ACF y Ljung–Box).
+         */
+        ResidualDiagnostics: {
+            /**
+             * Nlags
+             * @description Rezagos de la ACF.
+             */
+            nlags: number;
+            /**
+             * Acf
+             * @description Autocorrelación de los residuos AR(1), rezagos 1..nlags.
+             */
+            acf: number[];
+            /**
+             * Conf Band
+             * @description Banda de confianza aproximada de la ACF (±).
+             */
+            conf_band: number;
+            /**
+             * Ljung Box
+             * @description Pruebas de Ljung–Box.
+             */
+            ljung_box: components["schemas"]["LjungBoxResult"][];
+            /**
+             * Residual Mean
+             * @description Media de los residuos.
+             */
+            residual_mean: number;
+            /**
+             * Residual Std
+             * @description Desviación estándar de los residuos.
+             */
+            residual_std: number;
+            /**
+             * Autocorrelation Detected
+             * @description True si Ljung–Box detecta autocorrelación.
+             */
+            autocorrelation_detected: boolean;
+            /**
+             * Message
+             * @description Interpretación en español.
+             */
+            message: string;
+        };
+        /**
+         * ReturnsOut
+         * @description Log-rendimientos del par elegido (para el gráfico de dispersión).
+         */
+        ReturnsOut: {
+            /**
+             * Symbol A
+             * @description Primera serie del par elegido.
+             */
+            symbol_a: string;
+            /**
+             * Symbol B
+             * @description Segunda serie del par elegido.
+             */
+            symbol_b: string;
+            /**
+             * Dates
+             * @description Fechas de los rendimientos (fechas comunes del par).
+             */
+            dates: string[];
+            /**
+             * A
+             * @description Log-rendimientos de la primera serie.
+             */
+            a: (number | null)[];
+            /**
+             * B
+             * @description Log-rendimientos de la segunda serie.
+             */
+            b: (number | null)[];
+        };
+        /**
+         * RunConfig
+         * @description Configuración completa y reproducible de una ejecución (``run_config.json``).
+         */
+        RunConfig: {
+            /**
+             * Schema Version
+             * @description Versión del esquema de run_config.json.
+             * @default 2
+             */
+            schema_version?: number;
+            /** @description Par analizado y, si hace falta, sus instrumentos ejecutables. */
+            pair: components["schemas"]["PairSpec"];
+            /**
+             * @description Parámetros del análisis estadístico (todo se estima solo con la formación).
+             * @default {
+             *       "spread_type": "log",
+             *       "alpha_level": 0.05,
+             *       "fdr_q": 0.05,
+             *       "fdr_method": "bh",
+             *       "maxlag": 12,
+             *       "split": {
+             *         "test": 0.2,
+             *         "train": 0.6,
+             *         "validation": 0.2
+             *       },
+             *       "min_train_obs": 500,
+             *       "stability_window": 252,
+             *       "stability_step": 63,
+             *       "max_fail_frac": 0.4,
+             *       "half_life_max": 126,
+             *       "half_life_min": 1,
+             *       "correlation_filter": false,
+             *       "correlation_min": 0.5,
+             *       "forecast_horizons": [
+             *         1,
+             *         5,
+             *         20
+             *       ],
+             *       "forecast_level": 0.95
+             *     }
+             */
+            analysis?: components["schemas"]["AnalysisConfig"];
+            /**
+             * @description Parámetros de la estrategia (umbrales en z, stops, capital, apalancamiento).
+             * @default {
+             *       "entry_z": 2,
+             *       "exit_z": 0.5,
+             *       "stop_z": 3.5,
+             *       "stop_loss_pct": 0.05,
+             *       "max_holding_mult": 3,
+             *       "max_holding_min": 5,
+             *       "cooldown_bars": 5,
+             *       "rearm": true,
+             *       "initial_capital": 10000,
+             *       "gross_exposure_target": 1,
+             *       "max_leverage": 2,
+             *       "allow_short": true,
+             *       "integer_units": false,
+             *       "zscore_mode": "fijo",
+             *       "rolling_window": 63
+             *     }
+             */
+            strategy?: components["schemas"]["StrategyParams"];
+            /**
+             * @description Costes de transacción, préstamo de cortos y financiación.
+             * @default {
+             *       "commission_bps": 5,
+             *       "slippage_bps_equity": 5,
+             *       "slippage_bps_crypto": 10,
+             *       "borrow_rate_annual": 0.03,
+             *       "financing_rate_annual": 0.05,
+             *       "day_count": 365
+             *     }
+             */
+            costs?: components["schemas"]["CostParams"];
+            /** @description Fechas de corte congeladas. Null = se calculan con «analysis.split» y la respuesta las devuelve fijadas. */
+            frozen_split?: components["schemas"]["SampleSplit"] | null;
+            /**
+             * Seeds
+             * @description Semillas usadas (datos SINTÉTICOS); la respuesta las completa.
+             */
+            seeds?: {
+                [key: string]: number;
+            };
+            /**
+             * Include Test
+             * @description Incluir el segmento de prueba. En /pairs/analyze, /backtest y /export debe ser false: la prueba solo se ejecuta dentro de un estudio (/api/studies).
+             * @default false
+             */
+            include_test?: boolean;
+            /** @description HISTORICO o SINTETICO; lo fija el laboratorio según los datos usados. */
+            data_origin?: components["schemas"]["DataOrigin"] | null;
+            /**
+             * Series
+             * @description Metadatos de las series usadas (los rellena el laboratorio; no forman parte del hash).
+             */
+            series?: components["schemas"]["SeriesMeta"][];
+            /**
+             * Test History
+             * @description Hashes de las configuraciones con las que ya se ejecutó la prueba (marca de prueba contaminada; no forman parte del hash).
+             */
+            test_history?: string[];
+            /**
+             * Code Version
+             * @description Versión del código (hash de git); la rellena el laboratorio.
+             */
+            code_version?: string | null;
+            /**
+             * Config Hash
+             * @description SHA-256 de la configuración canónica; lo recalcula el laboratorio.
+             */
+            config_hash?: string | null;
+        };
+        /**
+         * RunConfigIn
+         * @description Configuración completa y reproducible de una ejecución (``run_config.json``).
+         * @example {
+         *       "pair": {
+         *         "a": {
+         *           "end": "2021-12-31",
+         *           "provider": "yahoo",
+         *           "start": "2016-01-04",
+         *           "symbol": "KO"
+         *         },
+         *         "b": {
+         *           "end": "2021-12-31",
+         *           "provider": "yahoo",
+         *           "start": "2016-01-04",
+         *           "symbol": "PEP"
+         *         }
+         *       },
+         *       "strategy": {
+         *         "entry_z": 2,
+         *         "exit_z": 0.5,
+         *         "stop_z": 3.5
+         *       }
+         *     }
+         */
+        RunConfigIn: {
+            /**
+             * Schema Version
+             * @description Versión del esquema de run_config.json.
+             * @default 2
+             */
+            schema_version?: number;
+            /** @description Par analizado y, si hace falta, sus instrumentos ejecutables. */
+            pair: components["schemas"]["PairSpecIn"];
+            /**
+             * @description Parámetros del análisis estadístico (todo se estima solo con la formación).
+             * @default {
+             *       "spread_type": "log",
+             *       "alpha_level": 0.05,
+             *       "fdr_q": 0.05,
+             *       "fdr_method": "bh",
+             *       "maxlag": 12,
+             *       "split": {
+             *         "test": 0.2,
+             *         "train": 0.6,
+             *         "validation": 0.2
+             *       },
+             *       "min_train_obs": 500,
+             *       "stability_window": 252,
+             *       "stability_step": 63,
+             *       "max_fail_frac": 0.4,
+             *       "half_life_max": 126,
+             *       "half_life_min": 1,
+             *       "correlation_filter": false,
+             *       "correlation_min": 0.5,
+             *       "forecast_horizons": [
+             *         1,
+             *         5,
+             *         20
+             *       ],
+             *       "forecast_level": 0.95
+             *     }
+             */
+            analysis?: components["schemas"]["AnalysisConfigIn"];
+            /**
+             * @description Parámetros de la estrategia (umbrales en z, stops, capital, apalancamiento).
+             * @default {
+             *       "entry_z": 2,
+             *       "exit_z": 0.5,
+             *       "stop_z": 3.5,
+             *       "stop_loss_pct": 0.05,
+             *       "max_holding_mult": 3,
+             *       "max_holding_min": 5,
+             *       "cooldown_bars": 5,
+             *       "rearm": true,
+             *       "initial_capital": 10000,
+             *       "gross_exposure_target": 1,
+             *       "max_leverage": 2,
+             *       "allow_short": true,
+             *       "integer_units": false,
+             *       "zscore_mode": "fijo",
+             *       "rolling_window": 63
+             *     }
+             */
+            strategy?: components["schemas"]["StrategyParamsIn"];
+            /**
+             * @description Costes de transacción, préstamo de cortos y financiación.
+             * @default {
+             *       "commission_bps": 5,
+             *       "slippage_bps_equity": 5,
+             *       "slippage_bps_crypto": 10,
+             *       "borrow_rate_annual": 0.03,
+             *       "financing_rate_annual": 0.05,
+             *       "day_count": 365
+             *     }
+             */
+            costs?: components["schemas"]["CostParamsIn"];
+            /** @description Fechas de corte congeladas. Null = se calculan con «analysis.split» y la respuesta las devuelve fijadas. */
+            frozen_split?: components["schemas"]["SampleSplit"] | null;
+            /**
+             * Seeds
+             * @description Semillas usadas (datos SINTÉTICOS); la respuesta las completa.
+             */
+            seeds?: {
+                [key: string]: number;
+            };
+            /**
+             * Include Test
+             * @description Incluir el segmento de prueba. En /pairs/analyze, /backtest y /export debe ser false: la prueba solo se ejecuta dentro de un estudio (/api/studies).
+             * @default false
+             */
+            include_test?: boolean;
+            /** @description HISTORICO o SINTETICO; lo fija el laboratorio según los datos usados. */
+            data_origin?: components["schemas"]["DataOrigin"] | null;
+            /**
+             * Series
+             * @description Metadatos de las series usadas (los rellena el laboratorio; no forman parte del hash).
+             */
+            series?: components["schemas"]["SeriesMeta"][];
+            /**
+             * Test History
+             * @description Hashes de las configuraciones con las que ya se ejecutó la prueba (marca de prueba contaminada; no forman parte del hash).
+             */
+            test_history?: string[];
+            /**
+             * Code Version
+             * @description Versión del código (hash de git); la rellena el laboratorio.
+             */
+            code_version?: string | null;
+            /**
+             * Config Hash
+             * @description SHA-256 de la configuración canónica; lo recalcula el laboratorio.
+             */
+            config_hash?: string | null;
+        };
+        /**
+         * SampleSplit
+         * @description Fechas de corte congeladas de formación, validación y prueba.
+         */
+        SampleSplit: {
+            /**
+             * Train Start
+             * Format: date
+             * @description Inicio de la formación.
+             */
+            train_start: string;
+            /**
+             * Train End
+             * Format: date
+             * @description Fin de la formación.
+             */
+            train_end: string;
+            /**
+             * Validation Start
+             * @description Inicio de la validación.
+             */
+            validation_start: string | null;
+            /**
+             * Validation End
+             * @description Fin de la validación.
+             */
+            validation_end: string | null;
+            /**
+             * Test Start
+             * @description Inicio de la prueba.
+             */
+            test_start: string | null;
+            /**
+             * Test End
+             * @description Fin de la prueba.
+             */
+            test_end: string | null;
+            /**
+             * N Train
+             * @description Observaciones de formación.
+             */
+            n_train: number;
+            /**
+             * N Validation
+             * @description Observaciones de validación.
+             */
+            n_validation: number;
+            /**
+             * N Test
+             * @description Observaciones de prueba.
+             */
+            n_test: number;
+        };
+        /**
+         * Segment
+         * @description Segmento de la muestra: formación, validación o prueba.
+         * @enum {string}
+         */
+        Segment: "formacion" | "validacion" | "prueba";
+        /**
+         * SeriesDataOut
+         * @description Precios de cierre de una instantánea de la caché.
+         */
+        SeriesDataOut: {
+            /**
+             * Disclaimer
+             * @description Aviso educativo obligatorio.
+             * @default Herramienta educativa. No constituye asesoría de inversión. Resultados históricos y simulados no garantizan resultados futuros.
+             */
+            disclaimer?: string;
+            /**
+             * Synthetic
+             * @description True si algún dato usado es SINTÉTICO.
+             * @default false
+             */
+            synthetic?: boolean;
+            /** @description Metadatos de la serie. */
+            meta: components["schemas"]["SeriesMetaOut"];
+            /** @description Precios de cierre tal como están en la caché (sin rellenar fechas; valores faltantes como null). */
+            close: components["schemas"]["SeriesOut"];
+        };
+        /**
+         * SeriesMeta
+         * @description Metadatos de una serie descargada/cargada (sección 2.2).
+         */
+        SeriesMeta: {
+            /** @description Activo de la serie. */
+            asset: components["schemas"]["AssetInfo"];
+            /** @description Tipo de precio: «cierre_ajustado», «cierre», «sintetico» («cierre_ajustado» = ajustado por splits y dividendos; los dividendos no se suman aparte en el PnL). */
+            price_type: components["schemas"]["PriceType"];
+            /**
+             * Interval
+             * @description Frecuencia de los datos (en la v1 solo «1d», diaria).
+             * @default 1d
+             */
+            interval?: string;
+            /**
+             * Snapshot Id
+             * @description Identificador de la instantánea inmutable en la caché local (direccionado por contenido). Con él se reproduce exactamente el análisis sin volver a descargar.
+             */
+            snapshot_id?: string | null;
+            /**
+             * Retrieved At
+             * @description Fecha y hora UTC de la descarga o de la lectura del archivo. Null en datos SINTÉTICOS (son deterministas).
+             */
+            retrieved_at?: string | null;
+            /**
+             * Requested Start
+             * @description Inicio del rango pedido (AAAA-MM-DD).
+             */
+            requested_start?: string | null;
+            /**
+             * Requested End
+             * @description Fin del rango pedido (AAAA-MM-DD).
+             */
+            requested_end?: string | null;
+            /**
+             * Coverage Start
+             * @description Primera fecha con datos.
+             */
+            coverage_start?: string | null;
+            /**
+             * Coverage End
+             * @description Última fecha con datos.
+             */
+            coverage_end?: string | null;
+            /**
+             * N Obs
+             * @description Número de observaciones (filas) de la serie.
+             * @default 0
+             */
+            n_obs?: number;
+            /**
+             * Source Note
+             * @description Nota sobre la fuente (proveedor, ajuste, escenario sintético…).
+             * @default
+             */
+            source_note?: string;
+            /**
+             * Seed
+             * @description Semilla del generador (solo datos SINTÉTICOS).
+             */
+            seed?: number | null;
+        };
+        /**
+         * SeriesMetaOut
+         * @description Metadatos de una serie descargada o cargada (sección 2.2).
+         */
+        SeriesMetaOut: {
+            /** @description Activo de la serie. */
+            asset: components["schemas"]["AssetInfoOut"];
+            /** @description Tipo de precio: «cierre_ajustado», «cierre», «sintetico» («cierre_ajustado» = ajustado por splits y dividendos; los dividendos no se suman aparte en el PnL). */
+            price_type: components["schemas"]["PriceType"];
+            /**
+             * Interval
+             * @description Frecuencia de los datos (en la v1 solo «1d», diaria).
+             * @default 1d
+             */
+            interval?: string;
+            /**
+             * Snapshot Id
+             * @description Identificador de la instantánea inmutable en la caché local (direccionado por contenido). Con él se reproduce exactamente el análisis sin volver a descargar.
+             */
+            snapshot_id?: string | null;
+            /**
+             * Retrieved At
+             * @description Fecha y hora UTC de la descarga o de la lectura del archivo. Null en datos SINTÉTICOS (son deterministas).
+             */
+            retrieved_at?: string | null;
+            /**
+             * Requested Start
+             * @description Inicio del rango pedido (AAAA-MM-DD).
+             */
+            requested_start?: string | null;
+            /**
+             * Requested End
+             * @description Fin del rango pedido (AAAA-MM-DD).
+             */
+            requested_end?: string | null;
+            /**
+             * Coverage Start
+             * @description Primera fecha con datos.
+             */
+            coverage_start?: string | null;
+            /**
+             * Coverage End
+             * @description Última fecha con datos.
+             */
+            coverage_end?: string | null;
+            /**
+             * N Obs
+             * @description Número de observaciones (filas) de la serie.
+             * @default 0
+             */
+            n_obs?: number;
+            /**
+             * Source Note
+             * @description Nota sobre la fuente (proveedor, ajuste, escenario sintético…).
+             * @default
+             */
+            source_note?: string;
+            /**
+             * Seed
+             * @description Semilla del generador (solo datos SINTÉTICOS).
+             */
+            seed?: number | null;
+        };
+        /**
+         * SeriesOut
+         * @description Serie temporal en formato columnar.
+         */
+        SeriesOut: {
+            /**
+             * Dates
+             * @description Fechas (AAAA-MM-DD).
+             */
+            dates: string[];
+            /**
+             * Values
+             * @description Valores (null si no hay dato o no es finito).
+             */
+            values: (number | null)[];
+        };
+        /**
+         * SeriesQueryIn
+         * @description Referencia a una serie: por instantánea de la caché o por proveedor + rango.
+         */
+        SeriesQueryIn: {
+            /**
+             * Provider
+             * @description Proveedor (p. ej. «yahoo», «csv», «synthetic»).
+             */
+            provider: string;
+            /**
+             * Symbol
+             * @description Símbolo.
+             */
+            symbol: string;
+            /**
+             * Snapshot Id
+             * @description Instantánea de la caché. Si se indica, se usa SOLO la caché (reproducción exacta, nunca descarga).
+             */
+            snapshot_id?: string | null;
+            /**
+             * Start
+             * @description Inicio (AAAA-MM-DD). Obligatorio sin snapshot_id; con él, recorta.
+             */
+            start?: string | null;
+            /**
+             * End
+             * @description Fin (AAAA-MM-DD). Obligatorio sin snapshot_id; con él, recorta.
+             */
+            end?: string | null;
+        };
+        /**
+         * SeriesRef
+         * @description Referencia a una serie: instantánea de la caché o proveedor + símbolo + rango.
+         */
+        SeriesRef: {
+            /**
+             * Provider
+             * @description Proveedor de datos (p. ej. «yahoo», «csv», «synthetic»).
+             */
+            provider: string;
+            /**
+             * Symbol
+             * @description Símbolo de la serie en el proveedor (p. ej. «KO», «^GSPC», «SINT-COI-A»).
+             */
+            symbol: string;
+            /**
+             * Snapshot Id
+             * @description Instantánea de la caché local. Si se indica, se usa exactamente esa instantánea, sin red (reproducción exacta). Las respuestas devuelven la configuración ya fijada.
+             */
+            snapshot_id?: string | null;
+            /**
+             * Start
+             * @description Inicio (AAAA-MM-DD). Obligatorio sin snapshot_id; con él, recorta la instantánea.
+             */
+            start?: string | null;
+            /**
+             * End
+             * @description Fin (AAAA-MM-DD). Obligatorio sin snapshot_id; con él, recorta la instantánea.
+             */
+            end?: string | null;
+        };
+        /**
+         * SeriesRefIn
+         * @description Referencia a una serie: instantánea de la caché o proveedor + símbolo + rango.
+         */
+        SeriesRefIn: {
+            /**
+             * Provider
+             * @description Proveedor de datos (p. ej. «yahoo», «csv», «synthetic»).
+             */
+            provider: string;
+            /**
+             * Symbol
+             * @description Símbolo de la serie en el proveedor (p. ej. «KO», «^GSPC», «SINT-COI-A»).
+             */
+            symbol: string;
+            /**
+             * Snapshot Id
+             * @description Instantánea de la caché local. Si se indica, se usa exactamente esa instantánea, sin red (reproducción exacta). Las respuestas devuelven la configuración ya fijada.
+             */
+            snapshot_id?: string | null;
+            /**
+             * Start
+             * @description Inicio (AAAA-MM-DD). Obligatorio sin snapshot_id; con él, recorta la instantánea.
+             */
+            start?: string | null;
+            /**
+             * End
+             * @description Fin (AAAA-MM-DD). Obligatorio sin snapshot_id; con él, recorta la instantánea.
+             */
+            end?: string | null;
+        };
+        /**
+         * SeriesValidationOut
+         * @description Resultado de la limpieza de una serie (nunca se rellenan fechas ni valores).
+         */
+        SeriesValidationOut: {
+            /**
+             * Symbol
+             * @description Símbolo de la serie.
+             */
+            symbol: string;
+            /**
+             * N Raw
+             * @description Observaciones recibidas.
+             */
+            n_raw: number;
+            /**
+             * N Clean
+             * @description Observaciones tras la limpieza (sin duplicados ni faltantes).
+             */
+            n_clean: number;
+            /**
+             * Unsorted
+             * @description True si las fechas no estaban en orden cronológico.
+             * @default false
+             */
+            unsorted?: boolean;
+            /**
+             * Duplicates Removed
+             * @description Fechas duplicadas eliminadas (se conserva la última).
+             * @default 0
+             */
+            duplicates_removed?: number;
+            /**
+             * Duplicate Dates
+             * @description Fechas que estaban duplicadas.
+             * @default []
+             */
+            duplicate_dates?: string[];
+            /**
+             * Missing Values
+             * @description Precios faltantes (se eliminan; nunca se rellenan).
+             * @default 0
+             */
+            missing_values?: number;
+            /**
+             * Missing Dates
+             * @description Fechas con precio faltante.
+             * @default []
+             */
+            missing_dates?: string[];
+            /**
+             * Non Positive
+             * @description Precios menores o iguales a cero.
+             * @default 0
+             */
+            non_positive?: number;
+            /**
+             * Non Positive Dates
+             * @description Fechas con precio ≤ 0.
+             * @default []
+             */
+            non_positive_dates?: string[];
+            /**
+             * Suspicious Jumps
+             * @description Fechas con saltos sospechosos (posible error de ajuste).
+             * @default []
+             */
+            suspicious_jumps?: string[];
+            /**
+             * Crypto Gaps
+             * @description Fechas que faltan en una serie cripto (calendario de 7 días).
+             * @default []
+             */
+            crypto_gaps?: string[];
+            /**
+             * Issues
+             * @description Incidencias de la serie.
+             * @default []
+             */
+            issues?: components["schemas"]["ValidationIssueOut"][];
+        };
+        /**
+         * Severity
+         * @description Severidad de una incidencia.
+         * @enum {string}
+         */
+        Severity: "info" | "advertencia" | "error";
+        /**
+         * Side
+         * @description Lado de la posición en el spread.
+         * @enum {string}
+         */
+        Side: "largo_spread" | "corto_spread";
+        /**
+         * SimulateRequest
+         * @description Parámetros de la simulación SINTÉTICA de un proceso OU.
+         * @example {
+         *       "horizon": 252,
+         *       "lam": 0.05,
+         *       "mu": 0,
+         *       "n_paths": 200,
+         *       "paths_returned": 50,
+         *       "seed": 42,
+         *       "sigma": 0.02,
+         *       "x0": 0.1
+         *     }
+         */
+        SimulateRequest: {
+            /**
+             * Lam
+             * @description λ: velocidad de reversión (1/día de negociación). Vida media = ln(2)/λ.
+             */
+            lam: number;
+            /**
+             * Mu
+             * @description μ: nivel de referencia del proceso.
+             * @default 0
+             */
+            mu?: number;
+            /**
+             * Sigma
+             * @description σ: volatilidad (unidades del spread por √día).
+             */
+            sigma: number;
+            /**
+             * X0
+             * @description X₀: valor inicial. Debe ser distinto de μ (se mide el tiempo hasta cruzar μ).
+             */
+            x0: number;
+            /**
+             * Horizon
+             * @description Horizonte en días de negociación (de 1 a 2520).
+             * @default 252
+             */
+            horizon?: number;
+            /**
+             * N Paths
+             * @description Trayectorias simuladas (de 1 a 500); todas entran en las estadísticas.
+             * @default 200
+             */
+            n_paths?: number;
+            /**
+             * Seed
+             * @description Semilla (entero ≥ 0): misma semilla, mismas trayectorias.
+             * @default 42
+             */
+            seed?: number;
+            /**
+             * Paths Returned
+             * @description Trayectorias que se devuelven para dibujar (de 0 a 100, y como máximo n_paths). No cambia las estadísticas, que usan todas las trayectorias. Cada trayectoria tiene horizon + 1 puntos: con el horizonte máximo, 100 trayectorias ocupan unos 5 MB de JSON (la respuesta se comprime si el cliente lo acepta).
+             * @default 50
+             */
+            paths_returned?: number;
+        };
+        /**
+         * SimulationOut
+         * @description Simulación SINTÉTICA de un proceso OU con la transición exacta.
+         */
+        SimulationOut: {
+            /**
+             * Disclaimer
+             * @description Aviso educativo obligatorio.
+             * @default Herramienta educativa. No constituye asesoría de inversión. Resultados históricos y simulados no garantizan resultados futuros.
+             */
+            disclaimer?: string;
+            /**
+             * Synthetic
+             * @description Siempre True: la simulación es SINTÉTICA.
+             * @default true
+             */
+            synthetic?: boolean;
+            /**
+             * Label
+             * @description Etiqueta permanente: «SINTÉTICO».
+             * @default SINTÉTICO
+             */
+            label?: string;
+            /**
+             * Lam
+             * @description λ usado.
+             */
+            lam: number;
+            /**
+             * Mu
+             * @description μ usado.
+             */
+            mu: number;
+            /**
+             * Sigma
+             * @description σ usado.
+             */
+            sigma: number;
+            /**
+             * X0
+             * @description X₀ usado.
+             */
+            x0: number;
+            /**
+             * Horizon
+             * @description Horizonte en días de negociación.
+             */
+            horizon: number;
+            /**
+             * N Paths
+             * @description Trayectorias simuladas (todas usadas en las estadísticas).
+             */
+            n_paths: number;
+            /**
+             * Seed
+             * @description Semilla.
+             */
+            seed: number;
+            /**
+             * Time Unit
+             * @description Unidad de tiempo.
+             * @default día de negociación
+             */
+            time_unit?: string;
+            /**
+             * Sigma Eq
+             * @description σ_eq = σ/√(2λ): desviación estacionaria.
+             */
+            sigma_eq: number | null;
+            /**
+             * Half Life Theoretical
+             * @description Vida media teórica ln(2)/λ.
+             */
+            half_life_theoretical: number | null;
+            /**
+             * Half Life Empirical
+             * @description Vida media empírica: primer h en que la media de las trayectorias cae a la mitad de (X₀ − μ); null si no ocurre dentro del horizonte.
+             */
+            half_life_empirical: number | null;
+            /**
+             * Time Grid
+             * @description Instantes 0..horizonte.
+             */
+            time_grid: (number | null)[];
+            /**
+             * Paths
+             * @description Trayectorias devueltas para dibujar (las primeras n_paths_returned).
+             */
+            paths: (number | null)[][];
+            /**
+             * N Paths Returned
+             * @description Número de trayectorias devueltas en «paths».
+             */
+            n_paths_returned: number;
+            /**
+             * Paths Note
+             * @description Explicación del recorte de trayectorias.
+             */
+            paths_note: string;
+            /**
+             * Mean Empirical
+             * @description Media de TODAS las trayectorias.
+             */
+            mean_empirical: (number | null)[];
+            /**
+             * Mean Theoretical
+             * @description E[X_t] = μ + (X₀ − μ)e^{−λt}.
+             */
+            mean_theoretical: (number | null)[];
+            /**
+             * Band Lower Theoretical
+             * @description Media condicional − 2 desviaciones estándar condicionales.
+             */
+            band_lower_theoretical: (number | null)[];
+            /**
+             * Band Upper Theoretical
+             * @description Media condicional + 2 desviaciones estándar condicionales.
+             */
+            band_upper_theoretical: (number | null)[];
+            /**
+             * Stationary Lower
+             * @description μ − 2·σ_eq.
+             */
+            stationary_lower: (number | null)[];
+            /**
+             * Stationary Upper
+             * @description μ + 2·σ_eq.
+             */
+            stationary_upper: (number | null)[];
+            /**
+             * Crossing Times
+             * @description Tiempo hasta cruzar μ por trayectoria (null si no cruzó).
+             */
+            crossing_times: (number | null)[];
+            /**
+             * Crossing Time Median
+             * @description Mediana del tiempo de cruce (null si la mitad o más no cruzó).
+             */
+            crossing_time_median: number | null;
+            /** @description Histograma del tiempo hasta cruzar μ. */
+            crossing_hist: components["schemas"]["HistogramOut"];
+            /**
+             * N Not Crossed
+             * @description Trayectorias que no cruzaron μ dentro del horizonte.
+             */
+            n_not_crossed: number;
+            /**
+             * Notes
+             * @description Notas en español (sesgo del cruce discreto, bandas…).
+             */
+            notes: string[];
+        };
+        /**
+         * SplitConfig
+         * @description Proporciones de la división cronológica (deben sumar 1).
+         */
+        SplitConfig: {
+            /**
+             * Train
+             * @description Fracción de formación (por defecto 0,6): selección, α, β y OU.
+             * @default 0.6
+             */
+            train?: number;
+            /**
+             * Validation
+             * @description Fracción de validación (por defecto 0,2): ajuste de umbrales.
+             * @default 0.2
+             */
+            validation?: number;
+            /**
+             * Test
+             * @description Fracción de prueba (por defecto 0,2): se evalúa UNA vez, solo dentro de un estudio. Las tres fracciones deben sumar 1.
+             * @default 0.2
+             */
+            test?: number;
+        };
+        /**
+         * SplitConfigIn
+         * @description Proporciones de la división cronológica (deben sumar 1).
+         */
+        SplitConfigIn: {
+            /**
+             * Train
+             * @description Fracción de formación (por defecto 0,6): selección, α, β y OU.
+             * @default 0.6
+             */
+            train?: number;
+            /**
+             * Validation
+             * @description Fracción de validación (por defecto 0,2): ajuste de umbrales.
+             * @default 0.2
+             */
+            validation?: number;
+            /**
+             * Test
+             * @description Fracción de prueba (por defecto 0,2): se evalúa UNA vez, solo dentro de un estudio. Las tres fracciones deben sumar 1.
+             * @default 0.2
+             */
+            test?: number;
+        };
+        /**
+         * SpreadType
+         * @description Tipo de spread: logarítmico o en precios.
+         * @enum {string}
+         */
+        SpreadType: "log" | "precio";
+        /**
+         * StrategyParams
+         * @description Parámetros de la estrategia (sección 7.1).
+         */
+        StrategyParams: {
+            /**
+             * Entry Z
+             * @description Entrada cuando |z| supera este umbral
+             * @default 2
+             */
+            entry_z?: number;
+            /**
+             * Exit Z
+             * @description Salida normal al volver a este nivel
+             * @default 0.5
+             */
+            exit_z?: number;
+            /**
+             * Stop Z
+             * @description Stop-loss en z
+             * @default 3.5
+             */
+            stop_z?: number;
+            /**
+             * Stop Loss Pct
+             * @description Stop monetario: fracción del capital asignado al par
+             * @default 0.05
+             */
+            stop_loss_pct?: number;
+            /**
+             * Max Holding Mult
+             * @description Tiempo máximo = mult × vida media
+             * @default 3
+             */
+            max_holding_mult?: number;
+            /**
+             * Max Holding Min
+             * @description Mínimo del tiempo máximo, en observaciones
+             * @default 5
+             */
+            max_holding_min?: number;
+            /**
+             * Max Holding Override
+             * @description Fija el tiempo máximo (ignora la vida media)
+             */
+            max_holding_override?: number | null;
+            /**
+             * Cooldown Bars
+             * @description Enfriamiento tras un stop, en observaciones
+             * @default 5
+             */
+            cooldown_bars?: number;
+            /**
+             * Rearm
+             * @description Tras stop o tiempo máximo, exigir que z vuelva dentro de ±entrada
+             * @default true
+             */
+            rearm?: boolean;
+            /**
+             * Initial Capital
+             * @description Capital inicial asignado al par (por defecto 10.000, en su moneda).
+             * @default 10000
+             */
+            initial_capital?: number;
+            /**
+             * Gross Exposure Target
+             * @description Exposición bruta objetivo / capital
+             * @default 1
+             */
+            gross_exposure_target?: number;
+            /**
+             * Max Leverage
+             * @description Exposición bruta máxima / capital
+             * @default 2
+             */
+            max_leverage?: number;
+            /**
+             * Allow Short
+             * @description Permitir ventas en corto (por defecto sí). Sin cortos, las señales que exigen vender una pierna se registran como «señal no ejecutable».
+             * @default true
+             */
+            allow_short?: boolean;
+            /**
+             * Integer Units
+             * @description Redondear cantidades a enteros (hacia cero)
+             * @default false
+             */
+            integer_units?: boolean;
+            /**
+             * Zscore Mode
+             * @description «fijo» (por defecto: μ y σ_eq fijos de formación) o «movil» (solo comparación pedagógica).
+             * @default fijo
+             * @enum {string}
+             */
+            zscore_mode?: "fijo" | "movil";
+            /**
+             * Rolling Window
+             * @description Ventana del z móvil (solo con zscore_mode = «movil»).
+             * @default 63
+             */
+            rolling_window?: number;
+        };
+        /**
+         * StrategyParamsIn
+         * @description Parámetros de la estrategia (sección 7.1).
+         */
+        StrategyParamsIn: {
+            /**
+             * Entry Z
+             * @description Entrada cuando |z| supera este umbral
+             * @default 2
+             */
+            entry_z?: number;
+            /**
+             * Exit Z
+             * @description Salida normal al volver a este nivel
+             * @default 0.5
+             */
+            exit_z?: number;
+            /**
+             * Stop Z
+             * @description Stop-loss en z
+             * @default 3.5
+             */
+            stop_z?: number;
+            /**
+             * Stop Loss Pct
+             * @description Stop monetario: fracción del capital asignado al par
+             * @default 0.05
+             */
+            stop_loss_pct?: number;
+            /**
+             * Max Holding Mult
+             * @description Tiempo máximo = mult × vida media
+             * @default 3
+             */
+            max_holding_mult?: number;
+            /**
+             * Max Holding Min
+             * @description Mínimo del tiempo máximo, en observaciones
+             * @default 5
+             */
+            max_holding_min?: number;
+            /**
+             * Max Holding Override
+             * @description Fija el tiempo máximo (ignora la vida media)
+             */
+            max_holding_override?: number | null;
+            /**
+             * Cooldown Bars
+             * @description Enfriamiento tras un stop, en observaciones
+             * @default 5
+             */
+            cooldown_bars?: number;
+            /**
+             * Rearm
+             * @description Tras stop o tiempo máximo, exigir que z vuelva dentro de ±entrada
+             * @default true
+             */
+            rearm?: boolean;
+            /**
+             * Initial Capital
+             * @description Capital inicial asignado al par (por defecto 10.000, en su moneda).
+             * @default 10000
+             */
+            initial_capital?: number;
+            /**
+             * Gross Exposure Target
+             * @description Exposición bruta objetivo / capital
+             * @default 1
+             */
+            gross_exposure_target?: number;
+            /**
+             * Max Leverage
+             * @description Exposición bruta máxima / capital
+             * @default 2
+             */
+            max_leverage?: number;
+            /**
+             * Allow Short
+             * @description Permitir ventas en corto (por defecto sí). Sin cortos, las señales que exigen vender una pierna se registran como «señal no ejecutable».
+             * @default true
+             */
+            allow_short?: boolean;
+            /**
+             * Integer Units
+             * @description Redondear cantidades a enteros (hacia cero)
+             * @default false
+             */
+            integer_units?: boolean;
+            /**
+             * Zscore Mode
+             * @description «fijo» (por defecto: μ y σ_eq fijos de formación) o «movil» (solo comparación pedagógica).
+             * @default fijo
+             * @enum {string}
+             */
+            zscore_mode?: "fijo" | "movil";
+            /**
+             * Rolling Window
+             * @description Ventana del z móvil (solo con zscore_mode = «movil»).
+             * @default 63
+             */
+            rolling_window?: number;
+        };
+        /**
+         * StrategyPatch
+         * @description Cambios de la estrategia: solo los campos enviados; los demás conservan su valor.
+         */
+        StrategyPatch: {
+            /**
+             * Entry Z
+             * @description Entrada cuando |z| supera este umbral
+             */
+            entry_z?: number | null;
+            /**
+             * Exit Z
+             * @description Salida normal al volver a este nivel
+             */
+            exit_z?: number | null;
+            /**
+             * Stop Z
+             * @description Stop-loss en z
+             */
+            stop_z?: number | null;
+            /**
+             * Stop Loss Pct
+             * @description Stop monetario: fracción del capital asignado al par
+             */
+            stop_loss_pct?: number | null;
+            /**
+             * Max Holding Mult
+             * @description Tiempo máximo = mult × vida media
+             */
+            max_holding_mult?: number | null;
+            /**
+             * Max Holding Min
+             * @description Mínimo del tiempo máximo, en observaciones
+             */
+            max_holding_min?: number | null;
+            /**
+             * Max Holding Override
+             * @description Fija el tiempo máximo (ignora la vida media)
+             */
+            max_holding_override?: number | null;
+            /**
+             * Cooldown Bars
+             * @description Enfriamiento tras un stop, en observaciones
+             */
+            cooldown_bars?: number | null;
+            /**
+             * Rearm
+             * @description Tras stop o tiempo máximo, exigir que z vuelva dentro de ±entrada
+             */
+            rearm?: boolean | null;
+            /**
+             * Initial Capital
+             * @description Capital inicial asignado al par (por defecto 10.000, en su moneda).
+             */
+            initial_capital?: number | null;
+            /**
+             * Gross Exposure Target
+             * @description Exposición bruta objetivo / capital
+             */
+            gross_exposure_target?: number | null;
+            /**
+             * Max Leverage
+             * @description Exposición bruta máxima / capital
+             */
+            max_leverage?: number | null;
+            /**
+             * Allow Short
+             * @description Permitir ventas en corto (por defecto sí). Sin cortos, las señales que exigen vender una pierna se registran como «señal no ejecutable».
+             */
+            allow_short?: boolean | null;
+            /**
+             * Integer Units
+             * @description Redondear cantidades a enteros (hacia cero)
+             */
+            integer_units?: boolean | null;
+            /**
+             * Zscore Mode
+             * @description «fijo» (por defecto: μ y σ_eq fijos de formación) o «movil» (solo comparación pedagógica).
+             */
+            zscore_mode?: ("fijo" | "movil") | null;
+            /**
+             * Rolling Window
+             * @description Ventana del z móvil (solo con zscore_mode = «movil»).
+             */
+            rolling_window?: number | null;
+        };
+        /**
+         * StudyChange
+         * @description Cambio de configuración registrado en un estudio.
+         */
+        StudyChange: {
+            /**
+             * At
+             * Format: date-time
+             * @description Fecha y hora del cambio (UTC)
+             */
+            at: string;
+            /**
+             * Fields
+             * @description Campos modificados (p. ej. strategy.entry_z)
+             */
+            fields: string[];
+            /**
+             * Hash Before
+             * @description Hash de la configuración guardada antes del cambio
+             */
+            hash_before: string;
+            /**
+             * Hash After
+             * @description Hash de la configuración guardada después del cambio
+             */
+            hash_after: string;
+            /**
+             * After Test
+             * @description True si el cambio se hizo después de ver la prueba
+             */
+            after_test: boolean;
+            /**
+             * Test Hash After
+             * @description Hash de la nueva configuración CON la prueba incluida (el que registra test_history); solo en cambios hechos después de ver la prueba
+             */
+            test_hash_after?: string | null;
+        };
+        /**
+         * StudyCreate
+         * @description Configuración a congelar y nombre opcional del estudio.
+         */
+        StudyCreate: {
+            /** @description Configuración del par (include_test debe ser false: la prueba se ejecuta después, una sola vez, con POST /api/studies/{id}/test). */
+            config: components["schemas"]["RunConfigIn"];
+            /**
+             * Name
+             * @description Nombre del estudio (por defecto «A / B»).
+             * @default
+             */
+            name?: string;
+        };
+        /**
+         * StudyDocOut
+         * @description Estudio guardado en data/studies/ (sobrevive a reinicios): configuración congelada, cada ejecución de la prueba y cada cambio de configuración.
+         */
+        StudyDocOut: {
+            /**
+             * Id
+             * @description Identificador del estudio (32 caracteres hexadecimales)
+             */
+            id: string;
+            /**
+             * Name
+             * @description Nombre del estudio
+             */
+            name: string;
+            /**
+             * Created At
+             * Format: date-time
+             * @description Creación (UTC)
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             * @description Última modificación (UTC)
+             */
+            updated_at: string;
+            /** @description Configuración congelada: instantáneas de datos y fechas de corte fijas; los parámetros solo cambian con PUT /api/studies/{id}/config (y quedan registrados) */
+            config: components["schemas"]["RunConfig"];
+            /**
+             * Test Runs
+             * @description Ejecuciones registradas de la prueba
+             */
+            test_runs?: components["schemas"]["StudyTestRun"][];
+            /**
+             * Changes
+             * @description Cambios de configuración registrados
+             */
+            changes?: components["schemas"]["StudyChange"][];
+            /**
+             * Contaminated
+             * @description True si la prueba está contaminada (marca permanente)
+             * @default false
+             */
+            contaminated?: boolean;
+            /**
+             * Contamination Reason
+             * @description Motivo de la contaminación, en español
+             */
+            contamination_reason?: string | null;
+        };
+        /**
+         * StudyOut
+         * @description Estudio con el estado de su prueba.
+         */
+        StudyOut: {
+            /**
+             * Disclaimer
+             * @description Aviso educativo obligatorio.
+             * @default Herramienta educativa. No constituye asesoría de inversión. Resultados históricos y simulados no garantizan resultados futuros.
+             */
+            disclaimer?: string;
+            /**
+             * Synthetic
+             * @description True si algún dato usado es SINTÉTICO.
+             * @default false
+             */
+            synthetic?: boolean;
+            /** @description HISTORICO o SINTETICO (datos del estudio). */
+            data_origin: components["schemas"]["DataOrigin"];
+            /** @description Estudio completo. */
+            study: components["schemas"]["StudyDocOut"];
+            /**
+             * Test Viewed
+             * @description True si la prueba ya se ejecutó (y se vio).
+             */
+            test_viewed: boolean;
+            /**
+             * Contaminated
+             * @description True si la prueba está contaminada (permanente).
+             */
+            contaminated: boolean;
+            /**
+             * Contamination Reason
+             * @description Motivo de la contaminación.
+             */
+            contamination_reason?: string | null;
+            /**
+             * Contamination Text
+             * @description Estado de la prueba explicado en español.
+             */
+            contamination_text: string;
+            /**
+             * Warning
+             * @description Aviso tras un cambio hecho después de ver la prueba.
+             */
+            warning?: string | null;
+            /**
+             * Note
+             * @description Regla de la prueba fuera de muestra.
+             * @default La prueba fuera de muestra se ejecuta solo dentro de un estudio, con la configuración congelada. Ver la prueba y después cambiar cualquier parámetro (umbrales, costes o análisis) marca el estudio como «prueba contaminada» de forma permanente, también en las exportaciones: sus resultados dejan de ser una evaluación fuera de muestra.
+             */
+            note?: string;
+        };
+        /**
+         * StudySummaryOut
+         * @description Resumen de un estudio para listados.
+         */
+        StudySummaryOut: {
+            /**
+             * Id
+             * @description Identificador del estudio.
+             */
+            id: string;
+            /**
+             * Name
+             * @description Nombre del estudio.
+             */
+            name: string;
+            /**
+             * Symbols
+             * @description Símbolos [A, B] del par.
+             */
+            symbols: string[];
+            /**
+             * Created At
+             * Format: date-time
+             * @description Creación (UTC).
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             * @description Última modificación (UTC).
+             */
+            updated_at: string;
+            /**
+             * Test Viewed
+             * @description True si la prueba ya se ejecutó.
+             */
+            test_viewed: boolean;
+            /**
+             * Contaminated
+             * @description True si la prueba está contaminada.
+             */
+            contaminated: boolean;
+            /**
+             * Synthetic
+             * @description True si el estudio usa datos SINTÉTICOS.
+             */
+            synthetic: boolean;
+            /** @description HISTORICO o SINTETICO. */
+            data_origin: components["schemas"]["DataOrigin"];
+        };
+        /**
+         * StudyTestOut
+         * @description Resultado de ejecutar la prueba de un estudio.
+         */
+        StudyTestOut: {
+            /**
+             * Disclaimer
+             * @description Aviso educativo obligatorio.
+             * @default Herramienta educativa. No constituye asesoría de inversión. Resultados históricos y simulados no garantizan resultados futuros.
+             */
+            disclaimer?: string;
+            /**
+             * Synthetic
+             * @description True si algún dato usado es SINTÉTICO.
+             * @default false
+             */
+            synthetic?: boolean;
+            /** @description HISTORICO o SINTETICO (datos del estudio). */
+            data_origin: components["schemas"]["DataOrigin"];
+            /** @description Estudio actualizado (con la ejecución registrada). */
+            study: components["schemas"]["StudyOut"];
+            /** @description Backtest con los segmentos de formación, validación y PRUEBA. */
+            backtest: components["schemas"]["BacktestOut"];
+            /**
+             * Contaminated
+             * @description True si la prueba está contaminada.
+             */
+            contaminated: boolean;
+            /**
+             * Contamination Text
+             * @description Texto veraz sobre el estado de la prueba.
+             */
+            contamination_text: string;
+        };
+        /**
+         * StudyTestRun
+         * @description Ejecución registrada de la prueba fuera de muestra.
+         */
+        StudyTestRun: {
+            /**
+             * At
+             * Format: date-time
+             * @description Fecha y hora de la ejecución (UTC)
+             */
+            at: string;
+            /**
+             * Config Hash
+             * @description Hash de la configuración con la que se ejecutó
+             */
+            config_hash: string;
+            /**
+             * Source
+             * @description prueba: ejecución pedida; exportacion: ejecución al exportar con una configuración nueva; run_config: ejecución anterior importada del test_history del run_config.json; otro_estudio: ejecución de otro estudio del mismo par con un periodo de prueba que se solapa
+             * @default prueba
+             * @enum {string}
+             */
+            source?: "prueba" | "exportacion" | "run_config" | "otro_estudio";
+            /**
+             * Study Id
+             * @description Estudio donde se ejecutó (solo para source = otro_estudio)
+             */
+            study_id?: string | null;
+        };
+        /**
+         * StudyUpdate
+         * @description Cambios de parámetros (los datos del par y la división no cambian).
+         * @example {
+         *       "strategy": {
+         *         "entry_z": 2.5
+         *       }
+         *     }
+         */
+        StudyUpdate: {
+            /** @description Cambios de la estrategia. */
+            strategy?: components["schemas"]["StrategyPatch"] | null;
+            /** @description Cambios de los costes. */
+            costs?: components["schemas"]["CostsPatch"] | null;
+            /** @description Cambios del análisis. */
+            analysis?: components["schemas"]["AnalysisPatch"] | null;
+        };
+        /**
+         * SymbolErrorOut
+         * @description Error de un símbolo que no se pudo cargar (los demás sí se cargaron).
+         */
+        SymbolErrorOut: {
+            /**
+             * Symbol
+             * @description Símbolo que no se pudo cargar.
+             */
+            symbol: string;
+            /**
+             * Status
+             * @description Código HTTP que tendría este error por sí solo.
+             */
+            status: number;
+            /** @description Error en español (code, message, details). */
+            error: components["schemas"]["ErrorBody"];
+        };
+        /**
+         * SyntheticOut
+         * @description Par SINTÉTICO generado y guardado en la caché.
+         */
+        SyntheticOut: {
+            /**
+             * Disclaimer
+             * @description Aviso educativo obligatorio.
+             * @default Herramienta educativa. No constituye asesoría de inversión. Resultados históricos y simulados no garantizan resultados futuros.
+             */
+            disclaimer?: string;
+            /**
+             * Synthetic
+             * @description Siempre True: datos SINTÉTICOS.
+             * @default true
+             */
+            synthetic?: boolean;
+            /**
+             * Label
+             * @description Etiqueta permanente: «SINTÉTICO».
+             * @default SINTÉTICO
+             */
+            label?: string;
+            /** @description Serie A (con snapshot_id en la caché). */
+            a: components["schemas"]["SeriesMetaOut"];
+            /** @description Serie B (con snapshot_id en la caché). */
+            b: components["schemas"]["SeriesMetaOut"];
+            /** @description Escenario generado. */
+            scenario: components["schemas"]["SyntheticScenario"];
+            /**
+             * Scenario Label
+             * @description Nombre del escenario en español.
+             */
+            scenario_label: string;
+            /**
+             * Params
+             * @description Parámetros efectivos (con los del escenario).
+             */
+            params: {
+                [key: string]: unknown;
+            };
+            /**
+             * Note
+             * @description Explicación en español.
+             */
+            note: string;
+        };
+        /**
+         * SyntheticRequest
+         * @description Parámetros del generador SINTÉTICO (los no indicados toman el valor del escenario).
+         */
+        SyntheticRequest: {
+            /**
+             * @description Escenario: cointegrado, cointegrado_baja_correlacion, correlado_no_cointegrado, independientes.
+             * @default cointegrado
+             */
+            scenario?: components["schemas"]["SyntheticScenario"];
+            /**
+             * N Obs
+             * @description Observaciones (días hábiles).
+             * @default 1500
+             */
+            n_obs?: number;
+            /**
+             * Start
+             * Format: date
+             * @description Primera fecha (lunes a viernes), entre 1900-01-01 y 2100-12-31.
+             * @default 2018-01-01
+             */
+            start?: string;
+            /**
+             * Seed
+             * @description Semilla (entero ≥ 0): reproducible.
+             * @default 7
+             */
+            seed?: number;
+            /**
+             * Alpha
+             * @description α de la relación log A = α + β·log B + X.
+             * @default 0
+             */
+            alpha?: number;
+            /**
+             * Beta
+             * @description β de la relación de cointegración.
+             * @default 1
+             */
+            beta?: number;
+            /**
+             * Ou Lambda
+             * @description λ del spread OU (1/día); vida media ln2/λ.
+             * @default 0.1
+             */
+            ou_lambda?: number;
+            /**
+             * Ou Mu
+             * @description μ del spread OU.
+             * @default 0
+             */
+            ou_mu?: number;
+            /**
+             * Ou Sigma
+             * @description σ del spread OU.
+             * @default 0.01
+             */
+            ou_sigma?: number;
+            /**
+             * X0
+             * @description Valor inicial del spread (por defecto μ).
+             */
+            x0?: number | null;
+            /**
+             * B Drift
+             * @description Deriva diaria de log B.
+             * @default 0.0002
+             */
+            b_drift?: number;
+            /**
+             * B Vol
+             * @description Volatilidad diaria de B.
+             * @default 0.01
+             */
+            b_vol?: number;
+            /**
+             * A Drift
+             * @description Deriva de log A (escenarios no cointegrados).
+             * @default 0.0002
+             */
+            a_drift?: number;
+            /**
+             * A Vol
+             * @description Volatilidad de A (no cointegrados).
+             * @default 0.01
+             */
+            a_vol?: number;
+            /**
+             * Rho
+             * @description Correlación de los incrementos (correlado no cointegrado).
+             * @default 0.9
+             */
+            rho?: number;
+            /**
+             * B Start Price
+             * @description Precio inicial de B.
+             * @default 100
+             */
+            b_start_price?: number;
+            /**
+             * A Start Price
+             * @description Precio inicial de A (no cointegrados).
+             * @default 100
+             */
+            a_start_price?: number;
+        };
+        /**
+         * SyntheticScenario
+         * @description Escenario del generador SINTÉTICO.
+         * @enum {string}
+         */
+        SyntheticScenario: "cointegrado" | "cointegrado_baja_correlacion" | "correlado_no_cointegrado" | "independientes";
+        /**
+         * Trade
+         * @description Operación del backtest (las dos piernas), con su PnL y sus costes.
+         */
+        Trade: {
+            /**
+             * Trade Id
+             * @description Número de la operación dentro del segmento.
+             */
+            trade_id: number;
+            /** @description «largo_spread» (largo A, corto β·B) o «corto_spread» (corto A, largo β·B). */
+            side: components["schemas"]["Side"];
+            /**
+             * Entry Signal Date
+             * Format: date
+             * @description Fecha de la señal de entrada (cierre de t).
+             */
+            entry_signal_date: string;
+            /**
+             * Entry Date
+             * Format: date
+             * @description Fecha de ejecución de la entrada (cierre de t+1).
+             */
+            entry_date: string;
+            /**
+             * Entry Z
+             * @description z en el cierre de la señal de entrada.
+             */
+            entry_z: number;
+            /**
+             * Exit Signal Date
+             * @description Fecha de la señal de salida (null si sigue abierta).
+             */
+            exit_signal_date?: string | null;
+            /**
+             * Exit Date
+             * @description Fecha de ejecución de la salida (null si sigue abierta).
+             */
+            exit_date?: string | null;
+            /**
+             * Exit Z
+             * @description z en el cierre de la señal de salida.
+             */
+            exit_z?: number | null;
+            /** @description Condición de salida aplicada (según la prioridad de la sección 7.5). */
+            exit_reason?: components["schemas"]["ExitReason"] | null;
+            /**
+             * Active Exit Conditions
+             * @description Todas las condiciones de salida activas en la señal.
+             * @default []
+             */
+            active_exit_conditions?: components["schemas"]["ExitReason"][];
+            /**
+             * Bars Held
+             * @description Días de negociación con la posición abierta.
+             * @default 0
+             */
+            bars_held?: number;
+            /**
+             * Q Y
+             * @description Cantidad de la pierna A (positiva = larga, negativa = corta).
+             */
+            q_y: number;
+            /**
+             * Q X
+             * @description Cantidad de la pierna B (positiva = larga, negativa = corta).
+             */
+            q_x: number;
+            /**
+             * Price Y Entry
+             * @description Precio de ejecución de la pierna A en la entrada.
+             */
+            price_y_entry: number;
+            /**
+             * Price X Entry
+             * @description Precio de ejecución de la pierna B en la entrada.
+             */
+            price_x_entry: number;
+            /**
+             * Price Y Exit
+             * @description Precio de ejecución de la pierna A en la salida.
+             */
+            price_y_exit?: number | null;
+            /**
+             * Price X Exit
+             * @description Precio de ejecución de la pierna B en la salida.
+             */
+            price_x_exit?: number | null;
+            /**
+             * Gross Pnl
+             * @description PnL bruto de la operación (antes de costes).
+             * @default 0
+             */
+            gross_pnl?: number;
+            /**
+             * Commission
+             * @description Comisiones pagadas.
+             * @default 0
+             */
+            commission?: number;
+            /**
+             * Slippage
+             * @description Coste de bid-ask / slippage.
+             * @default 0
+             */
+            slippage?: number;
+            /**
+             * Borrow
+             * @description Coste de préstamo de los cortos.
+             * @default 0
+             */
+            borrow?: number;
+            /**
+             * Financing
+             * @description Coste de financiación del apalancamiento.
+             * @default 0
+             */
+            financing?: number;
+            /**
+             * Total Costs
+             * @description Costes totales de la operación.
+             * @default 0
+             */
+            total_costs?: number;
+            /**
+             * Net Pnl
+             * @description PnL neto = bruto − costes.
+             * @default 0
+             */
+            net_pnl?: number;
+            /**
+             * Return On Capital
+             * @description PnL neto / capital inicial del par.
+             * @default 0
+             */
+            return_on_capital?: number;
+            /**
+             * Notional Traded
+             * @description Nocional operado (entrada, salida y ajustes).
+             * @default 0
+             */
+            notional_traded?: number;
+            /**
+             * Open At End
+             * @description True si la operación seguía abierta al final del segmento.
+             * @default false
+             */
+            open_at_end?: boolean;
+        };
+        /**
+         * UnitRootTest
+         * @description Prueba de raíz unitaria (ADF) o de estacionariedad (KPSS).
+         */
+        UnitRootTest: {
+            /**
+             * Test
+             * @description Prueba: «ADF» (H0: raíz unitaria) o «KPSS» (H0: estacionaria).
+             * @enum {string}
+             */
+            test: "ADF" | "KPSS";
+            /**
+             * Series
+             * @description Serie probada: «niveles» o «diferencias».
+             * @enum {string}
+             */
+            series: "niveles" | "diferencias";
+            /**
+             * Statistic
+             * @description Estadístico de la prueba.
+             */
+            statistic: number;
+            /**
+             * Pvalue
+             * @description p-value.
+             */
+            pvalue: number;
+            /**
+             * Pvalue Bound
+             * @description «exacto», o «menor_que»/«mayor_que» si el p-value de KPSS está fuera de la tabla (es una cota).
+             * @default exacto
+             * @enum {string}
+             */
+            pvalue_bound?: "exacto" | "menor_que" | "mayor_que";
+            /**
+             * Lags
+             * @description Rezagos usados.
+             */
+            lags: number;
+            /**
+             * Nobs
+             * @description Observaciones usadas.
+             */
+            nobs: number;
+            /**
+             * Regression
+             * @description Términos deterministas (c = constante).
+             * @default c
+             */
+            regression?: string;
+            /**
+             * Critical Values
+             * @description Valores críticos (1 %, 5 %, 10 %).
+             */
+            critical_values: {
+                [key: string]: number;
+            };
+            /**
+             * Rejects Null
+             * @description True si rechaza la hipótesis nula al nivel elegido.
+             */
+            rejects_null: boolean;
+        };
+        /**
+         * ValidateRequest
+         * @description Par a validar y parámetros del informe de validación.
+         */
+        ValidateRequest: {
+            /** @description Serie A. */
+            a: components["schemas"]["SeriesQueryIn"];
+            /** @description Serie B. */
+            b: components["schemas"]["SeriesQueryIn"];
+            /**
+             * @description Tipo de spread: «log» (por defecto) o «precio».
+             * @default log
+             */
+            spread_type?: components["schemas"]["SpreadType"];
+            /**
+             * Min Train Obs
+             * @description Mínimo de observaciones en formación (por defecto 500).
+             * @default 500
+             */
+            min_train_obs?: number;
+            /**
+             * Train Fraction
+             * @description Fracción de formación (por defecto 0,6).
+             * @default 0.6
+             */
+            train_fraction?: number;
+        };
+        /**
+         * ValidationIssueOut
+         * @description Incidencia detectada al validar los datos.
+         */
+        ValidationIssueOut: {
+            /**
+             * Code
+             * @description Código estable de la incidencia (p. ej. «DUPLICADOS», «MONEDA_DISTINTA»).
+             */
+            code: string;
+            /** @description Severidad: «info», «advertencia» o «error». */
+            severity: components["schemas"]["Severity"];
+            /**
+             * Message
+             * @description Explicación en español.
+             */
+            message: string;
+            /**
+             * Symbol
+             * @description Símbolo afectado (null si la incidencia es del par).
+             */
+            symbol?: string | null;
+            /**
+             * Dates
+             * @description Fechas afectadas (AAAA-MM-DD).
+             * @default []
+             */
+            dates?: string[];
+            /**
+             * Details
+             * @description Datos adicionales de la incidencia.
+             * @default {}
+             */
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * ValidationOut
+         * @description Informe de validación del par, con las series usadas y el aviso educativo.
+         */
+        ValidationOut: {
+            /**
+             * Series
+             * @description Validación de cada serie.
+             */
+            series: components["schemas"]["SeriesValidationOut"][];
+            /** @description Calendario del par: «bolsa», «cripto_7d» o «mixto» (siempre intersección). */
+            calendar?: components["schemas"]["CalendarType"] | null;
+            /**
+             * N Aligned
+             * @description Observaciones comunes a las dos series (intersección de fechas).
+             * @default 0
+             */
+            n_aligned?: number;
+            /**
+             * N Train Estimate
+             * @description Observaciones estimadas en la muestra de formación.
+             * @default 0
+             */
+            n_train_estimate?: number;
+            /**
+             * Min Train Obs
+             * @description Mínimo de observaciones exigido en formación.
+             * @default 500
+             */
+            min_train_obs?: number;
+            /**
+             * Only In A
+             * @description Fechas presentes solo en la serie A (no se rellenan).
+             * @default 0
+             */
+            only_in_a?: number;
+            /**
+             * Only In B
+             * @description Fechas presentes solo en la serie B (no se rellenan).
+             * @default 0
+             */
+            only_in_b?: number;
+            /**
+             * Currency Mismatch
+             * @description True si las monedas son distintas (bloquea el análisis en la v1).
+             * @default false
+             */
+            currency_mismatch?: boolean;
+            /**
+             * Log Spread Allowed
+             * @description False si hay precios ≤ 0 (el spread logarítmico exige precios > 0).
+             * @default true
+             */
+            log_spread_allowed?: boolean;
+            /**
+             * Insufficient Data
+             * @description True si la formación no alcanza el mínimo de observaciones.
+             * @default false
+             */
+            insufficient_data?: boolean;
+            /**
+             * Blocked
+             * @description True si el análisis queda bloqueado («⛔ Datos insuficientes»).
+             * @default false
+             */
+            blocked?: boolean;
+            /**
+             * Issues
+             * @description Todas las incidencias (de cada serie y del par).
+             * @default []
+             */
+            issues?: components["schemas"]["ValidationIssueOut"][];
+            /**
+             * Status Message
+             * @description Resumen en una frase, en español.
+             * @default
+             */
+            status_message?: string;
+            /**
+             * Disclaimer
+             * @description Aviso educativo obligatorio.
+             * @default Herramienta educativa. No constituye asesoría de inversión. Resultados históricos y simulados no garantizan resultados futuros.
+             */
+            disclaimer?: string;
+            /**
+             * Synthetic
+             * @description True si alguna serie es SINTÉTICA.
+             * @default false
+             */
+            synthetic?: boolean;
+            /**
+             * Series Meta
+             * @description Metadatos de las series validadas (A y B), con su snapshot_id.
+             */
+            series_meta?: components["schemas"]["SeriesMetaOut"][];
+        };
+        /**
+         * ValidationReportOut
+         * @description Informe de validación de datos de un par (sección 2.3).
+         */
+        ValidationReportOut: {
+            /**
+             * Series
+             * @description Validación de cada serie.
+             */
+            series: components["schemas"]["SeriesValidationOut"][];
+            /** @description Calendario del par: «bolsa», «cripto_7d» o «mixto» (siempre intersección). */
+            calendar?: components["schemas"]["CalendarType"] | null;
+            /**
+             * N Aligned
+             * @description Observaciones comunes a las dos series (intersección de fechas).
+             * @default 0
+             */
+            n_aligned?: number;
+            /**
+             * N Train Estimate
+             * @description Observaciones estimadas en la muestra de formación.
+             * @default 0
+             */
+            n_train_estimate?: number;
+            /**
+             * Min Train Obs
+             * @description Mínimo de observaciones exigido en formación.
+             * @default 500
+             */
+            min_train_obs?: number;
+            /**
+             * Only In A
+             * @description Fechas presentes solo en la serie A (no se rellenan).
+             * @default 0
+             */
+            only_in_a?: number;
+            /**
+             * Only In B
+             * @description Fechas presentes solo en la serie B (no se rellenan).
+             * @default 0
+             */
+            only_in_b?: number;
+            /**
+             * Currency Mismatch
+             * @description True si las monedas son distintas (bloquea el análisis en la v1).
+             * @default false
+             */
+            currency_mismatch?: boolean;
+            /**
+             * Log Spread Allowed
+             * @description False si hay precios ≤ 0 (el spread logarítmico exige precios > 0).
+             * @default true
+             */
+            log_spread_allowed?: boolean;
+            /**
+             * Insufficient Data
+             * @description True si la formación no alcanza el mínimo de observaciones.
+             * @default false
+             */
+            insufficient_data?: boolean;
+            /**
+             * Blocked
+             * @description True si el análisis queda bloqueado («⛔ Datos insuficientes»).
+             * @default false
+             */
+            blocked?: boolean;
+            /**
+             * Issues
+             * @description Todas las incidencias (de cada serie y del par).
+             * @default []
+             */
+            issues?: components["schemas"]["ValidationIssueOut"][];
+            /**
+             * Status Message
+             * @description Resumen en una frase, en español.
+             * @default
+             */
+            status_message?: string;
+        };
+    };
+    responses: never;
+    parameters: never;
+    requestBodies: never;
+    headers: never;
+    pathItems: never;
+}
+export type AnalysisConfig = components['schemas']['AnalysisConfig'];
+export type AnalysisConfigIn = components['schemas']['AnalysisConfigIn'];
+export type AnalysisOut = components['schemas']['AnalysisOut'];
+export type AnalysisPatch = components['schemas']['AnalysisPatch'];
+export type AssetClass = components['schemas']['AssetClass'];
+export type AssetInfo = components['schemas']['AssetInfo'];
+export type AssetInfoOut = components['schemas']['AssetInfoOut'];
+export type AssetMetadataOut = components['schemas']['AssetMetadataOut'];
+export type BacktestOut = components['schemas']['BacktestOut'];
+export type BacktestSegmentOut = components['schemas']['BacktestSegmentOut'];
+export type BandsOut = components['schemas']['BandsOut'];
+export type CSVUploadForm = components['schemas']['CSVUploadForm'];
+export type CSVUploadOut = components['schemas']['CSVUploadOut'];
+export type CalendarType = components['schemas']['CalendarType'];
+export type Cause = components['schemas']['Cause'];
+export type ColumnsOut = components['schemas']['ColumnsOut'];
+export type CompareItem = components['schemas']['CompareItem'];
+export type CompareRequest = components['schemas']['CompareRequest'];
+export type CompareResult = components['schemas']['CompareResult'];
+export type CorrelationOut = components['schemas']['CorrelationOut'];
+export type CorrelationRequest = components['schemas']['CorrelationRequest'];
+export type CostParams = components['schemas']['CostParams'];
+export type CostParamsIn = components['schemas']['CostParamsIn'];
+export type CostsPatch = components['schemas']['CostsPatch'];
+export type DataOrigin = components['schemas']['DataOrigin'];
+export type Direction = components['schemas']['Direction'];
+export type EGDecision = components['schemas']['EGDecision'];
+export type EGResult = components['schemas']['EGResult'];
+export type EGStability = components['schemas']['EGStability'];
+export type EGWindow = components['schemas']['EGWindow'];
+export type ErrorBody = components['schemas']['ErrorBody'];
+export type ErrorResponse = components['schemas']['ErrorResponse'];
+export type Event = components['schemas']['Event'];
+export type ExampleOut = components['schemas']['ExampleOut'];
+export type ExitReason = components['schemas']['ExitReason'];
+export type ExportRequest = components['schemas']['ExportRequest'];
+export type GlossaryOut = components['schemas']['GlossaryOut'];
+export type HealthOut = components['schemas']['HealthOut'];
+export type HedgeFit = components['schemas']['HedgeFit'];
+export type HistogramOut = components['schemas']['HistogramOut'];
+export type IntegrationResult = components['schemas']['IntegrationResult'];
+export type JobAccepted = components['schemas']['JobAccepted'];
+export type JobOut = components['schemas']['JobOut'];
+export type JobSummaryOut = components['schemas']['JobSummaryOut'];
+export type LegOut = components['schemas']['LegOut'];
+export type LjungBoxResult = components['schemas']['LjungBoxResult'];
+export type LoadRequest = components['schemas']['LoadRequest'];
+export type LoadResponse = components['schemas']['LoadResponse'];
+export type Metrics = components['schemas']['Metrics'];
+export type NormalizedOut = components['schemas']['NormalizedOut'];
+export type OUForecast = components['schemas']['OUForecast'];
+export type OUInvalidOut = components['schemas']['OUInvalidOut'];
+export type OUStability = components['schemas']['OUStability'];
+export type OUUnitsOut = components['schemas']['OUUnitsOut'];
+export type OUValidOut = components['schemas']['OUValidOut'];
+export type OUWindow = components['schemas']['OUWindow'];
+export type PairAnalysisOut = components['schemas']['PairAnalysisOut'];
+export type PairSpec = components['schemas']['PairSpec'];
+export type PairSpecIn = components['schemas']['PairSpecIn'];
+export type PairStatus = components['schemas']['PairStatus'];
+export type PriceType = components['schemas']['PriceType'];
+export type PricesOut = components['schemas']['PricesOut'];
+export type ProviderOut = components['schemas']['ProviderOut'];
+export type ProxySuggestionOut = components['schemas']['ProxySuggestionOut'];
+export type ReplayForm = components['schemas']['ReplayForm'];
+export type ReplayJsonForm = components['schemas']['ReplayJsonForm'];
+export type ReplayOut = components['schemas']['ReplayOut'];
+export type ReportRequest = components['schemas']['ReportRequest'];
+export type ResidualDiagnostics = components['schemas']['ResidualDiagnostics'];
+export type ReturnsOut = components['schemas']['ReturnsOut'];
+export type RunConfig = components['schemas']['RunConfig'];
+export type RunConfigIn = components['schemas']['RunConfigIn'];
+export type SampleSplit = components['schemas']['SampleSplit'];
+export type Segment = components['schemas']['Segment'];
+export type SeriesDataOut = components['schemas']['SeriesDataOut'];
+export type SeriesMeta = components['schemas']['SeriesMeta'];
+export type SeriesMetaOut = components['schemas']['SeriesMetaOut'];
+export type SeriesOut = components['schemas']['SeriesOut'];
+export type SeriesQueryIn = components['schemas']['SeriesQueryIn'];
+export type SeriesRef = components['schemas']['SeriesRef'];
+export type SeriesRefIn = components['schemas']['SeriesRefIn'];
+export type SeriesValidationOut = components['schemas']['SeriesValidationOut'];
+export type Severity = components['schemas']['Severity'];
+export type Side = components['schemas']['Side'];
+export type SimulateRequest = components['schemas']['SimulateRequest'];
+export type SimulationOut = components['schemas']['SimulationOut'];
+export type SplitConfig = components['schemas']['SplitConfig'];
+export type SplitConfigIn = components['schemas']['SplitConfigIn'];
+export type SpreadType = components['schemas']['SpreadType'];
+export type StrategyParams = components['schemas']['StrategyParams'];
+export type StrategyParamsIn = components['schemas']['StrategyParamsIn'];
+export type StrategyPatch = components['schemas']['StrategyPatch'];
+export type StudyChange = components['schemas']['StudyChange'];
+export type StudyCreate = components['schemas']['StudyCreate'];
+export type StudyDocOut = components['schemas']['StudyDocOut'];
+export type StudyOut = components['schemas']['StudyOut'];
+export type StudySummaryOut = components['schemas']['StudySummaryOut'];
+export type StudyTestOut = components['schemas']['StudyTestOut'];
+export type StudyTestRun = components['schemas']['StudyTestRun'];
+export type StudyUpdate = components['schemas']['StudyUpdate'];
+export type SymbolErrorOut = components['schemas']['SymbolErrorOut'];
+export type SyntheticOut = components['schemas']['SyntheticOut'];
+export type SyntheticRequest = components['schemas']['SyntheticRequest'];
+export type SyntheticScenario = components['schemas']['SyntheticScenario'];
+export type Trade = components['schemas']['Trade'];
+export type UnitRootTest = components['schemas']['UnitRootTest'];
+export type ValidateRequest = components['schemas']['ValidateRequest'];
+export type ValidationIssueOut = components['schemas']['ValidationIssueOut'];
+export type ValidationOut = components['schemas']['ValidationOut'];
+export type ValidationReportOut = components['schemas']['ValidationReportOut'];
+export type $defs = Record<string, never>;
+export interface operations {
+    health_api_health_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Respuesta correcta. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthOut"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    providers_api_providers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Respuesta correcta. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderOut"][];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    examples_api_examples_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Respuesta correcta. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExampleOut"][];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    proxies_api_proxies_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Respuesta correcta. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProxySuggestionOut"][];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    glossary_api_glossary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Respuesta correcta. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryOut"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    search_assets_api_assets_search_get: {
+        parameters: {
+            query: {
+                /** @description Texto a buscar (símbolo o parte del nombre), hasta 100 caracteres. */
+                q: string;
+                /** @description Proveedor de datos (p. ej. «yahoo», «csv», «synthetic»). Si se omite, el proveedor por defecto (ver /api/providers). */
+                provider?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Respuesta correcta. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetInfoOut"][];
+                };
+            };
+            /** @description Configuración o petición inválida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Recurso no encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Datos no válidos o análisis bloqueado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description El proveedor limitó las peticiones */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Fallo del proveedor de datos externo */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Sin conexión con el proveedor de datos */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    asset_metadata_api_assets_metadata_get: {
+        parameters: {
+            query: {
+                /** @description Símbolo en el proveedor (p. ej. «KO», «^GSPC», «BTC-USD»). */
+                symbol: string;
+                /** @description Proveedor de datos (p. ej. «yahoo», «csv», «synthetic»). Si se omite, el proveedor por defecto (ver /api/providers). */
+                provider?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Respuesta correcta. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetMetadataOut"];
+                };
+            };
+            /** @description Configuración o petición inválida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Recurso no encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Datos no válidos o análisis bloqueado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description El proveedor limitó las peticiones */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Fallo del proveedor de datos externo */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Sin conexión con el proveedor de datos */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    asset_metadata_path_api_assets__provider___symbol__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Proveedor de datos. */
+                provider: string;
+                /** @description Símbolo en el proveedor. */
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Respuesta correcta. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetMetadataOut"];
+                };
+            };
+            /** @description Configuración o petición inválida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Recurso no encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Datos no válidos o análisis bloqueado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description El proveedor limitó las peticiones */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Fallo del proveedor de datos externo */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Sin conexión con el proveedor de datos */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    load_data_api_data_load_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoadRequest"];
+            };
+        };
+        responses: {
+            /** @description Respuesta correcta. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoadResponse"];
+                };
+            };
+            /** @description Configuración o petición inválida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Recurso no encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CUERPO_DEMASIADO_GRANDE: el cuerpo JSON supera 1 MB (decisión F30). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Datos no válidos o análisis bloqueado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description El proveedor limitó las peticiones */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Fallo del proveedor de datos externo */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Sin conexión con el proveedor de datos */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    generate_synthetic_api_data_synthetic_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SyntheticRequest"];
+            };
+        };
+        responses: {
+            /** @description Respuesta correcta. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyntheticOut"];
+                };
+            };
+            /** @description Configuración o petición inválida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Recurso no encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CUERPO_DEMASIADO_GRANDE: el cuerpo JSON supera 1 MB (decisión F30). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Datos no válidos o análisis bloqueado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_cache_api_data_cache_get: {
+        parameters: {
+            query?: {
+                /** @description Filtrar por proveedor. */
+                provider?: string | null;
+                /** @description Filtrar por símbolo (sin distinguir mayúsculas). */
+                symbol?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Respuesta correcta. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesMetaOut"][];
+                };
+            };
+            /** @description Configuración o petición inválida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Datos no válidos o análisis bloqueado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    series_data_api_data_series_get: {
+        parameters: {
+            query: {
+                /** @description Instantánea. */
+                snapshot_id: string;
+                /** @description Inicio opcional (AAAA-MM-DD). */
+                start?: string | null;
+                /** @description Fin opcional (AAAA-MM-DD). */
+                end?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Respuesta correcta. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesDataOut"];
+                };
+            };
+            /** @description Recurso no encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Datos no válidos o análisis bloqueado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    validate_data_api_data_validate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ValidateRequest"];
+            };
+        };
+        responses: {
+            /** @description Respuesta correcta. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationOut"];
+                };
+            };
+            /** @description Configuración o petición inválida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Recurso no encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CUERPO_DEMASIADO_GRANDE: el cuerpo JSON supera 1 MB (decisión F30). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Datos no válidos o análisis bloqueado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description El proveedor limitó las peticiones */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Fallo del proveedor de datos externo */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Sin conexión con el proveedor de datos */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    upload_csv_api_data_csv_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["CSVUploadForm"];
+            };
+        };
+        responses: {
+            /** @description Respuesta correcta. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CSVUploadOut"];
+                };
+            };
+            /** @description Configuración o petición inválida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Recurso no encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description El archivo supera el tamaño máximo */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Datos no válidos o análisis bloqueado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    correlations_api_correlations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrelationRequest"];
+            };
+        };
+        responses: {
+            /** @description Respuesta correcta. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorrelationOut"];
+                };
+            };
+            /** @description Configuración o petición inválida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Recurso no encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CUERPO_DEMASIADO_GRANDE: el cuerpo JSON supera 1 MB (decisión F30). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Datos no válidos o análisis bloqueado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description El proveedor limitó las peticiones */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Fallo del proveedor de datos externo */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Sin conexión con el proveedor de datos */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    analyze_api_pairs_analyze_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunConfigIn"];
+            };
+        };
+        responses: {
+            /** @description Respuesta correcta. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisOut"];
+                };
+            };
+            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos errores llegan en el campo error de cada fila. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Recurso no encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CUERPO_DEMASIADO_GRANDE: el cuerpo JSON supera 1 MB (decisión F30). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Datos no válidos o análisis bloqueado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description El proveedor limitó las peticiones */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Fallo del proveedor de datos externo */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Sin conexión con el proveedor de datos */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    simulate_api_ou_simulate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SimulateRequest"];
+            };
+        };
+        responses: {
+            /** @description Respuesta correcta. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimulationOut"];
+                };
+            };
+            /** @description Configuración o petición inválida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CUERPO_DEMASIADO_GRANDE: el cuerpo JSON supera 1 MB (decisión F30). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Datos no válidos o análisis bloqueado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    backtest_api_backtest_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunConfigIn"];
+            };
+        };
+        responses: {
+            /** @description Respuesta correcta. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BacktestOut"];
+                };
+            };
+            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos errores llegan en el campo error de cada fila. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Recurso no encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CUERPO_DEMASIADO_GRANDE: el cuerpo JSON supera 1 MB (decisión F30). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Datos no válidos o análisis bloqueado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description El proveedor limitó las peticiones */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Fallo del proveedor de datos externo */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Sin conexión con el proveedor de datos */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    compare_api_backtest_compare_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompareRequest"];
+            };
+        };
+        responses: {
+            /** @description Trabajo creado. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobAccepted"];
+                };
+            };
+            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos errores llegan en el campo error de cada fila. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CUERPO_DEMASIADO_GRANDE: el cuerpo JSON supera 1 MB (decisión F30). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Datos no válidos o análisis bloqueado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_studies_api_studies_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Respuesta correcta. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudySummaryOut"][];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_study_api_studies_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudyCreate"];
+            };
+        };
+        responses: {
+            /** @description Estudio creado. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyOut"];
+                };
+            };
+            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos errores llegan en el campo error de cada fila. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Recurso no encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CUERPO_DEMASIADO_GRANDE: el cuerpo JSON supera 1 MB (decisión F30). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Datos no válidos o análisis bloqueado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description El proveedor limitó las peticiones */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Fallo del proveedor de datos externo */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Sin conexión con el proveedor de datos */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_study_api_studies__study_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador del estudio (32 caracteres hexadecimales). */
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Respuesta correcta. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyOut"];
+                };
+            };
+            /** @description Configuración o petición inválida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Recurso no encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Datos no válidos o análisis bloqueado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_study_api_studies__study_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador del estudio (32 caracteres hexadecimales). */
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Estudio eliminado (sin contenido). */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Configuración o petición inválida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Recurso no encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Datos no válidos o análisis bloqueado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_study_api_studies__study_id__config_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador del estudio (32 caracteres hexadecimales). */
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudyUpdate"];
+            };
+        };
+        responses: {
+            /** @description Respuesta correcta. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyOut"];
+                };
+            };
+            /** @description Configuración o petición inválida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Recurso no encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CUERPO_DEMASIADO_GRANDE: el cuerpo JSON supera 1 MB (decisión F30). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Datos no válidos o análisis bloqueado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    run_study_test_api_studies__study_id__test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador del estudio (32 caracteres hexadecimales). */
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Respuesta correcta. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyTestOut"];
+                };
+            };
+            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos errores llegan en el campo error de cada fila. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Recurso no encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Datos no válidos o análisis bloqueado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    export_study_api_studies__study_id__export_get: {
+        parameters: {
+            query?: {
+                /** @description CSV para Excel en español (separador «;», coma decimal, BOM). */
+                excel_es?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Identificador del estudio (32 caracteres hexadecimales). */
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Archivo ZIP con operaciones.csv, diario.csv, pruebas_estadisticas.csv, informe.html, run_config.json y LEEME.txt (prefijo SINTETICO_ en todos si los datos son sintéticos). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos errores llegan en el campo error de cada fila. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Recurso no encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Datos no válidos o análisis bloqueado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    report_study_api_studies__study_id__report_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador del estudio (32 caracteres hexadecimales). */
+                study_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Informe HTML autocontenido en español: el mismo informe.html que va dentro del ZIP (prefijo SINTETICO_ si los datos son sintéticos). Funciona sin internet: lleva plotly.js incrustado y no carga nada externo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos errores llegan en el campo error de cada fila. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Recurso no encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Datos no válidos o análisis bloqueado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    export_api_export_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportRequest"];
+            };
+        };
+        responses: {
+            /** @description Archivo ZIP con operaciones.csv, diario.csv, pruebas_estadisticas.csv, informe.html, run_config.json y LEEME.txt (prefijo SINTETICO_ en todos si los datos son sintéticos). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos errores llegan en el campo error de cada fila. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Recurso no encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CUERPO_DEMASIADO_GRANDE: el cuerpo JSON supera 1 MB (decisión F30). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Datos no válidos o análisis bloqueado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description El proveedor limitó las peticiones */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Fallo del proveedor de datos externo */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Sin conexión con el proveedor de datos */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    report_api_report_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportRequest"];
+            };
+        };
+        responses: {
+            /** @description Informe HTML autocontenido en español: el mismo informe.html que va dentro del ZIP (prefijo SINTETICO_ si los datos son sintéticos). Funciona sin internet: lleva plotly.js incrustado y no carga nada externo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos errores llegan en el campo error de cada fila. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Recurso no encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CUERPO_DEMASIADO_GRANDE: el cuerpo JSON supera 1 MB (decisión F30). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Datos no válidos o análisis bloqueado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description El proveedor limitó las peticiones */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Fallo del proveedor de datos externo */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Sin conexión con el proveedor de datos */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    replay_api_runs_replay_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["ReplayForm"];
+            };
+        };
+        responses: {
+            /** @description Archivo ZIP con operaciones.csv, diario.csv, pruebas_estadisticas.csv, informe.html, run_config.json y LEEME.txt (prefijo SINTETICO_ en todos si los datos son sintéticos). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos errores llegan en el campo error de cada fila. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Recurso no encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description El archivo supera el tamaño máximo */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Datos no válidos o análisis bloqueado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    replay_json_api_runs_replay_json_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["ReplayJsonForm"];
+            };
+        };
+        responses: {
+            /** @description Respuesta correcta. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplayOut"];
+                };
+            };
+            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos errores llegan en el campo error de cada fila. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Recurso no encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description El archivo supera el tamaño máximo */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Datos no válidos o análisis bloqueado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_jobs_api_jobs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Respuesta correcta. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobSummaryOut"][];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_job_api_jobs__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador del trabajo. */
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Respuesta correcta. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Recurso no encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Datos no válidos o análisis bloqueado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cancel_job_api_jobs__job_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador del trabajo. */
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Respuesta correcta. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Recurso no encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description El trabajo ya terminó */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Datos no válidos o análisis bloqueado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+}

@@ -1883,3 +1883,1023 @@ el responsable del proyecto.
   `openapi.json`).
 - **Justificación:** F15 (errores en español) y F19 (contrato completo para la fase 3).
 - **Fecha:** 2026-12-05
+
+## Fase 3: informe HTML y documentación sin internet
+
+### G1 — Informe HTML con figuras JSON propias y plotly.js del paquete (precisa I3)
+- **Decisión:** `reporting/html_report.py` arma cada gráfico como un diccionario JSON
+  propio (no usa `plotly.graph_objects` ni `plotly.io.to_html`), los serializa juntos en
+  un `<script type="application/json" id="datos-graficos">` (claves ordenadas, floats con
+  `.12g`, NaN → null, «<», «>», «&», U+2028 y U+2029 escapados) y embebe una sola vez el
+  `plotly.min.js` del paquete Python `plotly` (leído con `importlib.resources`; plotly.js
+  4.1.1 con `plotly==7.2.0`). CSS en línea, sin fuentes ni imágenes externas, ids de
+  gráficos fijos (`grafico-precios`, `grafico-spread`…) y una CSP en `<meta>`
+  (`default-src 'none'`, `connect-src 'none'`, solo scripts y estilos en línea, imágenes
+  `data:`/`blob:`). plotly.js contiene cadenas con URL que el informe nunca usa: espacios
+  de nombres SVG (w3.org), teselas y estilos de mapas (cartocdn, openstreetmap, arcgis,
+  icgc, openmaptiles, maplibre, jsdelivr), `cdn.plot.ly` (topojson), `cloud.plotly.com`
+  («editar en Chart Studio», desactivado con `showSendToCloud: false`) y enlaces de
+  licencias; los gráficos son cartesianos y la CSP bloquea cualquier petición. Fuera de
+  plotly.js el informe no contiene ninguna URL (lo comprueba una prueba).
+- **Alternativas:** `fig.to_html(include_plotlyjs=True)` (ids aleatorios en cada llamada,
+  JSON y floats con el formato de cada versión de plotly, validación lenta de cada
+  figura); plotly.js desde un CDN (no funciona sin internet); generar el informe en el
+  navegador (no reproducible ni comprobable con pruebas).
+- **Justificación:** bytes deterministas (I4) y funcionamiento sin red (criterio de la
+  fase 3), con control total del escape de los textos que vienen de los datos.
+- **Fecha:** 2026-12-05
+
+### G2 — El informe va dentro de la exportación
+- **Decisión:** `informe.html` (con prefijo `SINTETICO_` si hay datos sintéticos) es un
+  archivo más de `export_files`/`export_zip_bytes`, entre `pruebas_estadisticas.csv` y
+  `run_config.json`, y el `LEEME.txt` lo describe. Llega así a `/api/export`,
+  `/api/studies/{id}/export`, `/api/runs/replay` y a la demo (`export_run`). Los ZIP
+  siguen siendo idénticos byte a byte (la reproducción del ZIP de un estudio da el mismo
+  ZIP). El ZIP crece unos 1,5 MB (plotly.js comprimido).
+- **Alternativas:** informe solo por una ruta aparte; nombre con los símbolos del par.
+- **Justificación:** el ZIP queda autoexplicativo y se abre sin instalar nada; el nombre
+  fijo sigue la convención del resto de archivos (el par ya da nombre al ZIP y a la
+  carpeta).
+- **Fecha:** 2026-12-05
+
+### G3 — Rutas del informe: `POST /api/report` y `GET /api/studies/{id}/report`
+- **Decisión:** `POST /api/report {config}` devuelve el mismo `informe.html` que el ZIP de
+  `/api/export` (mismos bytes) como `text/html; charset=utf-8` con
+  `Content-Disposition: inline; filename="[SINTETICO_]informe.html"`, la misma CSP como
+  cabecera y `X-Content-Type-Options: nosniff`. Aplica las reglas de `/export`:
+  `include_test` → 400 `PRUEBA_SOLO_EN_ESTUDIO` y periodo de prueba reservado → 400
+  (F25). `GET /api/studies/{id}/report` devuelve el informe del ZIP del estudio: con la
+  prueba solo si ya se ejecutó en él (si hay que volver a calcularla con una
+  configuración nueva, queda registrada como «exportacion», igual que al exportar).
+- **Alternativas:** `attachment` (fuerza la descarga); devolver el HTML dentro de un JSON;
+  un nombre propio para el informe del estudio.
+- **Justificación:** `inline` permite abrirlo en una pestaña y «Guardar como» propone el
+  nombre que tiene dentro del ZIP; reutilizar el mismo código garantiza el mismo
+  contenido por cualquier vía.
+- **Fecha:** 2026-12-05
+
+### G4 — Swagger UI servido desde el paquete (modifica F18)
+- **Decisión:** `/docs` es una página propia en español (`api/docs_ui.py`) que carga
+  Swagger UI desde `/static/swagger-ui/`: archivos de `swagger-ui-dist` 5.35.1 (bundle de
+  JavaScript, hoja de estilos, icono, `LICENSE`, `NOTICE` y las licencias de las
+  librerías del bundle) copiados por `backend/scripts/vendor_swagger_ui.py`, que fija la
+  versión y verifica el SHA-256 del paquete publicado y de cada archivo (`--check`
+  verifica sin red; `--tarball` usa un .tgz local). Se declaran como datos del paquete
+  (`[tool.setuptools.package-data]`), así que están también en una instalación no
+  editable y en la imagen Docker (`pip install --no-deps .`). La página usa
+  `validatorUrl: null` (sin el validador en línea) y se sirve con una CSP que solo
+  permite el propio servidor.
+- **Alternativas:** el CDN que usa FastAPI por defecto (no funciona sin internet); un
+  paquete de PyPI con Swagger UI (otra versión y otra dependencia que fijar); servirlo
+  desde el frontend (la API debe documentarse sola); copiar los archivos a mano sin
+  verificarlos.
+- **Justificación:** criterio de la fase 3 («sin internet»); copia reproducible y
+  auditable (unos 1,9 MB).
+- **Fecha:** 2026-12-05
+
+### G5 — `/redoc` redirige a `/docs`
+- **Decisión:** la aplicación se crea con `redoc_url=None` y `/redoc` responde 307 a
+  `/docs`.
+- **Alternativas:** copiar también `redoc.standalone.js` (otro bundle de ~1 MB que
+  mantener y que por defecto pide fuentes de Google); responder 404.
+- **Justificación:** una sola documentación interactiva basta y la redirección no rompe
+  los enlaces antiguos.
+- **Fecha:** 2026-12-05
+
+### G6 — `plotly` pasa a ser dependencia principal
+- **Decisión:** `plotly>=5.20` sale del extra `api` y pasa a `[project.dependencies]`;
+  `requirements.lock` ya fija `plotly==7.2.0`.
+- **Alternativas:** importarlo de forma opcional y omitir el informe si falta.
+- **Justificación:** `mrlab.reporting.export` (núcleo, sin la API) genera el informe, y
+  una exportación que cambia según el entorno rompería I4.
+- **Fecha:** 2026-12-05
+
+### G7 — Contenido y formato del informe
+- **Decisión:** números con formato español y agrupación forzada (10.000 · 4.214 ·
+  0,05) y fechas ISO; en los gráficos, `separators = ",."`, `separatethousands` y
+  `exponentformat = "none"` (10.500, nunca «10.5k»). Los gráficos con fechas terminan al
+  final de la validación salvo que el resultado incluya la prueba (F5), y una nota lo
+  explica. Con OU no válido no se muestran λ, μ, σ, σ_eq ni la vida media, ni bandas, ni
+  el z-score, ni la curva de capital (la estrategia está bloqueada): solo el aviso, b y la
+  ADF. Cada segmento con menos de 10 operaciones lleva el aviso «muestra insuficiente»;
+  la convención de Sharpe va junto a cada número; μ se describe siempre como
+  «referencia estadística del modelo». Con datos sintéticos, «SINTÉTICO» aparece en el
+  título, en una banda fija, en cada gráfico (título y marca de agua) y en el nombre del
+  archivo. Las tablas anchas se desplazan dentro de su caja (la página no se ensancha).
+- **Alternativas:** abreviaturas SI de plotly; mostrar toda la muestra en los gráficos.
+- **Justificación:** reglas de presentación del proyecto (sección 17 de la
+  especificación, I6) y lectura en pantallas pequeñas.
+- **Fecha:** 2026-12-05
+
+## Fase 3: base de la interfaz web
+
+Decisiones de la interfaz React + TypeScript (`frontend/`): la base (proyecto, estado,
+cliente, componentes, formato y gráficos) y, en las secciones siguientes, cada grupo de
+pestañas. Las que la integración cambió lo indican en el título.
+
+### G8 — Componente Grafico propio sobre plotly.js-dist-min
+- **Decisión:** Grafico.tsx llama directamente a Plotly.react, purge y ResizeObserver.
+  Plotly se carga con un import dinámico cacheado (cargarPlotly), y Grafico aplica
+  siempre el locale es, separators ',.', displaylogo:false y el layout base. Ver también
+  G84 (`datarevision` en cada redibujado).
+- **Alternativas:** react-plotly.js; importar plotly de forma estática en el bundle
+  principal.
+- **Justificación:** react-plotly.js necesita plotly.js completo como peer y no controla
+  el locale ni los separadores. El import dinámico saca los 6,4 MB de Plotly del bundle
+  inicial (265 kB) y sigue funcionando sin internet porque va empaquetado.
+- **Fecha:** 2026-12-05
+
+### G9 — TypeScript 5.9.3 y Tailwind v4 con tokens en @theme
+- **Decisión:** TS 5.9.3 estricto con noUncheckedIndexedAccess. Tailwind 4.3.5 con el
+  plugin de Vite. Colores, superficies y estados se definen como tokens en src/index.css
+  (@theme) y la paleta de las series está en lib/plotly (COLORES).
+- **Alternativas:** TS 6.x; Tailwind 3 con tailwind.config.js; CSS modules.
+- **Justificación:** typescript-eslint 8 admite oficialmente TS 5.9. Con los tokens, las
+  4 pestañas comparten aspecto sin tocar archivos comunes.
+- **Fecha:** 2026-12-05
+
+### G10 — Generación de tipos con openapi-typescript (defaultNonNullable:false, rootTypes)
+- **Decisión:** scripts/tipos-api.mjs genera src/api/schema.d.ts desde
+  ../backend/openapi.json. defaultNonNullable:false deja opcionales los campos con valor
+  por defecto en las peticiones, y rootTypes exporta alias (Schemas). check:types falla
+  si el archivo está desfasado.
+- **Alternativas:** Tipos escritos a mano; orval o openapi-generator; generar en cada
+  build.
+- **Justificación:** Los tipos siguen exactamente al backend y check:types detecta el
+  desfase en CI. El script no necesita el backend en marcha y en Docker funciona sin
+  ../backend.
+- **Fecha:** 2026-12-05
+
+### G11 — Formato numérico es-ES con agrupación forzada
+- **Decisión:** lib/format formatea con Intl en-US e intercambia los separadores para
+  obtener 1.234,56 incluso con 4 cifras. Las fechas en tablas van en ISO (AAAA-MM-DD).
+  parseNumero acepta coma o punto: «1.500» se lee como 1500, «0.005» y «1,5» como
+  decimales.
+- **Alternativas:** Intl es-ES directo (no agrupa 4 cifras: «1234»);
+  useGrouping:'always' (soporte desigual).
+- **Justificación:** La especificación exige agrupación forzada. El intercambio da el
+  mismo resultado en Node, jsdom y Chromium.
+- **Fecha:** 2026-12-05
+
+### G12 — Store sin persistencia, con invalidación por generación
+- **Decisión:** Zustand con createStore y useStore, sin persist. Cambiar el par
+  incrementa genPar y descarta análisis, OU, estrategia y backtest. Cambiar la
+  estrategia incrementa genEstrategia y descarta el backtest. Una respuesta que llega
+  con una generación antigua o abortada se ignora.
+- **Alternativas:** persist en localStorage; React Query; un estado local por pestaña.
+- **Justificación:** Evita mostrar resultados de otra configuración (nada de información
+  mezclada) y la reproducibilidad va por run_config.json y los estudios del servidor.
+- **Fecha:** 2026-12-05
+
+### G13 — window.__lab solo en desarrollo
+- **Decisión:** main.tsx importa src/dev/herramientas.ts solo si import.meta.env.DEV.
+  Expone store, api, estado() y demo(escenario, semilla, {backtest}) para preparar
+  escenarios en Playwright.
+- **Alternativas:** Botones de prueba en la interfaz; preparar los escenarios haciendo
+  clic en las pruebas.
+- **Justificación:** La tarea prohíbe botones de prueba. Las pruebas e2e de cada pestaña
+  pueden preparar un par SINTÉTICO de forma determinista, y en el build de producción
+  __lab no aparece.
+- **Fecha:** 2026-12-05
+
+### G14 — Pestañas en el hash, montadas una vez y luego ocultas
+- **Decisión:** La pestaña activa es #<id> (universo…aprende) y se lee con
+  useSyncExternalStore sobre hashchange. Cada panel se monta la primera vez que se
+  visita y después queda con el atributo hidden. Cada pestaña es un React.lazy en su
+  propio chunk. La App pone el h2 con el nombre de la pestaña y dentro se usan Seccion
+  (h3) y Tarjeta (h4).
+- **Alternativas:** react-router; desmontar al cambiar de pestaña; que cada pestaña
+  pinte su propio título.
+- **Justificación:** No hace falta otra dependencia, se puede enlazar y usar el botón
+  atrás, y se conserva el estado de los formularios y los gráficos. La jerarquía de
+  encabezados es coherente para los lectores de pantalla.
+- **Fecha:** 2026-12-05
+
+### G15 — Defectos fijados en código y contrastados con openapi.json
+- **Decisión:** store/defectos.ts fija los valores por defecto de la configuración.
+  defectos.test.ts los compara con los default de openapi.json (y con pair_pipeline.py),
+  que lee con import.meta.glob; si los archivos no existen, se usa un objeto vacío y la
+  comparación se omite.
+- **Alternativas:** Leer los defectos del backend en tiempo de ejecución; duplicarlos
+  sin prueba.
+- **Justificación:** La interfaz arranca sin esperar al backend y, si el backend cambia
+  un defecto, la prueba falla en lugar de divergir en silencio.
+- **Fecha:** 2026-12-05
+
+### G16 — Ejes de Plotly con números y fechas en formato español
+- **Decisión:** Locale es propio registrado en Plotly. NUMEROS_ES aplica
+  separatethousands:true y exponentformat:'none', así que no aparecen sufijos como
+  «10k». marcasFecha() usa tickformatstops ISO (%Y-%m-%d, %Y-%m, %Y) según el zoom.
+- **Alternativas:** El locale es de plotly-locales; el formato por defecto de Plotly.
+- **Justificación:** Agrupación forzada y fechas ISO como pide la especificación, sin
+  cargar archivos de locale externos.
+- **Fecha:** 2026-12-05
+
+### G17 — Paleta de las series validada
+- **Decisión:** Paleta categórica en orden fijo (sin ciclos) y colores de estado
+  reservados con icono y texto. La validé con el validador de CVD y contraste; se usa un
+  solo eje Y.
+- **Alternativas:** La paleta por defecto de Plotly.
+- **Justificación:** Legible con daltonismo, y el estado nunca se transmite solo con el
+  color.
+- **Fecha:** 2026-12-05
+
+### G18 — optimizeDeps.include en vite.config.ts
+- **Decisión:** Vite preempaqueta plotly.js-dist-min, katex, openapi-fetch, zustand y
+  zustand/react/shallow al arrancar.
+- **Alternativas:** Dejar que Vite los descubra la primera vez que se usan.
+- **Justificación:** Al descubrir Plotly en mitad de una sesión, Vite recargaba la
+  página, lo que rompía las pruebas e2e y el estado.
+- **Fecha:** 2026-12-05
+
+### G19 — CampoNumero confirma al salir del campo o con Enter
+- **Decisión:** El valor se valida con parseNumero y se confirma con blur o Enter;
+  Escape cancela. Los errores aparecen en español junto al campo y la configuración solo
+  se actualiza con un valor válido.
+- **Alternativas:** Confirmar en cada pulsación; input type=number.
+- **Justificación:** type=number no acepta la coma decimal de forma uniforme, y
+  confirmar en cada tecla invalidaría resultados en cada pulsación.
+- **Fecha:** 2026-12-05
+
+### G20 — Endpoints de informe añadidos al cliente
+- **Decisión:** api.informe(config) (POST /api/report, que rechaza include_test) y
+  api.informeEstudio(id) (GET /api/studies/{id}/report). Ambos devuelven una Descarga
+  HTML con el nombre de Content-Disposition.
+- **Alternativas:** Dejar que la pestaña Exportación llame directamente.
+- **Justificación:** El backend los añadió durante esta fase y las pestañas no pueden
+  tocar src/api.
+- **Fecha:** 2026-12-05
+
+### G21 — typecheck con proyectos explícitos
+- **Decisión:** typecheck ejecuta tsc -p tsconfig.app.json y tsc -p tsconfig.node.json
+  con --noEmit, y build hace typecheck antes de vite build. Los archivos *.e2e.ts se
+  comprueban con el proyecto node.
+- **Alternativas:** tsc -b con referencias.
+- **Justificación:** Evita generar .tsbuildinfo y mezclar tipos DOM y Node. Las pruebas
+  e2e dentro de src/tabs también quedan comprobadas.
+- **Fecha:** 2026-12-05
+
+## Fase 3: pestañas 1 y 2: Universo y datos, Correlaciones
+
+### G22 — Vistas internas de Universo como grupo de botones
+- **Decisión:** Las cinco fuentes de datos (ejemplos, buscar y cargar, CSV, SINTÉTICO,
+  caché) se eligen con botones role=group, aria-pressed y aria-controls, no con
+  role=tab/tabpanel.
+- **Alternativas:** Pestañas ARIA anidadas (tablist interno); acordeones; todo apilado
+  en una página larga.
+- **Justificación:** La app y sus pruebas (App.test y humo.e2e) cuentan exactamente 9
+  role=tab y 1 tabpanel. Unas pestañas anidadas romperían ese contrato y confundirían a
+  los lectores de pantalla. Los botones con aria-pressed se usan con el teclado igual
+  que cualquier botón.
+- **Fecha:** 2026-12-05
+
+### G23 — Validación automática una vez por clave del par
+- **Decisión:** InformeValidacion llama a validar() solo cuando cambia la clave JSON de
+  (a, b, execA, execB, spread_type, min_train_obs, split.train), guardada en un ref. Hay
+  además un botón «Volver a validar».
+- **Alternativas:** Validar solo a petición; validar en cada render con dependencias del
+  store; mover la validación al store tras cada carga.
+- **Justificación:** Se cumple «antes de cualquier análisis» sin bucles ni peticiones
+  repetidas, y sin modificar el store compartido.
+- **Fecha:** 2026-12-05
+
+### G24 — Rango de descarga por defecto
+- **Decisión:** De 2015-01-01 a hoy (UTC), compartido entre los ejemplos y la carga por
+  proveedor, y editable.
+- **Alternativas:** Sin fechas (todo el historial del proveedor); 10 años móviles;
+  fechas distintas por ejemplo.
+- **Justificación:** Da más de 500 observaciones en formación para casi cualquier par
+  líquido, sin descargas enormes, y queda fijado en la instantánea para la
+  reproducibilidad.
+- **Fecha:** 2026-12-05
+
+### G25 — Proxy: modo (a) preseleccionado y nunca aplicado solo
+- **Decisión:** Para un índice o futuro se muestra el proxy sugerido
+  (asset.suggested_proxy o el catálogo de /api/proxies) con dos modos. (a) «analizar y
+  operar el proxy» está preseleccionado; (b) «analizar el índice y operar el proxy»
+  lleva el aviso de riesgo de base. Nada se carga hasta que el usuario pulsa el botón.
+- **Alternativas:** Aplicar el proxy automáticamente; preseleccionar el modo (b); no
+  sugerir nada.
+- **Justificación:** La especificación exige no sustituir nunca en silencio. El modo (a)
+  evita el riesgo de base por defecto y deja siempre visible qué se analiza y qué se
+  opera.
+- **Fecha:** 2026-12-05
+
+### G26 — Series extra en la matriz de correlaciones
+- **Decisión:** Además de A y B, el usuario puede añadir series que ya están en la caché
+  local, a demanda y hasta 8 en total. Se excluyen los activos de A y B y se usa una
+  instantánea por activo.
+- **Alternativas:** Solo A y B; buscar y descargar series nuevas desde la pestaña 2; sin
+  límite.
+- **Justificación:** No descarga nada (funciona sin red) y 8 coincide con la paleta
+  categórica validada (COLORES_SERIES), así que cada serie conserva siempre su color.
+- **Fecha:** 2026-12-05
+
+### G27 — Paleta del mapa de calor
+- **Decisión:** Escala divergente simétrica rojo (#a32627) – gris neutro (#efefef) –
+  azul (#1757ac), con zmin −1, zmax 1 y zmid 0. Cada celda muestra el valor y n, con
+  color de texto automático.
+- **Alternativas:** Escala secuencial de 0 a 1; la escala por defecto de Plotly (RdBu o
+  Viridis); arcoíris.
+- **Justificación:** La correlación tiene polaridad: el punto medio neutro sin color
+  evita sugerir relación donde no la hay, y la escala no usa colores de estado
+  reservados.
+- **Fecha:** 2026-12-05
+
+### G28 — Rendimientos en porcentaje
+- **Decisión:** Los log-rendimientos se dibujan multiplicados por 100 (en %) en la serie
+  temporal y en la dispersión. Las correlaciones son las de la API, sin escalar.
+- **Alternativas:** Mostrar los log-rendimientos en tanto por uno.
+- **Justificación:** Se lee mejor «1,2 %» que «0,012», y la escala no cambia la
+  correlación.
+- **Fecha:** 2026-12-05
+
+### G29 — Ejemplo pedagógico sin tocar el store
+- **Decisión:** El ejemplo lado a lado llama a api.generarSintetico, api.correlaciones y
+  api.analizar (include_test false, configuración por defecto) con estado local. Solo
+  cambia el par actual si el usuario pulsa «Usar este par SINTÉTICO como par actual».
+- **Alternativas:** Cargar los ejemplos como par actual; reutilizar la acción analizar
+  del store.
+- **Justificación:** Así no se pierde el par ni el análisis del usuario, y el resultado
+  es reproducible con la semilla. La vida media y λ solo se muestran con esOUValido.
+- **Fecha:** 2026-12-05
+
+### G30 — Filtro de correlación editable desde la pestaña 2
+- **Decisión:** La pestaña 2 edita correlation_filter y correlation_min mediante
+  setAnalisis. El botón «Restablecer el filtro» los deja en undefined (vuelven los
+  valores por defecto) y se avisa de que cambiarlo borra el análisis.
+- **Alternativas:** Editarlo solo en la pestaña de cointegración; un estado local sin
+  efecto en el análisis.
+- **Justificación:** La sección 3 de la especificación lo presenta como un filtro
+  exploratorio opcional junto a las correlaciones. Usar la configuración del store
+  mantiene una única fuente de verdad, y el filtro solo añade la razón
+  FILTRO_CORRELACION, sin cambiar el estado del par.
+- **Fecha:** 2026-12-05
+
+### G31 — Origen local de los errores de carga
+- **Decisión:** Como `cargar` es una sola operación del store, la pestaña guarda
+  localmente quién la inició (ejemplos, proveedor o proxy) y muestra el error solo en
+  ese panel.
+- **Alternativas:** Mostrar el error de carga en todos los paneles; añadir operaciones
+  nuevas al store.
+- **Justificación:** Evita mensajes duplicados o fuera de contexto sin modificar el
+  store compartido.
+- **Fecha:** 2026-12-05
+
+### G32 — Datos anteriores atenuados al recalcular
+- **Decisión:** useConsulta expone `anteriores`. Al cambiar la ventana o el par en
+  estudio, los gráficos anteriores se muestran atenuados (opacity 50 %, aria-busy)
+  mientras llega la respuesta, pero solo si son de las mismas series.
+- **Alternativas:** Vaciar los gráficos en cada recálculo; mantener los datos de otro
+  par.
+- **Justificación:** La interfaz no parpadea y nunca muestra datos de un par distinto
+  del pedido.
+- **Fecha:** 2026-12-05
+
+## Fase 3: pestañas 3 y 4: Cointegración y ranking, Spread y modelo OU
+
+### G33 — z-score: solo el fijo de formación (sin z móvil)
+- **Decisión:** La pestaña 4 muestra únicamente z = (X − μ)/σ_eq con μ y σ_eq fijos de
+  formación. Una nota explica que una z móvil cambiaría de escala con el tiempo y que la
+  API del análisis no la calcula.
+- **Alternativas:** Calcular una z móvil en el navegador a partir del spread; pedir un
+  campo nuevo a la API.
+- **Justificación:** La tarea pedía la z móvil solo si la API la entrega, y no la
+  entrega. Calcularla en el navegador mostraría datos que no salen de la API, y la
+  estrategia usa la z fija (O2).
+- **Fecha:** 2026-12-05
+
+### G34 — Periodo de prueba sombreado como «reservado» sin datos
+- **Decisión:** Los gráficos de fechas del spread y de z sombrean formación, validación
+  y «Prueba (reservada)». La serie se corta en `chart_end` (si falta, en el fin de la
+  validación) con `recortarSerie`, como defensa adicional de F5.
+- **Alternativas:** Ocultar por completo el tramo de prueba en el eje; confiar solo en
+  el corte que ya hace la API.
+- **Justificación:** Así se ve que existe una prueba que no se toca fuera de un estudio
+  (CONVENCIONES 8.3), y el doble corte garantiza que no se dibuja información de prueba
+  aunque cambie la API.
+- **Fecha:** 2026-12-05
+
+### G35 — Edición de la división 60/20/20 con borrador y botón «Aplicar la división»
+- **Decisión:** Los tres porcentajes se editan en un borrador local con barra
+  proporcional. Solo se guardan en el store con «Aplicar la división» cuando suman 100 %
+  y la formación es válida. Hay «Descartar cambios» y un aviso si la prueba queda en 0
+  %.
+- **Alternativas:** Guardar cada campo al momento; normalizar automáticamente para que
+  sumen 1.
+- **Justificación:** La API exige que las fracciones sumen 1 (E12). Guardar campo a
+  campo dejaría configuraciones inválidas y borraría el análisis en cada pulsación, y
+  normalizar en silencio cambiaría lo que escribió el alumno.
+- **Fecha:** 2026-12-05
+
+### G36 — Configuración fijada mostrada de forma estructurada
+- **Decisión:** La configuración devuelta por la API (hash, versión del código, series
+  con su instantánea, fechas de corte, parámetros y semillas) se muestra en tablas y
+  datos con formato español, dentro de un desplegable. El hash queda siempre visible.
+- **Alternativas:** Volcar el JSON crudo.
+- **Justificación:** El JSON crudo usa punto decimal y no es legible para un alumno; el
+  hash visible basta para la reproducibilidad.
+- **Fecha:** 2026-12-05
+
+### G37 — Orden y visibilidad de las secciones de la pestaña 4
+- **Decisión:** Siempre se muestran: estado del par, 1 α y β, 2 validez del OU y 3
+  spread. Las secciones 4 a 9 (parámetros y vida media, z, pronóstico, residuos,
+  estabilidad, bandas frente a intervalos) solo se muestran si `esOUValido(ou)`. Al
+  final van los avisos generales de la API, sin repetidos.
+- **Alternativas:** Mostrar todas las secciones con mensajes de «no disponible».
+- **Justificación:** La sección 17 prohíbe mostrar vida media, λ o bandas con un OU no
+  válido. Así la numeración visible es continua y no quedan huecos que sugieran valores.
+- **Fecha:** 2026-12-05
+
+### G38 — Origen del pronóstico
+- **Decisión:** El pronóstico se presenta partiendo del spread en `split.train_end`
+  (último dato de la formación), que es lo que usa el backend (`forecast(ou,
+  spread_train.iloc[-1], …)`). Los horizontes se muestran en días de negociación, sin
+  fechas de calendario.
+- **Alternativas:** Asignar fechas de calendario a h = 1, 5 y 20.
+- **Justificación:** Inventar fechas futuras exigiría suponer el calendario de
+  negociación.
+- **Fecha:** 2026-12-05
+
+### G39 — Ayudas y utilidades locales duplicadas en las dos pestañas (modificada por G82)
+- **Decisión:** Cada pestaña tiene sus propios `textos.ts` (ayudas de una línea),
+  `formatValor` (unas 4 cifras significativas) e `Indice` (botones que desplazan con
+  scrollIntoView, no enlaces con «#»). En la integración, `formatValor` pasó a ser un
+  alias de `formatSignificativo` y los `Indice` se sustituyeron por el componente
+  compartido `IndiceSecciones` (G82); los `textos.ts` siguen en cada pestaña (G90).
+- **Alternativas:** Importar de otra pestaña; añadir a componentes o librerías
+  compartidas.
+- **Justificación:** La tarea prohíbe tocar archivos compartidos e importar entre
+  pestañas. Los enlaces con «#» romperían la navegación, porque el hash identifica la
+  pestaña activa. Se piden como cambio compartido en `shared_requests`.
+- **Fecha:** 2026-12-05
+
+### G40 — Colores del gráfico de p-value por ventana
+- **Decisión:** «Rechaza» se dibuja con círculo en el color del spread y «No rechaza»
+  con una x gris oscura (`COLORES.referencia`). El umbral α va en línea discontinua y
+  etiquetada.
+- **Alternativas:** Usar el naranja de la serie B para «No rechaza».
+- **Justificación:** El color sigue a la entidad (naranja = serie B), y los estados no
+  deben usar colores de serie; la forma del marcador codifica el resultado.
+- **Fecha:** 2026-12-05
+
+### G41 — Fixtures de prueba recortados de respuestas reales
+- **Decisión:** Los fixtures JSON son respuestas reales de /api/pairs/analyze (pares
+  SINTÉTICOS, semilla 7: cointegrado, independientes y datos insuficientes), recortadas:
+  precios nulos y spread y z con 1 de cada 30 puntos más `train_end` y el último.
+- **Alternativas:** Fixtures escritos a mano; respuestas completas.
+- **Justificación:** Mantiene la forma y los valores reales del contrato sin inflar el
+  repositorio, y conserva `train_end`, el punto de partida del pronóstico.
+- **Fecha:** 2026-12-05
+
+## Fase 3: pestañas 5 y 6: Estrategia, Backtest y riesgo
+
+### G42 — Carpetas de pestaña autosuficientes (Indice duplicado) (modificada por G81 y G82)
+- **Decisión:** Cada pestaña tiene su propio Indice.tsx (copia del de SpreadOU) y sus
+  componentes locales (DialogoConfirmacion, ParEnLineas, ErrorReservado). En la
+  integración, `Indice` y `DialogoConfirmacion` pasaron a `src/components` (G81, G82);
+  `ParEnLineas` y `ErrorReservado` siguen en la pestaña.
+- **Alternativas:** Importar componentes de otras pestañas o moverlos a components/.
+- **Justificación:** La tarea prohíbe tocar archivos fuera de mis carpetas e importar de
+  otras pestañas las acopla. La promoción a components/ queda como petición compartida.
+- **Fecha:** 2026-12-05
+
+### G43 — Validación de parámetros en el cliente
+- **Decisión:** Antes de guardar en el store se comprueban las cotas de cada campo y
+  salida < entrada < stop. Un valor inválido no se aplica y se explica con role=alert.
+  Un valor igual al defecto se guarda como undefined, para que solo viajen los cambios.
+- **Alternativas:** Enviar al backend y mostrar su 422; validar solo al ejecutar.
+- **Justificación:** Funciona sin conexión, explica el error junto al campo y evita
+  backtests inválidos o enviar valores por defecto como cambios.
+- **Fecha:** 2026-12-05
+
+### G44 — Escala de porcentajes en pantalla
+- **Decisión:** Los campos de tasas y fracciones se muestran en % (5 en lugar de 0,05) y
+  se convierten con aPantalla/aApi.
+- **Alternativas:** Mostrar fracciones crudas como en la API.
+- **Justificación:** Es más legible para el alumno y el formato es coherente con
+  formatPorcentaje; la conversión está probada en calculos.test.ts.
+- **Fecha:** 2026-12-05
+
+### G45 — Ejemplo de dimensionamiento
+- **Decisión:** El ejemplo usa el capital inicial y el último cierre mostrado (fin de
+  validación), sin la prueba, con N = G/(1+|β|). Incluye el spread en precios, β<0, la
+  ausencia de cortos y el tope de apalancamiento.
+- **Alternativas:** Un ejemplo con números inventados.
+- **Justificación:** Enseña con el par real sin revelar el periodo de prueba; se indica
+  que es una ilustración, no una orden.
+- **Fecha:** 2026-12-05
+
+### G46 — Ejemplo de costes
+- **Decisión:** Los costes se ilustran con un nocional hipotético de 1.000 y 30 días.
+- **Alternativas:** No dar ejemplo numérico.
+- **Justificación:** Hace concretos los pb y las tasas anuales sin depender de un
+  backtest.
+- **Fecha:** 2026-12-05
+
+### G47 — Gráfico de z en Estrategia
+- **Decisión:** Sombrea la prueba como «Prueba (reservada)», sin datos, y cuenta los
+  cruces de entrada en formación.
+- **Alternativas:** Ocultar el tramo de prueba.
+- **Justificación:** Deja visible que existe un tramo reservado sin mostrar sus valores.
+- **Fecha:** 2026-12-05
+
+### G48 — Rango Y explícito en los gráficos de z
+- **Decisión:** En GraficoUmbrales y figuraZ se fija yaxis.range (serie ±stop con un 5 %
+  de margen) y autorange:false. Con G84 el componente compartido ya recalcula los ejes;
+  el rango explícito se mantiene porque fija a propósito ±stop.
+- **Alternativas:** Arreglar el componente compartido Grafico (newPlot o datarevision).
+- **Justificación:** Plotly.react, con cambios solo de layout y los mismos datos,
+  recalculaba el autorange a [-1,4] y dibujaba mal los umbrales. El arreglo local
+  garantiza que los umbrales se vean siempre.
+- **Fecha:** 2026-12-05
+
+### G49 — Leyendas abajo con yref 'container' (modificada por G82)
+- **Decisión:** Las leyendas horizontales de los gráficos del backtest se anclan con
+  yref:'container', y:0 y yanchor:'bottom'. Desde la integración es la constante
+  compartida `LEYENDA_ABAJO` de `@/lib/plotly`.
+- **Alternativas:** Usar y negativo en coordenadas del papel (la opción anterior);
+  leyendas en HTML; leyenda arriba.
+- **Justificación:** Con y en el papel, la leyenda tapaba las fechas al partirse en
+  varias líneas y, tras un cambio de ancho de ventana, Plotly la dejaba encima del eje.
+  Lo medí: 768 directo y 1280→768 dan ahora la misma posición.
+- **Fecha:** 2026-12-05
+
+### G50 — Comparación con estado local
+- **Decisión:** La lista de pares a comparar vive en la pestaña y no en el store. Las
+  filas salen del par actual, de un SINTÉTICO generado o de la caché. Cada par lleva su
+  propio capital y todos usan la estrategia y los costes efectivos actuales. Los
+  resultados se muestran en el orden de la lista.
+- **Alternativas:** Añadir el estado de la comparación al store compartido; ordenar por
+  métrica.
+- **Justificación:** No hace falta tocar el store. Ordenar por PnL invitaría a escoger
+  el «mejor» par por azar, y no hay cartera común (fase posterior).
+- **Fecha:** 2026-12-05
+
+### G51 — Cambio de parámetros de un estudio
+- **Decisión:** Se aplica como la diferencia entre la configuración efectiva del
+  laboratorio y la del estudio, enviando valores explícitos (incluido null en
+  max_holding_override). Hay un botón «Cargar los parámetros del estudio en 5.
+  Estrategia» y la confirmación avisa de la contaminación si la prueba ya se vio.
+- **Alternativas:** Un formulario de edición dentro del estudio.
+- **Justificación:** Hay un único lugar para editar parámetros. StudyUpdate fusiona los
+  campos enviados (exclude_unset), así que los valores deben ser explícitos.
+- **Fecha:** 2026-12-05
+
+### G52 — Diálogo de confirmación nativo
+- **Decisión:** Se usa <dialog> con showModal (o el atributo open si no existe), foco
+  inicial en Cancelar, Escape para cancelar y m-auto. Desde la integración es el
+  componente compartido `DialogoConfirmacion` (G81).
+- **Alternativas:** Un modal propio con portal y trampa de foco manual.
+- **Justificación:** Es accesible sin dependencias. m-auto hace falta porque las reglas
+  base de Tailwind quitan el centrado del navegador.
+- **Fecha:** 2026-12-05
+
+### G53 — Repetir la prueba
+- **Decisión:** Se permite «Volver a ejecutar la prueba» con una segunda confirmación
+  que explica que queda registrada. Con la configuración congelada sin cambios no
+  contamina.
+- **Alternativas:** Bloquear cualquier segunda ejecución.
+- **Justificación:** El backend lo permite y lo registra. La contaminación la producen
+  los cambios de configuración después de verla, no repetir la misma ejecución.
+- **Fecha:** 2026-12-05
+
+### G54 — El resultado de la prueba sigue el estado actual del estudio
+- **Decisión:** ResultadoPrueba muestra «PRUEBA CONTAMINADA» si la ejecución estaba
+  contaminada O el estudio lo está ahora, y explica que el resultado se obtuvo antes del
+  cambio.
+- **Alternativas:** Mostrar solo el estado devuelto en el momento de la ejecución.
+- **Justificación:** Sin esto, la pantalla decía «Prueba no contaminada» junto a un
+  estudio contaminado: era contradictorio y engañoso.
+- **Fecha:** 2026-12-05
+
+### G55 — Presentación del backtest
+- **Decisión:** El segmento detallado por defecto es Validación. Los marcadores de
+  entrada van en la fecha de señal y las salidas se colorean por motivo. El drawdown se
+  calcula en el cliente a partir del capital. El histograma usa solo operaciones
+  cerradas, con marcas enteras si hay ≤10. El resultado de la prueba muestra el resumen
+  de los 3 segmentos y el detalle de la prueba. El panel de descarte va plegado porque
+  el panel lateral ya lo muestra.
+- **Alternativas:** Formación por defecto; marcadores en la fecha de ejecución; incluir
+  la operación abierta en el histograma; panel de descarte desplegado.
+- **Justificación:** La validación es la lectura fuera de muestra relevante y la señal
+  es el instante de la decisión. Una operación abierta no tiene PnL final. Se evita la
+  duplicación visual.
+- **Fecha:** 2026-12-05
+
+### G56 — Semilla aleatoria en el e2e de estudios
+- **Decisión:** El e2e del estudio usa la semilla 1000 + (Date.now() % 50000) y espera a
+  que los gráficos se redimensionen antes de capturar.
+- **Alternativas:** Una semilla fija con limpieza de estudios.
+- **Justificación:** Cada ejecución crea un par nuevo sin pruebas vistas
+  (PRUEBA_YA_MOSTRADA no interfiere) y no hace falta borrar datos de otros. La espera
+  evita capturas a medio redimensionar.
+- **Fecha:** 2026-12-05
+
+## Fase 3: pestañas 7, 8 y 9: Simulación sintética, Exportación, Aprende
+
+### G57 — Simulación: primera simulación automática al abrir la pestaña
+- **Decisión:** Al montar la pestaña se lanza una simulación con PARAMETROS_INICIALES
+  (λ=0,05, μ=0, σ=0,02, X₀=0,1, 252 días, 200 trayectorias, 50 dibujadas, semilla 42).
+  Son los valores del ejemplo de la API (vida media ≈ 13,9 días, z inicial ≈ 1,58).
+- **Alternativas:** Pestaña vacía hasta que se pulse «Simular»; o parámetros aleatorios.
+- **Justificación:** Ver trayectorias sin hacer nada transmite la idea central de
+  inmediato. La simulación es barata y SINTÉTICA, y con la semilla fija el resultado es
+  reproducible.
+- **Fecha:** 2026-12-05
+
+### G58 — Simulación: ejemplos lento y rápido, y veredicto de vida media frente a la configuración efectiva
+- **Decisión:** Un selector con tres ejemplos: base (λ=0,05), lenta (λ=0,004, vida ≈ 173
+  días) y rápida (λ=1, vida ≈ 0,7 días). La vida media teórica se compara con
+  analysis.half_life_min/max de la configuración efectiva (por defecto 1 a 126 días),
+  con el mismo texto que el panel de descarte.
+- **Alternativas:** Sin ejemplos; comparar con un rango fijo escrito en la pestaña.
+- **Justificación:** Así se ve que «revierte» no basta (demasiado lento o demasiado
+  rápido para operar con cierres diarios) y el veredicto coincide con lo que el análisis
+  haría con la configuración del usuario.
+- **Fecha:** 2026-12-05
+
+### G59 — Simulación: control de trayectorias dibujadas separado de las simuladas
+- **Decisión:** Un campo «Trayectorias dibujadas» (0 a 100) que se envía como
+  paths_returned = min(dibujadas, simuladas). Las estadísticas usan siempre todas las
+  simuladas.
+- **Alternativas:** Dibujar todas; o un número fijo.
+- **Justificación:** Dibujar 500 trayectorias satura el gráfico y el navegador, pero las
+  medias, las bandas y el histograma ganan precisión con más trayectorias.
+- **Fecha:** 2026-12-05
+
+### G60 — Simulación: par sintético con la misma semilla y los mismos λ, μ, σ y X₀; comparación solo con OU válido y escenario con OU
+- **Decisión:** «Generar un par sintético cointegrado» envía scenario=cointegrado con
+  seed, ou_lambda, ou_mu, ou_sigma y x0 de la simulación; lo demás queda con los valores
+  por defecto del generador. La tabla «generador frente a estimado» solo aparece si
+  esOUValido(ou) y si el escenario del par es cointegrado o
+  cointegrado_baja_correlacion. En otros escenarios, como un par de demo
+  «independientes», se explica que no hay parámetros OU del generador.
+- **Alternativas:** Comparar siempre; mostrar los params tal cual llegan.
+- **Justificación:** Sin OU válido no se pueden mostrar λ, μ, σ_eq ni la vida media.
+  Además el generador devuelve λ=0,1 y σ=0,01 por defecto incluso en escenarios que no
+  los usan, y presentarlos como «generados» sería falso.
+- **Fecha:** 2026-12-05
+
+### G61 — Confirmación antes de sustituir el par actual (modificada por G81)
+- **Decisión:** window.confirm, con el par actual nombrado, antes de generar un par
+  sintético desde Simulación y antes de «Cargar esta configuración como par actual» tras
+  una reproducción. En la integración, `window.confirm` se sustituyó por
+  `DialogoConfirmacion` (G81).
+- **Alternativas:** Sustituir sin preguntar; un diálogo modal propio.
+- **Justificación:** Sustituir el par descarta su análisis y su backtest. confirm es
+  nativo, accesible por teclado y no añade un componente compartido.
+- **Fecha:** 2026-12-05
+
+### G62 — Simulación: eje en porcentaje para la vida media teórica frente a empírica
+- **Decisión:** El gráfico de vida media muestra la «desviación inicial restante», (m_t
+  − μ)/(X₀ − μ), en %, con una línea en el 50 % y marcas en la vida media teórica y la
+  empírica.
+- **Alternativas:** Dibujar la media en unidades del proceso.
+- **Justificación:** La vida media es, por definición, cuándo la desviación esperada
+  llega al 50 %. En porcentaje se lee directamente y no depende de X₀.
+- **Fecha:** 2026-12-05
+
+### G63 — Exportación: el informe se abre con enlaces a un blob URL, no con window.open
+- **Decisión:** Tras «Generar el informe HTML» se muestran dos enlaces: «Abrir el
+  informe en una pestaña nueva» (target _blank, rel noopener noreferrer) y «Guardar el
+  informe (.html)». El blob URL se revoca al reemplazarlo o al desmontar.
+- **Alternativas:** window.open tras la petición asíncrona; descarga directa.
+- **Justificación:** window.open después de un await lo bloquea el bloqueador de
+  ventanas emergentes. Un enlace pulsado por el usuario no se bloquea y es accesible por
+  teclado.
+- **Fecha:** 2026-12-05
+
+### G64 — Exportación: run_config.json guardado desde el navegador
+- **Decisión:** «Guardar solo el run_config.json» serializa en el navegador la
+  configuración fijada (JSON.stringify con 2 espacios), con nombre
+  SINTETICO_run_config.json si los datos son sintéticos.
+- **Alternativas:** Descargar el ZIP completo y extraerlo; un endpoint nuevo.
+- **Justificación:** La configuración ya está en el store con su config_hash, así que es
+  instantáneo y no hace falta tocar el backend. El archivo es el mismo que va dentro del
+  ZIP.
+- **Fecha:** 2026-12-05
+
+### G65 — Exportación: selector de archivo oculto con botón en español
+- **Decisión:** El input type=file queda oculto (sr-only, tabIndex −1) y lo abre el
+  botón «Elegir archivo…». Una línea de estado indica «Ningún archivo elegido» o el
+  nombre y el tamaño del archivo elegido.
+- **Alternativas:** El input nativo visible.
+- **Justificación:** El input nativo muestra textos del navegador en inglés («Choose
+  File») y la interfaz debe estar en español neutro.
+- **Fecha:** 2026-12-05
+
+### G66 — Exportación: división congelada como tabla, con la prueba reservada
+- **Decisión:** La tabla «División cronológica congelada» muestra formación, validación
+  y prueba con fechas y observaciones, y una columna «¿Se exporta?» donde la prueba
+  figura como «No: reservado, solo desde un estudio».
+- **Alternativas:** Ocultar por completo el periodo de prueba.
+- **Justificación:** Las fechas de corte forman parte de la configuración congelada
+  (están en run_config) y no revelan datos de prueba. Mostrarlas deja claro qué queda
+  reservado.
+- **Fecha:** 2026-12-05
+
+### G67 — Exportación: el estado vacío de estudios lleva a 6. Backtest y riesgo; reproducir carga el par y analiza
+- **Decisión:** Sin estudios, EstadoVacio lleva a la pestaña backtest, donde se crean.
+  Tras reproducir, «Cargar esta configuración como par actual» aplica la configuración
+  (aplicarRunConfig) y ejecuta analizar().
+- **Alternativas:** Crear estudios desde Exportación; solo mostrar el resumen.
+- **Justificación:** Los estudios nacen del backtest. Tras reproducir, lo natural es
+  seguir explorando ese mismo par en las demás pestañas.
+- **Fecha:** 2026-12-05
+
+### G68 — Aprende: índice con botones, no con enlaces de hash
+- **Decisión:** El índice usa botones que hacen scrollIntoView (sin animación si
+  prefers-reduced-motion) y mueven el foco al tema (tabIndex −1, preventScroll), más un
+  botón «Volver al índice».
+- **Alternativas:** Enlaces <a href="#aprende-ou">.
+- **Justificación:** El hash de la URL selecciona la pestaña: un enlace #aprende-ou
+  sacaría al usuario de Aprende.
+- **Fecha:** 2026-12-05
+
+### G69 — Aprende: números de los ejemplos calculados y probados contra MATEMATICAS.md
+- **Decisión:** Los ejemplos numéricos se calculan en Aprende/ejemplos.ts (BH, Euler
+  frente a la exacta, AR(1)→OU, tabla condicional, costes, PnL frente a N·ΔX, Sharpe,
+  drawdown, ventanas, etc.) y ejemplos.test.ts los compara con los valores del
+  documento.
+- **Alternativas:** Escribir los números a mano en el texto.
+- **Justificación:** Así se evitan errores de transcripción, y si cambia una fórmula la
+  prueba falla.
+- **Fecha:** 2026-12-05
+
+### G70 — Aprende: detalle del ejemplo sin mayúsculas y estimadores con KaTeX
+- **Decisión:** Solo la etiqueta «EJEMPLO NUMÉRICO» va en mayúsculas; el detalle (λ =
+  0,05, σ = 0,02…) conserva sus minúsculas. Los estimadores (λ̂, μ̂, b̂…) del texto se
+  escriben con KaTeX en línea, o con palabras dentro de cadenas simples.
+- **Alternativas:** text-transform uppercase en todo el rótulo; caracteres combinados
+  (U+0302).
+- **Justificación:** En mayúsculas σ se lee como Σ (sumatorio) y b como B, cambiando el
+  significado. Los gorros combinados se desplazaban con la fuente de la interfaz.
+- **Fecha:** 2026-12-05
+
+## Fase 3: integración y despliegue
+
+Decisiones del cierre de la fase 3: Docker y nginx de la interfaz, `make dev` y
+`make e2e`, el flujo completo sin internet y los cambios compartidos que pidieron las
+pestañas.
+
+### G71 — nginx conserva la cabecera Host (`$http_host`, no `$host`)
+- **Decisión:** nginx reenvía `/api/`, `/docs`, `/redoc`, `/openapi.json` y
+  `/static/swagger-ui/` a la API con `proxy_set_header Host $http_host`, es decir, el
+  Host que envió el navegador, con su puerto.
+- **Alternativas:** `proxy_set_header Host $host` (lo que pedía la solicitud de la
+  base); fijar Host al nombre del servicio; añadir `http://127.0.0.1:8080` a
+  `MRLAB_CORS_ORIGINS`.
+- **Justificación:** `$host` quita el puerto: con la interfaz en
+  `http://127.0.0.1:8080`, la API veía `Origin: http://127.0.0.1:8080` frente a `Host:
+  127.0.0.1` y rechazaba los POST con 403 `ORIGEN_NO_PERMITIDO` (F29). Con `$http_host`
+  la API trata la interfaz como de su mismo origen con cualquier nombre o IP,
+  exactamente como el proxy de Vite (`changeOrigin: false`), y la comprobación de
+  nombres de F43 sigue aplicándose (un Host ajeno da 400 `HOST_NO_PERMITIDO`,
+  verificado). Para abrir la interfaz en la red local basta con añadir el nombre a
+  `MRLAB_ALLOWED_HOSTS`.
+- **Fecha:** 2026-12-05
+
+### G72 — Imagen del frontend: Node para compilar y nginx sin privilegios para servir
+- **Decisión:** `frontend/Dockerfile` en dos etapas con versiones exactas:
+  `node:22.23.5-bookworm-slim` (`npm ci` con `package-lock.json` y `npm run build`, que
+  incluye el typecheck) y `nginxinc/nginx-unprivileged:1.29.8-alpine` (usuario 101,
+  puerto 8080) con solo `dist/`, la plantilla de nginx y sus cabeceras. `check:types` no
+  se ejecuta dentro de la imagen (necesita `../backend`, fuera del contexto); lo hace
+  `make openapi-check`.
+- **Alternativas:** Servir `vite preview` con Node en producción; nginx oficial con
+  usuario root y puerto 80; etiquetas flotantes (`node:22`, `nginx:alpine`).
+- **Justificación:** La imagen final no lleva Node ni las dependencias de desarrollo, no
+  se ejecuta como root (puertos > 1024) y es reproducible: las mismas etiquetas exactas
+  y el mismo `package-lock.json` dan el mismo resultado. Verificado: ambas imágenes
+  construyen y quedan *healthy*.
+- **Fecha:** 2026-12-05
+
+### G73 — Plantilla de nginx con `envsubst` limitado a `MRLAB_*` y variables validadas al arrancar
+- **Decisión:** `nginx/default.conf.template` se completa al arrancar el contenedor con
+  el `envsubst` de la imagen y `NGINX_ENVSUBST_FILTER=^MRLAB_`. `nginx/05-mrlab.envsh`
+  (que el entrypoint carga antes) pone `MRLAB_API_UPSTREAM` por defecto a
+  `http://backend:8000`, le quita la barra final, exige `http://` o `https://` sin ruta
+  (si no, el contenedor se detiene con un mensaje en español) y calcula
+  `MRLAB_NGINX_MAX_BODY`.
+- **Alternativas:** Configuración fija con `backend:8000`; sustituir todas las variables
+  (rompería `$http_host`, `$uri`…); un script de arranque propio en lugar del entrypoint
+  de la imagen.
+- **Justificación:** La dirección de la API se puede cambiar sin reconstruir (por
+  ejemplo, `http://127.0.0.1:8000` con red del anfitrión) y un valor erróneo falla al
+  arrancar con una explicación, en lugar de dar 502 en cada petición.
+- **Fecha:** 2026-12-05
+
+### G74 — Límite de cuerpo en nginx = `MRLAB_MAX_UPLOAD_MB` + 1 MB y errores propios de nginx en el formato de la API
+- **Decisión:** `client_max_body_size` es el límite de subida de la API redondeado hacia
+  arriba más 1 MB. Los errores que genera el propio nginx salen como JSON de la API en
+  español: 503 `API_NO_DISPONIBLE` si la API no responde (502, 503 o 504) y 413
+  `ARCHIVO_DEMASIADO_GRANDE` si el cuerpo supera su límite. Las respuestas de error de
+  la API pasan sin cambios.
+- **Alternativas:** El mismo límite exacto en nginx y en la API; las páginas HTML de
+  error de nginx.
+- **Justificación:** Con un margen de 1 MB, quien rechaza un CSV algo mayor que el
+  límite es la API, con su mensaje y el límite exacto (F12); nginx solo corta los
+  cuerpos claramente enormes. El cliente ya sabe mostrar `{"error": {code, message,
+  details}}`, así que la interfaz explica la situación en español en lugar de mostrar
+  «Bad Gateway». Verificado con 12 MB (nginx), 10,5 MB (API) y la API detenida.
+- **Fecha:** 2026-12-05
+
+### G75 — Caché del navegador: un año para `/assets/`, `no-cache` para `index.html`
+- **Decisión:** Los archivos de `/assets/` (nombres con hash de Vite) llevan
+  `Cache-Control: public, max-age=31536000, immutable`; `index.html` y cualquier otra
+  ruta, `no-cache`, con vuelta a `index.html` para rutas desconocidas. Compresión gzip
+  para texto, JS, CSS, JSON y SVG.
+- **Alternativas:** Sin cabeceras de caché; caché corta para todo.
+- **Justificación:** Un despliegue nuevo se ve al recargar (index.html siempre se
+  revalida y apunta a los nuevos hashes) y el fragmento de Plotly (6,5 MB) no se vuelve
+  a descargar mientras no cambie.
+- **Fecha:** 2026-12-05
+
+### G76 — Sin CSP en la aplicación; cabeceras de seguridad comunes
+- **Decisión:** nginx añade `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: no-referrer`, `Permissions-Policy` (cámara, micrófono, ubicación y
+  pago desactivados) y `Cross-Origin-Opener-Policy: same-origin` a todas las respuestas
+  (`nginx/seguridad.conf`, incluido también en cada `location` que define sus propias
+  cabeceras). La aplicación no lleva `Content-Security-Policy`.
+- **Alternativas:** Una CSP estricta (`script-src 'self'`) en la aplicación.
+- **Justificación:** El informe HTML se abre en otra pestaña desde un `blob:` creado por
+  la aplicación y heredaría su CSP, que bloquearía los scripts en línea del informe (sus
+  gráficos). El informe ya lleva su propia CSP (`default-src 'none'`, `connect-src
+  'none'`, G7); la aplicación no carga nada de otros orígenes (lo comprueba el flujo
+  e2e).
+- **Fecha:** 2026-12-05
+
+### G77 — `/healthz` de nginx, arranque tras la API sana y puerto solo en este equipo
+- **Decisión:** El `HEALTHCHECK` de la imagen comprueba `/healthz`, que responde nginx
+  sin consultar la API. En `docker-compose.yml` el servicio `frontend` depende de
+  `backend` con `condition: service_healthy` y se publica en
+  `${MRLAB_FRONTEND_BIND:-127.0.0.1}:8080`.
+- **Alternativas:** Comprobar la salud a través de `/api/health`; publicar en `0.0.0.0`
+  por defecto.
+- **Justificación:** Si la salud de nginx dependiera de la API, una caída de la API
+  marcaría también la interfaz como no saludable y el diagnóstico sería confuso; el
+  orden de arranque ya lo garantiza `depends_on`. La API no tiene autenticación, así que
+  por defecto ningún puerto se abre a la red local (como `MRLAB_BIND` en la fase 2).
+- **Fecha:** 2026-12-05
+
+### G78 — `make dev` arranca la API y Vite juntos con un script de Node (modifica la receta `dev` de la fase 2)
+- **Decisión:** `make dev` ejecuta `node frontend/scripts/dev.mjs`, que arranca uvicorn
+  con recarga (`--reload --reload-dir src`, un solo proceso: F1) y Vite con
+  `MRLAB_API_TARGET`, en primer plano, con la salida de ambos prefijada. Ctrl+C para los
+  dos; si uno termina (p. ej. puerto ocupado), se para el otro. En Linux y macOS cada
+  hijo va en su grupo de procesos (se detiene con sus descendientes); en Windows, con
+  `taskkill /T`. `make api-dev` arranca solo la API con recarga y `make api` sin
+  recarga.
+- **Alternativas:** `make -j2` con dos objetivos; `trap` de bash; la dependencia
+  `concurrently`; documentar solo dos terminales.
+- **Justificación:** Funciona igual en Linux, macOS y PowerShell (solo necesita Node,
+  que ya hace falta para la interfaz), no añade dependencias y no deja procesos
+  huérfanos. El README documenta además la alternativa con dos terminales.
+- **Fecha:** 2026-12-05
+
+### G79 — `make e2e`: compilación de producción, datos temporales y procesos asíncronos
+- **Decisión:** `node frontend/scripts/e2e.mjs` compila la interfaz, arranca la API con
+  una carpeta de datos temporal nueva (se borra al terminar; `E2E_DATA_DIR` para usar
+  otra) y sin registro de accesos, sirve `dist/` con `vite preview` y ejecuta el flujo
+  completo; `--todas` arranca además Vite y ejecuta todas las pruebas de navegador.
+  Puertos configurables (`E2E_API_PORT`, `E2E_WEB_PORT`, `E2E_DEV_PORT`). Playwright se
+  ejecuta con `spawn` asíncrono.
+- **Alternativas:** `webServer` de Playwright en `playwright.config.ts`; reutilizar
+  `data/` del repositorio; `spawnSync` para Playwright.
+- **Justificación:** La configuración de Playwright no arranca servidores a propósito
+  (cada agente usa los suyos). Una carpeta nueva evita depender de estudios o cachés
+  anteriores. Con `spawnSync`, Node dejaba de leer la salida de la API mientras duraba
+  Playwright: al llenarse el búfer, uvicorn se bloqueaba al escribir su registro y la
+  API dejaba de responder a mitad de las pruebas (se observó al ejecutar todas las
+  pruebas: 19 fallos por tiempo de espera, todos con «Conectando con la API…»).
+- **Fecha:** 2026-12-05
+
+### G80 — Flujo completo por clics contra la compilación de producción, con hosts externos bloqueados
+- **Decisión:** `frontend/e2e/flujo-completo.e2e.ts` recorre las 9 pestañas como un
+  alumno, sin `window.__lab` (que no existe en producción): genera un par SINTÉTICO
+  cointegrado, analiza, revisa estrategia, ejecuta el backtest, simula, descarga el ZIP
+  y el informe (y lo abre en otra pestaña), abre Aprende y vuelve a Universo. Después
+  repite con «independientes». El contexto del navegador aborta toda petición a un host
+  que no sea local y la registra; también registra errores de consola y de página (de
+  todas las pestañas) y cualquier petición con `include_test: true`. Las tres listas
+  deben quedar vacías.
+- **Alternativas:** Preparar el estado con `window.__lab`; comprobar solo que no hay
+  peticiones externas sin bloquearlas; ejecutarlo contra Vite en desarrollo.
+- **Justificación:** Es el criterio de terminado de la fase 3 («flujo completo; modo
+  sintético sin internet») comprobado sobre lo que se despliega. Bloquear (y no solo
+  observar) demuestra que nada depende de la red. La misma prueba pasa contra nginx en
+  Docker (`E2E_BASE_URL=http://localhost:8080`).
+- **Fecha:** 2026-12-05
+
+### G81 — Confirmaciones con `DialogoConfirmacion`, nunca `window.confirm` (modifica G52 y G61)
+- **Decisión:** El diálogo `<dialog>` de la pestaña Backtest pasa a
+  `src/components/DialogoConfirmacion.tsx` y lo usan también «Generar el par sintético»
+  en Simulación (si ya hay un par) y «Cargar la configuración» tras una reproducción en
+  Exportación, en lugar de `window.confirm`.
+- **Alternativas:** Mantener `window.confirm` en esas dos acciones.
+- **Justificación:** Los botones de `window.confirm` los pone el navegador en su idioma
+  (p. ej. «OK/Cancel») y no se pueden explicar las consecuencias con formato; además,
+  las pruebas tienen que aceptar diálogos nativos. Un único componente accesible da el
+  mismo aspecto en toda la interfaz.
+- **Fecha:** 2026-12-05
+
+### G82 — Utilidades repetidas en varias pestañas promovidas a la base (modifica G39, G42 y G49)
+- **Decisión:** Se añaden a la base y las pestañas las usan: `IndiceSecciones` (con
+  `desplazarASeccion` en `@/lib/desplazar`) en lugar de las cuatro copias de
+  `Indice.tsx`; `formatSignificativo(x, cifras = 4)` en `@/lib/format` (los
+  `formatValor` locales quedan como alias); `LEYENDA_ABAJO` en `@/lib/plotly`;
+  `apiErrorDesdeCuerpo` en `@/api` (sustituye el `aError` local de Comparación).
+  `textos.ts`, `ParEnLineas` y `ErrorReservado` siguen en sus pestañas.
+- **Alternativas:** Mantener las copias por pestaña.
+- **Justificación:** Las copias existían solo porque cada agente no podía tocar la base.
+  Con una sola implementación, un arreglo (p. ej. respetar «reducir movimiento») llega a
+  todas las pestañas.
+- **Fecha:** 2026-12-05
+
+### G83 — `cancelarOperacion` en el store y «Cancelar la carga»
+- **Decisión:** El store expone `cancelarOperacion(op)`, que aborta la petición en curso
+  de una operación sin dejar error ni cambiar el par. Universo muestra «Cancelar la
+  carga» mientras se descarga un par de ejemplo o desde el proveedor.
+- **Alternativas:** Esperar a que la descarga termine o falle.
+- **Justificación:** Una descarga de Yahoo sin red puede tardar unos 18 s en dar
+  `ERROR_RED` (reintentos con espera exponencial); el alumno debe poder pararla y seguir
+  con datos SINTÉTICOS o un CSV.
+- **Fecha:** 2026-12-05
+
+### G84 — `Grafico` renueva `datarevision` en cada redibujado
+- **Decisión:** Antes de `Plotly.react`, `Grafico` copia el layout (`structuredClone`) y
+  le pone un `datarevision` creciente.
+- **Alternativas:** Arreglos locales en cada gráfico (rango Y explícito, G48);
+  `Plotly.newPlot` en cada cambio.
+- **Justificación:** Con los mismos datos y solo cambios de layout (umbrales, formas),
+  `Plotly.react` no recalculaba los ejes automáticos y el eje Y quedaba en [-1, 4]. Con
+  `datarevision` nuevo se recalculan siempre; copiar el layout evita modificar el objeto
+  de quien llama. G48 se mantiene porque fija a propósito el rango ±stop.
+- **Fecha:** 2026-12-05
+
+### G85 — `InfoTooltip` se recoloca dentro de la ventana; cabecera con la salud de la API a la derecha
+- **Decisión:** El globo de ayuda mide su posición al abrirse y se desplaza
+  horizontalmente para quedar dentro de la ventana con 8 px de margen. En la cabecera,
+  el par ocupa el espacio flexible y «API conectada» queda a la derecha en pantallas
+  anchas.
+- **Alternativas:** Un posicionamiento con una librería (Floating UI); dejar el globo
+  centrado sobre el botón.
+- **Justificación:** Cerca del borde derecho (p. ej. el campo «Salida» de Estrategia) el
+  globo se salía de la pantalla. No hace falta una dependencia para un desplazamiento en
+  un eje.
+- **Fecha:** 2026-12-05
+
+### G86 — Documentación de la API accesible desde la interfaz
+- **Decisión:** El proxy de Vite (desarrollo y vista previa) y nginx reenvían también
+  `/docs`, `/redoc`, `/openapi.json` y `/static/swagger-ui/`, y el pie de la interfaz
+  enlaza «Documentación de la API» (`/docs`, en otra pestaña).
+- **Alternativas:** Enlazar directamente al puerto de la API (8000).
+- **Justificación:** El enlace funciona igual con `make dev`, con `make e2e` y con
+  Docker, sin depender del puerto publicado de la API, y Swagger UI sigue sin necesitar
+  internet (G4).
+- **Fecha:** 2026-12-05
+
+### G87 — Polyfills de jsdom en la configuración de Vitest
+- **Decisión:** `src/test/setup.ts` añade `HTMLDialogElement.prototype.showModal/close`
+  y `Element.prototype.scrollIntoView` cuando faltan (solo en entorno jsdom; las pruebas
+  en entorno node no tienen `Element`).
+- **Alternativas:** Que cada componente esquive la ausencia de esas funciones.
+- **Justificación:** Las pruebas ejercitan el mismo camino que el navegador y los
+  componentes no llevan código solo para jsdom.
+- **Fecha:** 2026-12-05
+
+### G88 — `CampoFecha` sigue con el selector nativo de fecha
+- **Decisión:** `CampoFecha` conserva `<input type="date">`: el valor que se guarda y se
+  envía es siempre ISO (AAAA-MM-DD).
+- **Alternativas:** Un campo de texto con validación AAAA-MM-DD; mostrar el valor ISO
+  junto al selector.
+- **Justificación:** El selector nativo es accesible y evita validar fechas a mano. Su
+  presentación depende del idioma del navegador (en un navegador en español,
+  dd/mm/aaaa), pero las tablas y las exportaciones muestran siempre fechas ISO, que es
+  lo que pide la especificación.
+- **Fecha:** 2026-12-05
+
+### G89 — Guion ASCII en los números negativos
+- **Decisión:** `@/lib/format` sigue escribiendo los negativos con el guion ASCII «-»
+  (p. ej. «-0,0013»).
+- **Alternativas:** El signo menos tipográfico «−» (U+2212).
+- **Justificación:** Es el mismo carácter que usan los CSV exportados, las etiquetas de
+  los ejes de Plotly y lo que acepta `parseNumero` al escribir; mezclar los dos haría
+  que un número copiado de la pantalla no se pudiera pegar en un campo. El «−» se
+  reserva para las fórmulas.
+- **Fecha:** 2026-12-05
+
+### G90 — Ayudas de cointegración y OU en la interfaz, no en el glosario del backend (por ahora)
+- **Decisión:** Las ayudas de una línea de las métricas de cointegración y OU
+  (estadístico ADF/KPSS, p de MacKinnon, p ajustado, `frac_fail`, λ, vida media, σ_eq,
+  Ljung–Box…) siguen en `src/tabs/Cointegracion/textos.ts` y
+  `src/tabs/SpreadOU/textos.ts`. No se añaden claves a `metric_help` de `GET
+  /api/glossary` en esta fase.
+- **Alternativas:** Añadir esas claves al glosario del backend y leerlas con
+  `selectAyudaMetrica`.
+- **Justificación:** Cambiar el glosario cambia el contrato (`openapi.json`, tipos) y el
+  informe HTML al final de la fase; los textos ya están revisados y probados en la
+  interfaz. Queda como mejora para la fase 4, cuando el ranking necesite las mismas
+  ayudas.
+- **Fecha:** 2026-12-05

@@ -1,0 +1,223 @@
+/**
+ * Tipos del estado global del laboratorio (Zustand).
+ */
+import type { ApiError, CamposCsv, ClaveSerie } from '@/api';
+import type {
+  AnalysisConfigIn,
+  AnalysisOut,
+  BacktestOut,
+  CostParamsIn,
+  CSVUploadOut,
+  ExampleOut,
+  GlossaryOut,
+  HealthOut,
+  LoadResponse,
+  ProviderOut,
+  ProxySuggestionOut,
+  RunConfig,
+  RunConfigIn,
+  SeriesMetaOut,
+  SeriesRefIn,
+  StrategyParamsIn,
+  StudyOut,
+  StudySummaryOut,
+  StudyTestOut,
+  StudyUpdate,
+  SymbolErrorOut,
+  SyntheticOut,
+  SyntheticRequest,
+  ValidationOut,
+} from '@/api/schema';
+
+/** Operaciones asíncronas con estado de carga y error propios. */
+export type Operacion =
+  | 'salud'
+  | 'glosario'
+  | 'catalogos'
+  | 'cargar'
+  | 'sintetico'
+  | 'csv'
+  | 'validar'
+  | 'analizar'
+  | 'backtest'
+  | 'estudios'
+  | 'estudio'
+  | 'prueba';
+
+export interface EstadoOperacion {
+  cargando: boolean;
+  /** Último error en español (null si la última ejecución fue bien o se canceló). */
+  error: ApiError | null;
+}
+
+/**
+ * Par elegido: referencias de las series A y B y de sus instrumentos ejecutables
+ * (proxies) opcionales. Tras cargar, cada referencia queda fijada a su `snapshot_id`.
+ */
+export type ParElegido = Record<ClaveSerie, SeriesRefIn | null>;
+
+/** Metadatos (sección 2.2) de cada serie cargada. */
+export type SeriesCargadas = Record<ClaveSerie, SeriesMetaOut | null>;
+
+/**
+ * Configuración en edición: solo los valores que el usuario cambió (la API completa
+ * los valores por defecto; ver DEFECTOS_* en defectos.ts).
+ */
+export interface ConfigEdicion {
+  analysis: AnalysisConfigIn;
+  strategy: StrategyParamsIn;
+  costs: CostParamsIn;
+}
+
+export type SeccionConfig = keyof ConfigEdicion;
+
+/** Parámetros para cargar un par de un proveedor (POST /api/data/load). */
+export interface PeticionCargaPar {
+  provider: string;
+  symbolA: string;
+  symbolB: string;
+  /** AAAA-MM-DD */
+  start: string;
+  /** AAAA-MM-DD */
+  end: string;
+  /** Forzar descarga aunque esté en caché. */
+  refresh?: boolean;
+}
+
+/** Parámetros para cargar una sola serie (p. ej. el proxy ejecutable de una pierna). */
+export interface PeticionCargaSerie {
+  provider: string;
+  symbol: string;
+  start: string;
+  end: string;
+  refresh?: boolean;
+}
+
+export interface EstadoLab {
+  // ------------------------------------------------------------ servidor
+  /** GET /api/health (versión del código, estado). */
+  salud: HealthOut | null;
+  /** GET /api/glossary (textos para tooltips). */
+  glosario: GlossaryOut | null;
+  proveedores: ProviderOut[];
+  ejemplos: ExampleOut[];
+  proxies: ProxySuggestionOut[];
+
+  // -------------------------------------------------------------- datos
+  par: ParElegido;
+  series: SeriesCargadas;
+  /** Avisos en español de la última carga (índices sin proxy, SINTÉTICO, cripto…). */
+  avisosCarga: string[];
+  /** Símbolos que fallaron en la última carga, con su error en español. */
+  erroresCarga: SymbolErrorOut[];
+  /** Último par SINTÉTICO generado (escenario, parámetros, nota). */
+  sintetico: SyntheticOut | null;
+  /** Último informe de validación del par actual. */
+  validacion: ValidationOut | null;
+
+  // ------------------------------------------------- configuración y resultados
+  config: ConfigEdicion;
+  /** Último análisis del par actual (con su configuración FIJADA en `analisis.config`). */
+  analisis: AnalysisOut | null;
+  /**
+   * True si la estrategia o los costes cambiaron después del análisis: el estado del par y
+   * la estadística siguen valiendo, pero las razones que dependen de la simulación
+   * (p. ej. COSTES_SUPERAN_BRUTO) pueden haber cambiado. Vuelve a analizar.
+   */
+  analisisDesactualizado: boolean;
+  /**
+   * Configuración FIJADA (instantáneas, fechas de corte, semillas, hash) que corresponde a
+   * los parámetros actuales: la del último análisis o backtest vigente; null si cambió algo.
+   * Es la que se exporta y se reproduce.
+   */
+  configFijada: RunConfig | null;
+  /** Último backtest (formación y validación; nunca la prueba). */
+  backtest: BacktestOut | null;
+
+  // ------------------------------------------------------------- estudios
+  estudios: StudySummaryOut[];
+  estudioActivo: StudyOut | null;
+  /** Resultado de la prueba del estudio activo (solo tras ejecutarla). */
+  pruebaEstudio: StudyTestOut | null;
+
+  // ---------------------------------------------------- operaciones e interfaz
+  operaciones: Record<Operacion, EstadoOperacion>;
+  ui: { panelDescarteAbierto: boolean };
+}
+
+export interface AccionesLab {
+  /** Carga salud, glosario y catálogos (la App lo llama al arrancar). */
+  iniciar: () => Promise<void>;
+  cargarSalud: () => Promise<HealthOut | null>;
+  cargarGlosario: () => Promise<GlossaryOut | null>;
+  /** Proveedores, ejemplos y proxies sugeridos. */
+  cargarCatalogos: () => Promise<void>;
+
+  /** Carga A y B de un proveedor y fija el par (invalida los resultados). */
+  cargarPar: (p: PeticionCargaPar) => Promise<LoadResponse | null>;
+  /** Carga una serie en una posición (a, b, execA, execB). */
+  cargarSerie: (clave: ClaveSerie, p: PeticionCargaSerie) => Promise<SeriesMetaOut | null>;
+  /** Genera un par SINTÉTICO y lo fija como par actual. */
+  generarSintetico: (p: SyntheticRequest) => Promise<SyntheticOut | null>;
+  /** Sube un CSV y lo coloca en una posición. */
+  subirCsv: (clave: ClaveSerie, campos: CamposCsv) => Promise<CSVUploadOut | null>;
+  /** Usa unos metadatos ya conocidos (p. ej. de la caché) en una posición. */
+  usarSerie: (clave: ClaveSerie, meta: SeriesMetaOut) => void;
+  /** Vacía una posición (p. ej. quitar el proxy ejecutable). */
+  quitarSerie: (clave: ClaveSerie) => void;
+  /** Intercambia A y B (con sus ejecutables). */
+  intercambiarPiernas: () => void;
+  /** Vacía el par y todos los resultados. */
+  limpiarPar: () => void;
+
+  /** POST /api/data/validate con el par actual. */
+  validar: () => Promise<ValidationOut | null>;
+
+  /** Cambia parámetros del análisis (invalida validación, análisis y backtest). */
+  setAnalisis: (cambios: Partial<AnalysisConfigIn>) => void;
+  /** Cambia parámetros de la estrategia (invalida el backtest; el análisis queda desactualizado). */
+  setEstrategia: (cambios: Partial<StrategyParamsIn>) => void;
+  /** Cambia los costes (igual que setEstrategia). */
+  setCostes: (cambios: Partial<CostParamsIn>) => void;
+  /** Vuelve a los valores por defecto (una sección o todas). */
+  restablecerConfig: (seccion?: keyof ConfigEdicion) => void;
+  /** Carga un run_config.json (par, parámetros y metadatos); invalida los resultados. */
+  aplicarRunConfig: (config: RunConfig | RunConfigIn) => void;
+  /**
+   * RunConfig para enviar a la API con el estado actual (include_test siempre false).
+   * Lanza ApiError «FALTAN_DATOS» si falta alguna pierna.
+   */
+  runConfigActual: () => RunConfigIn;
+
+  /** POST /api/pairs/analyze con el estado actual. */
+  analizar: () => Promise<AnalysisOut | null>;
+  /** POST /api/backtest con el estado actual. */
+  ejecutarBacktest: () => Promise<BacktestOut | null>;
+
+  cargarEstudios: () => Promise<StudySummaryOut[] | null>;
+  /** Crea un estudio con la configuración actual (congela instantáneas y división). */
+  crearEstudio: (nombre?: string) => Promise<StudyOut | null>;
+  abrirEstudio: (id: string) => Promise<StudyOut | null>;
+  /** PUT /api/studies/{id}/config del estudio activo (puede contaminar la prueba). */
+  actualizarEstudio: (cambios: StudyUpdate) => Promise<StudyOut | null>;
+  /**
+   * Ejecuta la prueba del estudio activo (POST /api/studies/{id}/test): ÚNICA vía para ver
+   * el periodo de prueba. Pide confirmación al usuario ANTES de llamarla.
+   */
+  ejecutarPruebaEstudio: () => Promise<StudyTestOut | null>;
+  eliminarEstudio: (id: string) => Promise<boolean>;
+  cerrarEstudio: () => void;
+
+  limpiarError: (op: Operacion) => void;
+  /**
+   * Cancela la petición en curso de una operación (p. ej. una descarga lenta de `cargar`).
+   * El resultado, si llega después, se descarta; no deja error. No hace nada si no hay
+   * ninguna en curso.
+   */
+  cancelarOperacion: (op: Operacion) => void;
+  alternarPanelDescarte: (abierto?: boolean) => void;
+  /** Vuelve al estado inicial (conserva salud, glosario y catálogos). */
+  reiniciar: () => void;
+}
+
+export type LabState = EstadoLab & AccionesLab;
