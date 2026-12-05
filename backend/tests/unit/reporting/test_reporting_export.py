@@ -73,6 +73,18 @@ def result(tmp_path_factory):
         (Segment.TRAIN, "formacion"),
         (["a", 1.5], "a | 1.5"),
         ("texto, con coma", "texto, con coma"),
+        # Inyección de fórmulas (G103): el texto se neutraliza; los números no.
+        ('=HYPERLINK("http://ejemplo.invalid","x")', '\'=HYPERLINK("http://ejemplo.invalid","x")'),
+        ("@SUM(1+1)*cmd", "'@SUM(1+1)*cmd"),
+        ("+1+2", "'+1+2"),
+        ("-1+2", "'-1+2"),
+        ("\tTAB", "'\tTAB"),
+        ("\rCR", "'\rCR"),
+        ("-0.5", "-0.5"),
+        ("+3", "+3"),
+        (-0.25, "-0.25"),
+        (-3, "-3"),
+        (["=1+1", "b"], "'=1+1 | b"),
     ],
 )
 def test_cell_format(value, expected):

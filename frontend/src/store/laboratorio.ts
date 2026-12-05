@@ -7,12 +7,23 @@
  * - Cambiar el par (cargar, generar, subir, usar, quitar, intercambiar, aplicar un
  *   run_config) → se borran validación, análisis, backtest, configuración fijada y el
  *   estudio activo; las peticiones en curso de esas operaciones se cancelan.
+ * - Las operaciones que traen un par nuevo ('cargar', 'sintetico', 'csv') son una sola
+ *   familia (decisión G98): empezar una cancela las demás en curso, y cualquier otro
+ *   cambio del par las cancela también. Así una carga lenta no sustituye después, en
+ *   silencio, el par que el alumno ya eligió (ni borra su análisis).
  * - Cambiar parámetros del análisis → se borran validación, análisis, backtest y
  *   configuración fijada.
  * - Cambiar estrategia o costes → se borra el backtest y la configuración fijada; el
  *   análisis se conserva marcado `analisisDesactualizado` (su estado no cambia, pero las
  *   razones que dependen de la simulación sí pueden cambiar).
  * - Un resultado que llega después de un cambio que lo invalida se descarta.
+ *
+ * Estado de la API (decisión G99): GET /api/health no se consulta solo al cargar. Si
+ * cualquier petición falla por falta de conexión (API_NO_DISPONIBLE), `operaciones.salud`
+ * pasa a error («API no disponible» en la cabecera); si después cualquier petición va bien,
+ * se vuelve a comprobar la salud, y al recuperarla se repiten las cargas de fondo que
+ * fallaron por la conexión (glosario, catálogos, estudios). Mientras dura el error, la App
+ * vuelve a comprobar la salud cada `INTERVALO_SALUD_MS`.
  */
 import { createStore, type StoreApi } from 'zustand/vanilla';
 
@@ -50,6 +61,12 @@ const OPERACIONES: Operacion[] = [
 
 /** Operaciones cuyo resultado depende del par: se cancelan al cambiarlo. */
 const OPS_DEL_PAR: Operacion[] = ['validar', 'analizar', 'backtest', 'estudio', 'prueba'];
+
+/** Cada cuánto se vuelve a comprobar GET /api/health mientras la API no responde (G99). */
+export const INTERVALO_SALUD_MS = 15_000;
+
+/** Operaciones que traen un par nuevo: una cancela a las demás (G98). */
+const CARGAS_DEL_PAR: Operacion[] = ['cargar', 'sintetico', 'csv'];
 
 function operacionesIniciales(): Record<Operacion, EstadoOperacion> {
   return Object.fromEntries(
@@ -200,7 +217,8 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
       controladores.get(op)?.abort();
       const c = new AbortController();
       controladores.set(op, c);
-      setOp(op, { cargando: true, error: null });
+      // La salud conserva su error mientras se vuelve a comprobar (sin parpadeo a «conectada»).
+      setOp(op, op === 'salud' ? { cargando: true } : { cargando: true, error: null });
       try {
         const resultado = await tarea(c.signal);
         if (c.signal.aborted || !vigente()) {
@@ -210,23 +228,58 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
         }
         aplicar(resultado);
         setOp(op, { cargando: false, error: null });
+        // La API respondió: si la cabecera la daba por caída, se vuelve a comprobar (G99).
+        if (op !== 'salud' && get().operaciones.salud.error) void get().cargarSalud();
         return resultado;
       } catch (e) {
         const error = aApiError(e);
         if (controladores.get(op) === c) {
           setOp(op, { cargando: false, error: error.esCancelacion ? null : error });
         }
+        // Sin conexión: la cabecera deja de decir «API conectada» (G99).
+        if (error.esDeConexion && op !== 'salud') setOp('salud', { error });
         return null;
       } finally {
         if (controladores.get(op) === c) controladores.delete(op);
       }
     }
 
-    /** Cambia el par y borra todo lo que dependía de él. */
-    function cambiarPar(par: ParElegido, series: SeriesCargadas, extra: Partial<EstadoLab> = {}) {
+    /**
+     * Cambia el par y borra todo lo que dependía de él. Cancela también las cargas de otro
+     * par que sigan en curso (salvo `origen`, la carga que trae este par).
+     */
+    function cambiarPar(
+      par: ParElegido,
+      series: SeriesCargadas,
+      extra: Partial<EstadoLab> = {},
+      origen?: Operacion,
+    ) {
       genPar += 1;
-      cancelar(OPS_DEL_PAR);
+      cancelar([...OPS_DEL_PAR, ...CARGAS_DEL_PAR.filter((op) => op !== origen)]);
       set({ par, series, ...sinResultadosDelPar(), ...extra });
+    }
+
+    /** Carga de un par nuevo: cancela antes las otras cargas de la familia en curso. */
+    function cargaDelPar<T>(
+      op: Operacion,
+      tarea: (signal: AbortSignal) => Promise<T>,
+      aplicar: (resultado: T) => void,
+    ): Promise<T | null> {
+      cancelar(CARGAS_DEL_PAR.filter((otra) => otra !== op));
+      return ejecutar(op, tarea, aplicar);
+    }
+
+    /**
+     * Tras recuperar la conexión, repite las cargas de fondo que fallaron por ella (o que
+     * nunca llegaron) y no están ya en curso.
+     */
+    function recuperarCargas() {
+      const s = get();
+      const repetir = (op: Operacion, falta: boolean) =>
+        !s.operaciones[op].cargando && (falta || Boolean(s.operaciones[op].error?.esDeConexion));
+      if (repetir('glosario', s.glosario === null)) void s.cargarGlosario();
+      if (repetir('catalogos', s.proveedores.length === 0)) void s.cargarCatalogos();
+      if (repetir('estudios', false)) void s.cargarEstudios();
     }
 
     function conSerie(clave: ClaveSerie, meta: SeriesMetaOut | null) {
@@ -245,12 +298,17 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
         await Promise.all([get().cargarSalud(), get().cargarGlosario(), get().cargarCatalogos()]);
       },
 
-      cargarSalud: () =>
-        ejecutar(
+      cargarSalud: () => {
+        const estabaCaida = get().operaciones.salud.error !== null;
+        return ejecutar(
           'salud',
           (signal) => api.salud({ signal }),
-          (salud) => set({ salud }),
-        ),
+          (salud) => {
+            set({ salud });
+            if (estabaCaida) recuperarCargas();
+          },
+        );
+      },
 
       cargarGlosario: () =>
         ejecutar(
@@ -274,7 +332,7 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
 
       // -------------------------------------------------------------- datos
       cargarPar: (p) =>
-        ejecutar(
+        cargaDelPar(
           'cargar',
           (signal) =>
             api.cargarDatos(
@@ -302,12 +360,13 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
               },
               { a, b, execA: null, execB: null },
               { avisosCarga: r.notices ?? [], erroresCarga: r.errors ?? [], sintetico: null },
+              'cargar',
             );
           },
         ),
 
       cargarSerie: async (clave, p) => {
-        const r = await ejecutar(
+        const r = await cargaDelPar(
           'cargar',
           (signal) =>
             api.cargarDatos(
@@ -324,10 +383,12 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
             const meta = r.series[0] ?? null;
             if (meta) {
               const { par, series } = conSerie(clave, meta);
-              cambiarPar(par, series, {
-                avisosCarga: r.notices ?? [],
-                erroresCarga: r.errors ?? [],
-              });
+              cambiarPar(
+                par,
+                series,
+                { avisosCarga: r.notices ?? [], erroresCarga: r.errors ?? [] },
+                'cargar',
+              );
             } else {
               set({ avisosCarga: r.notices ?? [], erroresCarga: r.errors ?? [] });
             }
@@ -337,7 +398,7 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
       },
 
       generarSintetico: (p) =>
-        ejecutar(
+        cargaDelPar(
           'sintetico',
           (signal) => api.generarSintetico(p, { signal }),
           (r) =>
@@ -345,16 +406,17 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
               { a: refDesdeMeta(r.a), b: refDesdeMeta(r.b), execA: null, execB: null },
               { a: r.a, b: r.b, execA: null, execB: null },
               { avisosCarga: [r.note], erroresCarga: [], sintetico: r },
+              'sintetico',
             ),
         ),
 
       subirCsv: (clave, campos) =>
-        ejecutar(
+        cargaDelPar(
           'csv',
           (signal) => api.subirCsv(campos, { signal }),
           (r) => {
             const { par, series } = conSerie(clave, r.series);
-            cambiarPar(par, series, { avisosCarga: r.notices ?? [], erroresCarga: [] });
+            cambiarPar(par, series, { avisosCarga: r.notices ?? [], erroresCarga: [] }, 'csv');
           },
         ),
 

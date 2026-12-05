@@ -112,6 +112,59 @@ describe('Correlaciones', () => {
     expect(await screen.findByText('Correlación móvil de 126 sesiones')).toBeInTheDocument();
   });
 
+  it('el periodo de prueba queda reservado: pide la división, no dibuja la prueba y la sombrea (G91)', async () => {
+    const respuesta = {
+      ...correlacionPrueba(['KO', 'PEP']),
+      split: {
+        train_start: '2020-01-01',
+        train_end: '2020-01-03',
+        validation_start: '2020-01-06',
+        validation_end: '2020-01-06',
+        test_start: '2020-01-07',
+        test_end: '2020-01-08',
+        n_train: 3,
+        n_validation: 1,
+        n_test: 2,
+      },
+      // La API ya recorta; aquí se finge que no para comprobar la defensa del cliente.
+      shown_end: '2020-01-06',
+      reserved_note: 'El periodo de prueba (2020-01-07 a 2020-01-08) está reservado.',
+    };
+    const correlaciones = vi.spyOn(api, 'correlaciones').mockResolvedValue(respuesta);
+    labStore.getState().setAnalisis({ split: { train: 0.7, validation: 0.2, test: 0.1 } });
+    fijarPar(metaPrueba('KO'), metaPrueba('PEP'));
+    render(<Correlaciones />);
+    const resultados = await screen.findByTestId('resultados-correlacion');
+    const [cuerpo] = correlaciones.mock.calls[0] as [CorrelationRequest];
+    expect(cuerpo.split).toEqual({ train: 0.7, validation: 0.2, test: 0.1 });
+    expect(within(resultados).getByTestId('nota-prueba-reservada')).toHaveTextContent(
+      'está reservado',
+    );
+    expect(
+      screen.getAllByText(/hasta el 2020-01-06; la prueba queda reservada/).length,
+    ).toBeGreaterThan(0);
+    await waitFor(() => expect(plotly.react.mock.calls.length).toBeGreaterThanOrEqual(5));
+    const fechasDibujadas: string[] = [];
+    let sombreadas = 0;
+    for (const llamada of plotly.react.mock.calls as unknown as [
+      HTMLElement,
+      { type?: string; x?: unknown[] }[],
+      { shapes?: { x0?: unknown }[]; annotations?: { text?: string }[] },
+    ][]) {
+      const [, trazas, layout] = llamada;
+      for (const t of trazas) {
+        if (t.type === 'scatter' && Array.isArray(t.x))
+          fechasDibujadas.push(...t.x.filter((x): x is string => typeof x === 'string'));
+      }
+      if (layout.annotations?.some((a) => a.text === 'Prueba (reservada)')) sombreadas += 1;
+    }
+    expect(fechasDibujadas.length).toBeGreaterThan(0);
+    // Ninguna fecha del periodo de prueba (2020-01-07 y 2020-01-08) llega a Plotly.
+    expect(fechasDibujadas.filter((f) => /^\d{4}-/.test(f) && f > '2020-01-06')).toEqual([]);
+    // Precios base 100, correlación móvil y rendimientos sombrean la prueba reservada.
+    expect(sombreadas).toBeGreaterThanOrEqual(3);
+  });
+
   it('muestra el error de la API tal cual y permite reintentar', async () => {
     const usuario = userEvent.setup();
     const correlaciones = vi

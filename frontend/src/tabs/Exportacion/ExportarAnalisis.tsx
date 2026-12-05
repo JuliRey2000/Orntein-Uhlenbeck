@@ -16,7 +16,7 @@ import {
   TablaDatos,
   Tarjeta,
 } from '@/components';
-import { ETIQUETAS_ORIGEN } from '@/lib/estados';
+import { ETIQUETAS_ORIGEN, etiquetaProveedor } from '@/lib/estados';
 import { formatEntero, formatRangoFechas } from '@/lib/format';
 import { selectParCompleto, useLab, useOperacion, useShallow } from '@/store';
 
@@ -94,6 +94,10 @@ export function ExportarAnalisis() {
 }
 
 function ExportarConfig({ config }: { config: RunConfig }) {
+  const proveedores = useLab((s) => s.proveedores);
+  /** Nombre legible del proveedor («Generador SINTÉTICO», no «synthetic»). */
+  const nombreProveedor = (n: string) =>
+    proveedores.find((p) => p.name === n)?.label ?? etiquetaProveedor(n);
   const { analisis, backtest } = useLab(
     useShallow((s) => ({ analisis: s.analisis, backtest: s.backtest })),
   );
@@ -222,7 +226,7 @@ function ExportarConfig({ config }: { config: RunConfig }) {
           columnas={[
             { clave: 'rol', titulo: 'Serie', valor: (f) => f.rol },
             { clave: 'simbolo', titulo: 'Símbolo', valor: (f) => f.simbolo },
-            { clave: 'proveedor', titulo: 'Proveedor', valor: (f) => f.proveedor },
+            { clave: 'proveedor', titulo: 'Proveedor', valor: (f) => nombreProveedor(f.proveedor) },
             {
               clave: 'rango',
               titulo: 'Rango pedido',

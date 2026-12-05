@@ -92,6 +92,44 @@ def test_ols_inference_warning_always_present(spread_type):
     assert "R²" in OLS_INFERENCE_WARNING and "no son válidos" in OLS_INFERENCE_WARNING
 
 
+def test_ols_warning_holds_for_any_i1_pair_cointegrated_or_not():
+    """Conocido de la fase 3: el aviso se muestra en TODOS los análisis, pero decía «Con series
+    cointegradas…», como si el par lo estuviera. Ahora cubre los dos casos (MATEMATICAS §7.4)."""
+    assert not OLS_INFERENCE_WARNING.startswith("Con series cointegradas")
+    assert "I(1)" in OLS_INFERENCE_WARNING
+    assert "estén o no cointegradas" in OLS_INFERENCE_WARNING
+    assert "espuria" in OLS_INFERENCE_WARNING  # sin cointegración
+    assert "superconsistencia" in OLS_INFERENCE_WARNING  # con cointegración
+    assert "Engle–Granger" in OLS_INFERENCE_WARNING
+
+
+def test_frontend_fixtures_carry_the_current_ols_warning():
+    """Las respuestas de ejemplo de la interfaz (frontend/src/tabs/*/fixtures) llevan el texto
+    literal del aviso actual, no una versión anterior."""
+    import json
+
+    from mrlab.config import REPO_ROOT
+
+    def strings(node):
+        if isinstance(node, str):
+            yield node
+        elif isinstance(node, dict):
+            for v in node.values():
+                yield from strings(v)
+        elif isinstance(node, list):
+            for v in node:
+                yield from strings(v)
+
+    seen = 0
+    for path in sorted((REPO_ROOT / "frontend" / "src" / "tabs").glob("*/fixtures/*.json")):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        for text in strings(data):
+            if "MCO" in text and "inferencia convencional" in text:
+                assert text == OLS_INFERENCE_WARNING, path.name
+                seen += 1
+    assert seen >= 10
+
+
 def test_log_spread_with_non_positive_prices_is_blocked():
     y, x = _prices(n=100)
     bad = y.copy()

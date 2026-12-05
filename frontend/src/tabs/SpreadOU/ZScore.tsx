@@ -62,7 +62,7 @@ export function ZScore({
       etiquetaLinea(2, 'z = +2', COLORES.textoSecundario),
       etiquetaLinea(-2, 'z = −2', COLORES.textoSecundario),
     ];
-    return { shapes, annotations, showlegend: false };
+    return { shapes, annotations, xaxis: seg.xaxis, showlegend: false };
   }, [analisis.split]);
 
   const datos = useMemo(

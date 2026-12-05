@@ -113,7 +113,7 @@ test('CSV con pocas observaciones: se registra y la validación bloquea el anál
     ['a', 'PRUEBA-A', 50],
     ['b', 'PRUEBA-B', 80],
   ] as const) {
-    await panel.locator('input[type="file"]').setInputFiles({
+    await panel.getByTestId('entrada-csv').setInputFiles({
       name: `${simbolo.toLowerCase()}.csv`,
       mimeType: 'text/csv',
       buffer: Buffer.from(csvPrueba(120, base)),

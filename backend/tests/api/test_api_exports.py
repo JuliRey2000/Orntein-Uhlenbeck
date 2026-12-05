@@ -241,3 +241,49 @@ def test_openapi_documents_exports(client) -> None:
     assert "mismos bytes" in op["description"]
     replay_op = spec["paths"]["/api/runs/replay"]["post"]
     assert "nunca descarga" in replay_op["description"]
+
+
+def test_export_neutralizes_spreadsheet_formulas_in_uploaded_symbols(client) -> None:
+    """Regresión (revisión de la fase 3): un símbolo subido «=HYPERLINK(…)» o «@SUM(…)» llegaba
+    tal cual a operaciones.csv y pruebas_estadisticas.csv y Excel lo evaluaba como fórmula."""
+    import csv
+
+    import numpy as np
+    import pandas as pd
+
+    idx = pd.bdate_range("2015-01-01", periods=1200)
+    rng = np.random.default_rng(3)
+    walk = np.exp(np.cumsum(rng.normal(0, 0.01, len(idx)))) * 50
+    spread = np.zeros(len(idx))
+    for t in range(1, len(idx)):
+        spread[t] = 0.9 * spread[t - 1] + rng.normal(0, 0.01)
+    malicious = ('=HYPERLINK("http://ejemplo.invalid","x")', "@SUM(1+1)*cmd")
+    for symbol, values in zip(malicious, (walk * np.exp(spread), walk), strict=True):
+        text = "date,close\n" + "\n".join(
+            f"{d.date()},{float(v)!r}" for d, v in zip(idx, values, strict=True)
+        )
+        r = client.post(
+            "/api/data/csv",
+            files={"file": ("serie.csv", text.encode(), "text/csv")},
+            data={
+                "symbol": symbol,
+                "currency": "USD",
+                "asset_class": "accion",
+                "price_type": "cierre",
+            },
+        )
+        assert r.status_code == 200, r.text
+    leg = {"provider": "csv", "start": "2015-01-01", "end": "2019-12-31"}
+    cfg = {"pair": {"a": {**leg, "symbol": malicious[0]}, "b": {**leg, "symbol": malicious[1]}}}
+    for excel_es, sep in ((False, ","), (True, ";")):
+        files = members(export(client, cfg, excel_es=excel_es).content)
+        cells = []
+        for name in ("operaciones.csv", "pruebas_estadisticas.csv", "diario.csv"):
+            text = files[name].decode("utf-8-sig")
+            cells += [c for row in csv.reader(io.StringIO(text), delimiter=sep) for c in row]
+        assert any(c.startswith("'=HYPERLINK(") for c in cells)
+        assert any(c == "'@SUM(1+1)*cmd" for c in cells)
+        formulas = [c for c in cells if c[:1] in ("=", "@", "+", "\t", "\r")]
+        assert formulas == []
+        # Los números negativos siguen siendo números.
+        assert any(c.startswith("-") and c[1:2].isdigit() for c in cells)

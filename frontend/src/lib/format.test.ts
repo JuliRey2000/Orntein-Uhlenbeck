@@ -16,6 +16,7 @@ import {
   formatRangoFechas,
   formatSignificativo,
   formatZ,
+  esNumeroAmbiguo,
   parseNumero,
   pluralizarUnidad,
   SIN_DATO,
@@ -213,5 +214,22 @@ describe('parseNumero', () => {
 
   it.each(['', '   ', 'abc', '1,2,3', '1..2', '--1', null, undefined])('«%s» → null', (t) => {
     expect(parseNumero(t)).toBeNull();
+  });
+
+  // ¿10 o 10.000? Depende del país: no se adivina (revisión UX de la fase 3).
+  it.each(['10,000', '1,500', '-2,500', '999,999', ' 10,000 '])('«%s» es ambiguo → null', (t) => {
+    expect(esNumeroAmbiguo(t)).toBe(true);
+    expect(parseNumero(t)).toBeNull();
+  });
+
+  it.each([
+    ['0,005', 0.005],
+    ['10,5', 10.5],
+    ['10,00', 10],
+    ['1000,000', 1000],
+    ['10,0000', 10],
+  ])('«%s» no es ambiguo → %s', (texto, esperado) => {
+    expect(esNumeroAmbiguo(texto)).toBe(false);
+    expect(parseNumero(texto)).toBeCloseTo(esperado, 12);
   });
 });

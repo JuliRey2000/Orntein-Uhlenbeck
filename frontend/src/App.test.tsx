@@ -1,10 +1,11 @@
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { ApiError } from '@/api';
 import type { AnalysisOut, SeriesMetaOut } from '@/api/schema';
 import { AVISO_EDUCATIVO } from '@/lib/estados';
 import { PESTANAS } from '@/lib/pestanas';
-import { labStore } from '@/store';
+import { INTERVALO_SALUD_MS, labStore } from '@/store';
 
 import { App } from './App';
 
@@ -129,5 +130,41 @@ describe('App', () => {
     render(<App />);
     expect(screen.getByTestId('salud-api')).toHaveTextContent('API no disponible');
     expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
+  });
+
+  it('mientras la API no responde vuelve a comprobarla cada 15 s y se recupera sola (G99)', async () => {
+    vi.useFakeTimers();
+    try {
+      const cargarSalud = vi.fn(() => {
+        labStore.setState((s) => ({
+          salud: { status: 'ok', version: '0.3.0', code_version: 'abc' } as never,
+          operaciones: { ...s.operaciones, salud: { cargando: false, error: null } },
+        }));
+        return Promise.resolve(null);
+      });
+      labStore.setState((s) => ({
+        cargarSalud,
+        operaciones: {
+          ...s.operaciones,
+          salud: { cargando: false, error: ApiError.sinConexion() },
+        },
+      }));
+      render(<App />);
+      expect(screen.getByTestId('salud-api')).toHaveTextContent('API no disponible');
+      expect(cargarSalud).not.toHaveBeenCalled();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(INTERVALO_SALUD_MS);
+      });
+      expect(cargarSalud).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId('salud-api')).toHaveTextContent('API conectada');
+      expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
+      // Con la API conectada ya no se sondea.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3 * INTERVALO_SALUD_MS);
+      });
+      expect(cargarSalud).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

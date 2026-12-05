@@ -9,7 +9,10 @@ conserva la cabecera Host…).
 
 from __future__ import annotations
 
+import os
 import re
+import shutil
+import subprocess
 
 import pytest
 
@@ -199,7 +202,14 @@ def test_nginx_template_proxy_cache_and_limits():
     # trata Origin = http://<Host> como mismo origen. Con $host se perdería el puerto.
     assert "proxy_set_header Host $http_host;" in text
     assert "proxy_set_header Host $host;" not in text
-    assert "proxy_pass ${MRLAB_API_UPSTREAM};" in text
+    # La API se resuelve en cada petición (G105): proxy_pass con variable y resolver. Con el
+    # nombre fijo, recrear el backend (otra IP) dejaba nginx enviando a la IP vieja (503) y,
+    # con el backend parado, nginx no arrancaba («host not found in upstream»).
+    assert "proxy_pass ${MRLAB_API_UPSTREAM}" not in text
+    assert text.count("proxy_pass $mrlab_api;") == 3
+    assert re.search(r"^\s*proxy_pass\s+(?!\$mrlab_api;)", text, flags=re.M) is None
+    assert 'set $mrlab_api "${MRLAB_API_UPSTREAM}";' in text
+    assert re.search(r"^\s*resolver \$\{MRLAB_NGINX_RESOLVER\} valid=\d+s ipv6=off;", text, re.M)
     assert "location /api/ {" in text
     assert "client_max_body_size ${MRLAB_NGINX_MAX_BODY};" in text
     # Caché larga solo para los archivos con hash; index.html siempre se revalida.
@@ -215,6 +225,64 @@ def test_nginx_template_proxy_cache_and_limits():
     envsh = NGINX_ENVSH.read_text(encoding="utf-8")
     assert "MRLAB_NGINX_MAX_BODY" in envsh and "MRLAB_MAX_UPLOAD_MB" in envsh
     assert "http://backend:8000" in envsh
+
+
+@pytest.mark.skipif(shutil.which("sh") is None, reason="sin intérprete sh")
+@pytest.mark.parametrize(
+    ("resolv", "env", "expected"),
+    [
+        ("nameserver 127.0.0.11\noptions ndots:0\n", None, "127.0.0.11"),
+        ("# comentario\nnameserver 10.0.0.2\nnameserver 10.0.0.3\n", None, "10.0.0.2"),
+        ("nameserver fd00::1\n", None, "[fd00::1]"),
+        ("", None, "127.0.0.11"),
+        ("nameserver 10.0.0.2\n", "192.168.1.1", "192.168.1.1"),
+    ],
+)
+def test_nginx_resolver_comes_from_the_container_dns(tmp_path, resolv, env, expected):
+    """05-mrlab.envsh elige el DNS del contenedor para el `resolver` de nginx (G105)."""
+    conf = tmp_path / "resolv.conf"
+    conf.write_text(resolv, encoding="utf-8")
+    environ = {"PATH": os.environ.get("PATH", ""), "MRLAB_RESOLV_CONF": str(conf)}
+    if env:
+        environ["MRLAB_NGINX_RESOLVER"] = env
+    out = subprocess.run(
+        ["sh", "-c", f'. "{NGINX_ENVSH}" && printf %s "$MRLAB_NGINX_RESOLVER"'],
+        env=environ,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert out.stdout == expected
+
+
+def _vite_csp() -> str:
+    text = (FRONTEND_ROOT / "vite.config.ts").read_text(encoding="utf-8")
+    block = text.split("export const CSP_APLICACION = [", 1)[1].split("].join('; ')", 1)[0]
+    return "; ".join(re.findall(r'"([^"]+)"', block))
+
+
+def test_app_content_security_policy():
+    """CSP de la interfaz (G104): solo este origen; la misma en nginx y en `vite preview`
+    (con la que make e2e recorre el flujo completo, informe en blob: incluido)."""
+    text = NGINX_TEMPLATE.read_text(encoding="utf-8")
+    root = text.split("location / {", 1)[1].split("}", 1)[0]
+    match = re.search(r'add_header Content-Security-Policy "([^"]+)" always;', root)
+    assert match, "location / debe enviar la CSP de la aplicación"
+    csp = match.group(1)
+    assert csp == _vite_csp()
+    directives = dict(d.strip().split(" ", 1) for d in csp.split(";"))
+    assert directives["default-src"] == "'self'"
+    assert directives["connect-src"] == "'self'"
+    assert directives["object-src"] == "'none'" and directives["base-uri"] == "'none'"
+    assert directives["frame-ancestors"] == "'none'"
+    assert "http" not in csp and "*" not in csp  # ningún origen externo
+    # Solo para la aplicación: /api y /docs llevan la suya desde la API.
+    assert text.count("Content-Security-Policy") == 1
+    seguridad = (FRONTEND_ROOT / "nginx" / "seguridad.conf").read_text(encoding="utf-8")
+    directives_lines = [ln for ln in seguridad.splitlines() if not ln.lstrip().startswith("#")]
+    assert not any("Content-Security-Policy" in ln for ln in directives_lines)
+    vite = (FRONTEND_ROOT / "vite.config.ts").read_text(encoding="utf-8")
+    assert "headers: { 'Content-Security-Policy': CSP_APLICACION }" in vite
 
 
 def test_env_example_lists_only_real_settings():
@@ -275,6 +343,18 @@ def test_makefile_targets():
     assert re.search(r"^PORT \?= 8000$", text, flags=re.M)
     # El hash que make docker-up pasa a la imagen lleva «-dirty» con cambios sin confirmar.
     assert re.search(r"^GIT_COMMIT \?=.*git diff --quiet HEAD.*-dirty", text, flags=re.M)
+
+
+def test_readme_powershell_never_leaves_git_commit_exported():
+    """Regresión: «…; docker compose up --build; Remove-Item Env:GIT_COMMIT» deja GIT_COMMIT
+    definido al parar con Ctrl+C (PowerShell corta la línea entera) y los run_config.json
+    siguientes registrarían un hash viejo."""
+    text = " ".join((REPO_ROOT / "README.md").read_text(encoding="utf-8").split())
+    assert "docker compose up --build; Remove-Item Env:GIT_COMMIT" not in text
+    for match in re.finditer(r"\$env:GIT_COMMIT = [^`]*", text):
+        command = match.group(0)
+        assert "try {" in command
+        assert "finally { Remove-Item Env:GIT_COMMIT }" in command
 
 
 def test_docs_match_the_pinned_installation():

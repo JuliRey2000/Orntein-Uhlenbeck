@@ -4,6 +4,9 @@
 #   MRLAB_API_UPSTREAM    sin la barra final (proxy_pass no admite una ruta en las location
 #                         con expresión regular).
 #   MRLAB_NGINX_MAX_BODY  MRLAB_MAX_UPLOAD_MB redondeado hacia arriba + 1 MB, p. ej. «11m».
+#   MRLAB_NGINX_RESOLVER  DNS con el que nginx resuelve la API en cada petición (G105): el
+#                         primer «nameserver» de /etc/resolv.conf (127.0.0.11 en la red de
+#                         docker compose); se puede fijar con la propia variable.
 
 MRLAB_API_UPSTREAM="${MRLAB_API_UPSTREAM:-http://backend:8000}"
 MRLAB_API_UPSTREAM="${MRLAB_API_UPSTREAM%/}"
@@ -26,3 +29,13 @@ MRLAB_NGINX_MAX_BODY="$(awk -v mb="${MRLAB_MAX_UPLOAD_MB:-10}" 'BEGIN {
     printf "%dm", n + 1
 }')"
 export MRLAB_NGINX_MAX_BODY
+
+if [ -z "${MRLAB_NGINX_RESOLVER:-}" ]; then
+    MRLAB_NGINX_RESOLVER="$(awk '$1 == "nameserver" { print $2; exit }' "${MRLAB_RESOLV_CONF:-/etc/resolv.conf}" 2>/dev/null)"
+fi
+MRLAB_NGINX_RESOLVER="${MRLAB_NGINX_RESOLVER:-127.0.0.11}"
+case "$MRLAB_NGINX_RESOLVER" in
+    \[*) ;;
+    *:*) MRLAB_NGINX_RESOLVER="[$MRLAB_NGINX_RESOLVER]" ;;  # IPv6: nginx la quiere entre corchetes
+esac
+export MRLAB_NGINX_RESOLVER

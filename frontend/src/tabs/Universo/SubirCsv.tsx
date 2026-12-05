@@ -3,10 +3,19 @@
  * clase de activo y tipo de precio (D4). Cualquier indicio de datos sintéticos (columna
  * tipo_datos, nombre SINTETICO_…, semilla) los marca como SINTÉTICOS (D10).
  */
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 
 import type { ClaveSerie } from '@/api';
-import { Aviso, Boton, Cargando, CampoTexto, MensajeError, Selector, Tarjeta } from '@/components';
+import {
+  Aviso,
+  Boton,
+  Cargando,
+  CampoTexto,
+  MensajeError,
+  Selector,
+  SelectorArchivo,
+  Tarjeta,
+} from '@/components';
 import { useLab, useOperacion, useShallow } from '@/store';
 
 import { NotaFormulario } from './Comunes';
@@ -33,8 +42,6 @@ export function SubirCsv() {
   const { hayA, hayB } = useLab(useShallow((s) => ({ hayA: !!s.par.a, hayB: !!s.par.b })));
   const { cargando, error } = useOperacion('csv');
 
-  const idArchivo = useId();
-  const entrada = useRef<HTMLInputElement>(null);
   const [archivo, setArchivo] = useState<File | null>(null);
   const [destino, setDestino] = useState<ClaveSerie>('a');
   const [f, setF] = useState<FormularioCsv>(FORMULARIO_CSV_VACIO);
@@ -80,29 +87,28 @@ export function SubirCsv() {
       <Tarjeta titulo="Subir un archivo CSV">
         <form className="space-y-3" onSubmit={(e) => void enviar(e)} aria-label="Subir un CSV">
           <div className="space-y-1">
-            <label htmlFor={idArchivo} className="text-sm font-medium">
-              Archivo CSV
-            </label>
-            <input
-              ref={entrada}
-              id={idArchivo}
-              type="file"
+            <SelectorArchivo
+              etiqueta="Archivo CSV"
+              archivo={archivo}
               accept=".csv,text/csv,text/plain"
-              aria-invalid={ver('archivo') ? true : undefined}
-              onChange={(e) => {
-                setArchivo(e.target.files?.[0] ?? null);
+              invalido={!!ver('archivo')}
+              testId="entrada-csv"
+              onElegir={(a) => {
+                setArchivo(a);
                 setSubido(null);
                 limpiarError('csv');
               }}
-              className="block w-full text-sm file:mr-3 file:rounded-md file:border file:border-borde file:bg-superficie file:px-3 file:py-1.5 file:text-sm file:font-semibold hover:file:bg-fondo"
+              detalle={
+                archivo && (
+                  <>
+                    {' '}
+                    · {formatTamano(archivo.size)}
+                    {archivo.name.toUpperCase().startsWith('SINTETICO_') &&
+                      ' · el nombre empieza por SINTETICO_: se tratará como SINTÉTICO'}
+                  </>
+                )
+              }
             />
-            {archivo && (
-              <p className="text-xs text-tinta-suave">
-                {archivo.name} · {formatTamano(archivo.size)}
-                {archivo.name.toUpperCase().startsWith('SINTETICO_') &&
-                  ' · el nombre empieza por SINTETICO_: se tratará como SINTÉTICO'}
-              </p>
-            )}
             {ver('archivo') && <p className="text-xs text-bloqueo">{ver('archivo')}</p>}
           </div>
           <Selector
@@ -190,7 +196,6 @@ export function SubirCsv() {
                 setIntentado(false);
                 setSubido(null);
                 limpiarError('csv');
-                if (entrada.current) entrada.current.value = '';
               }}
             >
               Vaciar el formulario

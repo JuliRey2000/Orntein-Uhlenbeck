@@ -124,9 +124,10 @@ export function HedgeRatio({
               tono="advertencia"
               titulo="Inferencia MCO: el error estándar y el R² son solo referencia"
             >
-              Con series cointegradas, los errores estándar y el R² de MCO no sirven para la
-              inferencia convencional, y un R² alto no prueba que la relación sea real ni estable.
-              La evidencia la da la prueba de Engle–Granger.
+              Con precios no estacionarios, I(1), los errores estándar y el R² de MCO no sirven para
+              la inferencia convencional, estén o no cointegradas las series: sin cointegración la
+              regresión puede ser espuria (R² alto sin relación real). La evidencia la da la prueba
+              de Engle–Granger.
             </Aviso>
           )}
         </>

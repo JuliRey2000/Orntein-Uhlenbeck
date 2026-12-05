@@ -24,6 +24,8 @@ const hijos = new Set();
  * @param {string} orden ejecutable
  * @param {string[]} args argumentos
  * @param {{ cwd?: string, env?: NodeJS.ProcessEnv, silencioso?: boolean }} [opciones]
+ *   `silencioso` oculta la salida normal (stdout), nunca los errores (stderr): así se ve por
+ *   qué no arrancó un proceso.
  */
 export function arrancar(nombre, orden, args, opciones = {}) {
   const hijo = spawn(orden, args, {
@@ -37,12 +39,12 @@ export function arrancar(nombre, orden, args, opciones = {}) {
   const prefijo = `[${nombre}] `;
   /** @param {Buffer} trozo */
   const escribir = (trozo) => {
-    if (opciones.silencioso) return;
     for (const linea of trozo.toString().split(/\r?\n/)) {
       if (linea.trim()) process.stdout.write(prefijo + linea + '\n');
     }
   };
-  hijo.stdout?.on('data', escribir);
+  if (!opciones.silencioso) hijo.stdout?.on('data', escribir);
+  else hijo.stdout?.resume();
   hijo.stderr?.on('data', escribir);
   hijo.on('exit', () => hijos.delete(hijo));
   hijo.on('error', (e) => {
@@ -56,7 +58,7 @@ export function arrancar(nombre, orden, args, opciones = {}) {
  * @param {import('node:child_process').ChildProcess} hijo
  */
 export function parar(hijo) {
-  if (hijo.exitCode !== null || hijo.signalCode !== null || hijo.pid === undefined) return;
+  if (termino(hijo) || hijo.pid === undefined) return;
   try {
     if (ES_WINDOWS)
       spawnSync('taskkill', ['/pid', String(hijo.pid), '/T', '/F'], { stdio: 'ignore' });
@@ -72,6 +74,15 @@ export function pararTodos() {
 }
 
 /**
+ * True si el proceso ya terminó, por sí mismo (exitCode) o parado por una señal
+ * (signalCode, p. ej. SIGTERM): en ese caso exitCode es null.
+ * @param {import('node:child_process').ChildProcess} hijo
+ */
+export function termino(hijo) {
+  return hijo.exitCode !== null || hijo.signalCode !== null;
+}
+
+/**
  * Espera a que una URL responda 200 (p. ej. /api/health) o a que el proceso termine.
  * @param {string} url
  * @param {{ segundos?: number, proceso?: import('node:child_process').ChildProcess, nombre?: string }} [o]
@@ -79,7 +90,7 @@ export function pararTodos() {
 export async function esperarUrl(url, o = {}) {
   const limite = Date.now() + (o.segundos ?? 90) * 1000;
   while (Date.now() < limite) {
-    if (o.proceso && o.proceso.exitCode !== null) {
+    if (o.proceso && termino(o.proceso)) {
       throw new Error(`${o.nombre ?? 'El proceso'} terminó antes de responder en ${url}.`);
     }
     try {
@@ -91,6 +102,19 @@ export async function esperarUrl(url, o = {}) {
     await new Promise((res) => setTimeout(res, 500));
   }
   throw new Error(`Sin respuesta de ${url} tras ${o.segundos ?? 90} s.`);
+}
+
+/**
+ * True si la URL ya responde 200 (p. ej. otra API del laboratorio en el mismo puerto).
+ * @param {string} url
+ */
+export async function respondeYa(url) {
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(1500) });
+    return r.ok;
+  } catch {
+    return false;
+  }
 }
 
 /**

@@ -203,24 +203,50 @@ def _log_prices(p: SyntheticPairParams) -> tuple[np.ndarray, np.ndarray]:
     return log_a, log_b
 
 
+def _num(x: float) -> str:
+    """Número en formato español para la nota de la fuente: «0,1», «1.500», «0,0002».
+
+    Solo es presentación: la nota no forma parte de la identidad ni del hash de la instantánea
+    (``mrlab.data.cache._identity_of``) ni de run_config.json.
+    """
+    if x == 0:
+        return "0"
+    text = format(x, ".10g")
+    if "e" in text:
+        mantissa, exponent = format(x, ".6g").split("e")
+        return f"{mantissa.replace('.', ',')} × 10^{int(exponent)}"
+    whole, _, frac = text.partition(".")
+    sign = "-" if whole.startswith("-") else ""
+    grouped = f"{abs(int(whole)):,}".replace(",", ".")
+    return f"{sign}{grouped},{frac}" if frac else f"{sign}{grouped}"
+
+
 def _source_note(p: SyntheticPairParams) -> str:
+    """Nota legible con TODOS los parámetros efectivos (decisión G106), p. ej.
+    «… proceso OU exacto (λ = 0,1; μ = 0; σ = 0,01; X₀ = 0) …»."""
     label = SCENARIO_LABELS[p.scenario]
+    head = (
+        f"SINTÉTICO — escenario «{label}», semilla {p.seed}; {_num(p.n_obs)} sesiones desde el "
+        f"{p.start.isoformat()}."
+    )
     if p.scenario in _COINTEGRATED:
         x0 = p.ou_mu if p.x0 is None else p.x0
         model = (
-            f"log A = {p.alpha:g} + {p.beta:g}·log B + X, con X un OU exacto (λ={p.ou_lambda:g}, "
-            f"μ={p.ou_mu:g}, σ={p.ou_sigma:g}, X₀={x0:g}); log B es un paseo aleatorio "
-            f"(deriva {p.b_drift:g}, volatilidad {p.b_vol:g})."
+            f"log A = α + β · log B + X, con α = {_num(p.alpha)}; β = {_num(p.beta)} y X un "
+            f"proceso OU exacto (λ = {_num(p.ou_lambda)}; μ = {_num(p.ou_mu)}; "
+            f"σ = {_num(p.ou_sigma)}; X₀ = {_num(x0)}). log B es un paseo aleatorio (precio "
+            f"inicial {_num(p.b_start_price)}; deriva {_num(p.b_drift)}; volatilidad "
+            f"{_num(p.b_vol)})."
         )
     else:
         rho = p.rho if p.scenario == SyntheticScenario.CORRELATED_NOT_COINTEGRATED else 0.0
         model = (
-            f"Dos paseos aleatorios en log-precio con incrementos de correlación ρ={rho:g} "
-            f"(A: deriva {p.a_drift:g}, volatilidad {p.a_vol:g}; B: deriva {p.b_drift:g}, "
-            f"volatilidad {p.b_vol:g})."
+            f"Dos paseos aleatorios en log-precio con incrementos de correlación ρ = {_num(rho)} "
+            f"(A: precio inicial {_num(p.a_start_price)}; deriva {_num(p.a_drift)}; volatilidad "
+            f"{_num(p.a_vol)}. B: precio inicial {_num(p.b_start_price)}; deriva "
+            f"{_num(p.b_drift)}; volatilidad {_num(p.b_vol)})."
         )
-    params = json.dumps(p.model_dump(mode="json"), sort_keys=True, ensure_ascii=False)
-    return f"SINTÉTICO — escenario «{label}», semilla {p.seed}. {model} Parámetros: {params}"
+    return f"{head} {model}"
 
 
 def _asset(symbol: str, leg: str, label: str) -> AssetInfo:

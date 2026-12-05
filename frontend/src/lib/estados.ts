@@ -141,7 +141,7 @@ export const TITULOS_CAUSA: Record<string, string> = {
   // Incidencias de la validación de datos (sección 2.3) que pueden bloquear el análisis.
   PRECIOS_NO_POSITIVOS: 'Precios menores o iguales a cero',
   SPREAD_LOG_BLOQUEADO: 'Spread logarítmico bloqueado (precios ≤ 0)',
-  FECHAS_NO_COMUNES: 'Sin fechas comunes entre las series',
+  FECHAS_NO_COMUNES: 'Fechas presentes en una sola serie (se excluyen)',
   DUPLICADOS: 'Fechas duplicadas',
   FALTANTES: 'Precios faltantes',
   DESORDEN_TEMPORAL: 'Fechas fuera de orden',

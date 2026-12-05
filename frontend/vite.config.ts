@@ -24,6 +24,27 @@ const proxy: Record<string, ProxyOptions> = Object.fromEntries(
   ]),
 );
 
+/**
+ * Content-Security-Policy de la aplicación compilada (decisión G104). nginx envía la misma en
+ * «location /» (nginx/default.conf.template; una prueba del backend comprueba que coinciden)
+ * y `vite preview` también, para que make e2e recorra el flujo completo con ella (también el
+ * informe HTML abierto como blob:, que hereda esta política). No se aplica a `vite` en
+ * desarrollo (la recarga en caliente usa scripts en línea y WebSocket).
+ */
+export const CSP_APLICACION = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
@@ -38,6 +59,7 @@ export default defineConfig({
     port: 4173,
     strictPort: true,
     proxy,
+    headers: { 'Content-Security-Policy': CSP_APLICACION },
   },
   // Pre-empaqueta al arrancar las dependencias que solo se cargan bajo demanda (Plotly con
   // import dinámico, KaTeX desde las pestañas): si no, la primera vez que una pestaña las

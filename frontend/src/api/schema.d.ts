@@ -1692,6 +1692,18 @@ export interface components {
              * @description Metadatos de cada serie, con snapshot_id.
              */
             series_meta: components["schemas"]["SeriesMetaOut"][];
+            /** @description División de las fechas comunes de A y B con las proporciones pedidas (solo si se envió ``split``): formación, validación y prueba reservada. */
+            split?: components["schemas"]["SampleSplit"] | null;
+            /**
+             * Shown End
+             * @description Última fecha incluida en todos los cálculos y gráficos (fin de la validación, o antes si un estudio reserva su prueba). None: no se recortó nada.
+             */
+            shown_end?: string | null;
+            /**
+             * Reserved Note
+             * @description Explicación en español del recorte del periodo de prueba reservado.
+             */
+            reserved_note?: string | null;
         };
         /**
          * CorrelationRequest
@@ -1731,6 +1743,8 @@ export interface components {
              * @description Índices (desde 0) de las dos series para la correlación móvil, los rendimientos y la dispersión. Por defecto [0, 1].
              */
             pair?: number[] | null;
+            /** @description Proporciones de la división del análisis (formación, validación y prueba). Si se dan, la división se calcula sobre las fechas comunes de las dos primeras series (A y B, como en /api/pairs/analyze) y todas las series se cortan al final de la validación: el periodo de prueba queda reservado (y también la prueba aún no ejecutada de un estudio del par). La interfaz siempre lo envía. Sin él, se usan todos los datos. */
+            split?: components["schemas"]["SplitConfigIn"] | null;
         };
         /**
          * CostParams
@@ -2026,7 +2040,7 @@ export interface components {
             alpha_level: number;
             /**
              * Max Fail Frac
-             * @description Fracción máxima de ventanas que no rechazan.
+             * @description Fracción máxima tolerada de ventanas fallidas; por encima, el par es inestable.
              */
             max_fail_frac: number;
             /**
@@ -2036,7 +2050,7 @@ export interface components {
             windows: components["schemas"]["EGWindow"][];
             /**
              * Frac Fail
-             * @description Fracción de ventanas evaluables que no rechazan.
+             * @description Fracción de ventanas fallidas sobre TODAS las ventanas: p-value sin ajustar > α o ventana no evaluable (decisión E10).
              */
             frac_fail: number | null;
             /**
@@ -2099,7 +2113,7 @@ export interface components {
             beta?: number | null;
             /**
              * Passed
-             * @description True si la ventana rechaza la hipótesis nula (p < α).
+             * @description True si la ventana rechaza la hipótesis nula: p-value sin ajustar ≤ α (una ventana no evaluable nunca pasa).
              */
             passed: boolean;
             /**

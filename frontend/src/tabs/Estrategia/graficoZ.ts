@@ -4,15 +4,8 @@
  */
 import type { Annotation, Shape } from 'plotly.js-dist-min';
 
-import type { SampleSplit } from '@/api';
 import { formatNumber } from '@/lib/format';
-import {
-  COLORES,
-  etiquetaLinea,
-  etiquetaPeriodo,
-  lineaHorizontal,
-  sombrearPeriodo,
-} from '@/lib/plotly';
+import { COLORES, etiquetaLinea, lineaHorizontal, segmentosMuestra } from '@/lib/plotly';
 
 export interface Umbrales {
   entry_z: number;
@@ -50,26 +43,9 @@ export function capasUmbrales(u: Umbrales): {
 /**
  * Sombreado de los segmentos. La prueba se sombrea como RESERVADA: sus datos no se
  * dibujan fuera de un estudio (la serie del análisis termina al final de la validación).
+ * Fija también el rango del eje X (ver `segmentosMuestra` de `@/lib/plotly`).
  */
-export function capasSegmentos(split: SampleSplit | null | undefined): {
-  shapes: Partial<Shape>[];
-  annotations: Partial<Annotation>[];
-} {
-  if (!split) return { shapes: [], annotations: [] };
-  const shapes: Partial<Shape>[] = [
-    sombrearPeriodo(split.train_start, split.train_end, COLORES.formacion),
-  ];
-  const annotations: Partial<Annotation>[] = [etiquetaPeriodo(split.train_start, 'Formación')];
-  if (split.validation_start && split.validation_end) {
-    shapes.push(sombrearPeriodo(split.validation_start, split.validation_end, COLORES.validacion));
-    annotations.push(etiquetaPeriodo(split.validation_start, 'Validación'));
-  }
-  if (split.test_start && split.test_end) {
-    shapes.push(sombrearPeriodo(split.test_start, split.test_end, COLORES.prueba));
-    annotations.push(etiquetaPeriodo(split.test_start, 'Prueba (reservada)'));
-  }
-  return { shapes, annotations };
-}
+export const capasSegmentos = segmentosMuestra;
 
 /** Cuántos cierres de la serie cumplen cada condición de entrada (solo descriptivo). */
 export function contarCruces(

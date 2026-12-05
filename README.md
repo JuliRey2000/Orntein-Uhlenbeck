@@ -249,8 +249,9 @@ laboratorio. Tiene 9 pestañas, en el orden en que se recorre un análisis:
 
 1. **Universo y datos**: elegir un par (ejemplos, Yahoo Finance, CSV propios o un par
    SINTÉTICO), su ficha y la validación de los datos.
-2. **Correlaciones**: matriz de correlaciones de rendimientos y por qué una correlación
-   alta no implica cointegración.
+2. **Correlaciones**: matriz de correlaciones de rendimientos (solo con formación y
+   validación: la prueba queda reservada) y por qué una correlación alta no implica
+   cointegración.
 3. **Cointegración y ranking**: ADF/KPSS, Engle–Granger en ambas direcciones,
    Benjamini–Hochberg, estabilidad por ventanas, estado del par y «¿Por qué se
    descartó este par?».
@@ -277,7 +278,8 @@ o, en cualquier sistema (también PowerShell), `node frontend/scripts/dev.mjs`. 
 formas arrancan la API (con recarga automática, en `http://127.0.0.1:8000`) y la
 interfaz (Vite, en <http://localhost:5173>) **en primer plano**: Ctrl+C para las dos;
 si una se detiene (por ejemplo, porque el puerto está ocupado), se para también la
-otra. Opciones: `make dev PORT=8001 WEB_PORT=5174` o
+otra, y el motivo queda en la terminal. Si ya hay una API escuchando en el puerto (otra
+sesión de `make dev`, un `uvicorn` olvidado), se detiene en el acto y lo dice. Opciones: `make dev PORT=8001 WEB_PORT=5174` o
 `node frontend/scripts/dev.mjs --port 8001 --web-port 5174 --python .venv/bin/python`.
 
 **Alternativa con dos terminales** (útil en Windows/PowerShell si prefieres ver cada
@@ -337,7 +339,8 @@ Chromium, con todos los hosts que no son locales bloqueados. Falla si la página
 llegar a internet, si hay errores en la consola o si alguna petición pide el periodo de
 prueba fuera de un estudio. `make e2e-todo` añade las pruebas de navegador de cada
 pestaña. Puertos (si están ocupados): `E2E_API_PORT` (8765), `E2E_WEB_PORT` (4173) y
-`E2E_DEV_PORT` (5179). Necesita Chromium para Playwright una vez:
+`E2E_DEV_PORT` (5179); funciona aunque haya otra sesión de Vite abierta en el proyecto
+(`--bypass-lock`). Necesita Chromium para Playwright una vez:
 `cd frontend && npx playwright install chromium`.
 
 **Backend.**
@@ -606,7 +609,7 @@ python -m uvicorn mrlab.api.main:app --reload --reload-dir backend/src --host 12
 | `GET /api/assets/search?q=`, `/api/assets/{proveedor}/{símbolo}` | Buscar activos y ver sus metadatos (índices: proxy **sugerido**, nunca sustituido) |
 | `POST /api/data/load`, `/api/data/csv`, `/api/data/synthetic` | Cargar series de un proveedor (con caché), subir un CSV o generar un par SINTÉTICO |
 | `GET /api/data/cache`, `/api/data/series`; `POST /api/data/validate` | Instantáneas de la caché, precios de una instantánea e informe de validación |
-| `POST /api/correlations`, `/api/pairs/analyze` | Correlaciones de rendimientos; análisis completo del par (estado, causas, OU) |
+| `POST /api/correlations`, `/api/pairs/analyze` | Correlaciones de rendimientos (formación y validación; la prueba queda reservada); análisis completo del par (estado, causas, OU) |
 | `POST /api/ou/simulate` | Simulación SINTÉTICA de un proceso OU (transición exacta) |
 | `POST /api/backtest`, `/api/backtest/compare` | Backtest de formación y validación; comparación de pares en segundo plano |
 | `GET /api/jobs`, `/api/jobs/{id}`; `DELETE /api/jobs/{id}` | Progreso, resultado y cancelación de los trabajos en segundo plano |
@@ -798,8 +801,10 @@ docker compose up --build
   `docker compose` directamente, pásalo en el mismo comando, sin exportarlo en la
   terminal (si no, `make demo` o `make dev` en esa terminal registrarían ese hash en
   lugar del real): `GIT_COMMIT=$(git rev-parse HEAD) docker compose up --build`; en
-  PowerShell, `$env:GIT_COMMIT = git rev-parse HEAD; docker compose up --build;
-  Remove-Item Env:GIT_COMMIT`. Sin él se registra «desconocido».
+  PowerShell, `$env:GIT_COMMIT = git rev-parse HEAD; try { docker compose up --build }
+  finally { Remove-Item Env:GIT_COMMIT }` (el `finally` borra la variable también al
+  parar con Ctrl+C; sin él, la orden siguiente no llegaría a ejecutarse). Sin él se
+  registra «desconocido».
 - `MRLAB_MAX_UPLOAD_MB` se aplica a los dos servicios: nginx admite 1 MB más, así
   que un CSV demasiado grande lo rechaza la API con su mensaje y el límite exacto.
   `MRLAB_API_UPSTREAM` (por defecto `http://backend:8000`) cambia la dirección de la
@@ -864,7 +869,7 @@ variables con prefijo `MRLAB_` (ver `backend/src/mrlab/config.py`).
   móvil llega en la fase 4).
 - **Solo Engle–Granger** para dos activos; Johansen queda como extensión. El error
   estándar y el R² de MCO del hedge ratio se muestran solo como referencia: con
-  series cointegradas no sirven para inferencia convencional.
+  series I(1), estén o no cointegradas, no sirven para inferencia convencional.
 - **Bandas e intervalos sin incertidumbre de parámetros:** tratan λ, μ y σ como
   exactos, así que son más estrechos de lo que deberían. El bootstrap por bloques
   queda como extensión.

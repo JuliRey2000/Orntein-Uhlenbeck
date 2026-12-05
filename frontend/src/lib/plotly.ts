@@ -14,6 +14,7 @@ import type {
   Layout,
   LayoutAxis,
   Legend,
+  ModeBarButton,
   Shape,
 } from 'plotly.js-dist-min';
 
@@ -88,7 +89,11 @@ export const COLORES = {
 export const FUENTE =
   'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 
-/** Locale «es» para Plotly (fechas y textos de la barra de herramientas). */
+/**
+ * Locale «es» para Plotly (fechas y textos de la barra de herramientas y de sus avisos). Las
+ * claves deben ser EXACTAMENTE las de la versión instalada de plotly.js (una prueba lo
+ * comprueba contra `plotly.min.js`); se conservan también las de versiones anteriores (G95).
+ */
 export const LOCALE_ES = {
   dictionary: {
     Autoscale: 'Autoescalar',
@@ -97,7 +102,14 @@ export const LOCALE_ES = {
     'Double-click on legend to isolate one trace': 'Doble clic en la leyenda para aislar una serie',
     'Double-click to zoom back out': 'Doble clic para volver a la vista completa',
     'Download plot': 'Descargar gráfico',
+    'Download plot as a PNG': 'Descargar gráfico como PNG',
     'Download plot as a png': 'Descargar gráfico como PNG',
+    'Image download succeeded': 'Imagen descargada',
+    'Preparing image - this may take a few seconds':
+      'Preparando la imagen; puede tardar unos segundos',
+    'Sorry, there was a problem downloading your image!':
+      'No se pudo descargar la imagen del gráfico.',
+    'Toggle show closest data on hover': 'Mostrar u ocultar el dato más cercano',
     'Lasso Select': 'Selección de lazo',
     Pan: 'Desplazar',
     'Produced with Plotly.js': 'Creado con Plotly.js',
@@ -166,8 +178,98 @@ export function configBase(extra: Partial<Config> = {}): Partial<Config> {
     locale: 'es',
     locales: { es: LOCALE_ES },
     modeBarButtonsToRemove: ['select2d', 'lasso2d', 'toggleSpikelines'],
-    toImageButtonOptions: { format: 'png', filename: 'grafico_laboratorio', scale: 2 },
+    toImageButtonOptions: { format: 'png', filename: NOMBRE_PNG, scale: 2 },
     ...extra,
+  };
+}
+
+/** Nombre (sin extensión) del PNG que descarga la cámara de la barra de herramientas. */
+export const NOMBRE_PNG = 'grafico_laboratorio';
+/** Nombre del PNG de un gráfico SINTÉTICO: el mismo prefijo que el ZIP y el informe. */
+export const NOMBRE_PNG_SINTETICO = `SINTETICO_${NOMBRE_PNG}`;
+
+/**
+ * Rótulo opaco que solo lleva la imagen PNG de un gráfico SINTÉTICO: la marca de agua es tenue
+ * a propósito (para leer los datos en pantalla) y, fuera de la aplicación, la imagen podría
+ * pasar por histórica (secciones 2.1 y 15).
+ */
+export function rotuloExportacionSintetica(): Partial<Annotation> {
+  return {
+    text: '<b>Datos SINTÉTICOS</b>: no describen ningún mercado real',
+    xref: 'paper',
+    yref: 'paper',
+    x: 0,
+    y: 0,
+    xanchor: 'left',
+    yanchor: 'bottom',
+    showarrow: false,
+    bgcolor: 'rgba(255,255,255,0.9)',
+    bordercolor: '#5b3fd1',
+    borderwidth: 1,
+    borderpad: 4,
+    font: { size: 13, color: '#4c2fb8', family: FUENTE },
+  };
+}
+
+/**
+ * Botón de descarga del PNG SINTÉTICO, UNO por instancia de Plotly. Plotly.react compara la
+ * configuración nueva con la anterior elemento a elemento: un botón nuevo (otra función
+ * `click`) en cada redibujado la hacía «distinta» y Plotly rehacía el gráfico entero
+ * (newPlot) cada vez. Con los gráficos estrechos de la prueba de un estudio, esos newPlot
+ * encadenados dejaban la página colgada. Compartido, la configuración es igual y Plotly solo
+ * actualiza lo que cambió.
+ */
+const BOTONES_PNG_SINTETICO = new WeakMap<PlotlyApi, ModeBarButton>();
+
+function botonPngSintetico(Plotly: PlotlyApi): ModeBarButton | null {
+  // Plotly simulado en las pruebas (sin iconos): basta con el nombre del archivo.
+  const camara = (Plotly.Icons as Partial<PlotlyApi['Icons']> | undefined)?.camera;
+  if (!camara) return null;
+  let boton = BOTONES_PNG_SINTETICO.get(Plotly);
+  if (!boton) {
+    boton = {
+      name: 'descargar-png-sintetico',
+      title: 'Descargar gráfico como PNG (marcado como SINTÉTICO)',
+      icon: camara,
+      click: (gd) => {
+        const figura = gd as unknown as { data: Data[]; layout: Partial<Layout> };
+        const layout = fusionarLayout(figura.layout, {
+          annotations: [rotuloExportacionSintetica()],
+        });
+        void Plotly.downloadImage(
+          { data: figura.data, layout },
+          {
+            format: 'png',
+            filename: NOMBRE_PNG_SINTETICO,
+            width: gd.clientWidth || 900,
+            height: gd.clientHeight || 400,
+            scale: 2,
+          },
+        ).catch((e: unknown) => console.error('No se pudo descargar la imagen del gráfico', e));
+      },
+    };
+    BOTONES_PNG_SINTETICO.set(Plotly, boton);
+  }
+  return boton;
+}
+
+/**
+ * Configuración de un gráfico SINTÉTICO: la cámara de la barra de herramientas se sustituye
+ * por un botón que descarga `SINTETICO_grafico_laboratorio.png` con el rótulo opaco
+ * «Datos SINTÉTICOS» (sin cambiar el gráfico de la pantalla) (G95). Dos llamadas con la
+ * misma `base` dan configuraciones iguales para Plotly (el mismo botón).
+ */
+export function configSintetica(Plotly: PlotlyApi, base: Partial<Config>): Partial<Config> {
+  const conNombre: Partial<Config> = {
+    ...base,
+    toImageButtonOptions: { ...base.toImageButtonOptions, filename: NOMBRE_PNG_SINTETICO },
+  };
+  const boton = botonPngSintetico(Plotly);
+  if (!boton) return conNombre;
+  return {
+    ...conNombre,
+    modeBarButtonsToRemove: [...(base.modeBarButtonsToRemove ?? []), 'toImage'],
+    modeBarButtonsToAdd: [...(base.modeBarButtonsToAdd ?? []), boton],
   };
 }
 
@@ -354,6 +456,19 @@ export function sombrearPeriodo(x0: string, x1: string, color: string): Partial<
   };
 }
 
+/** `name` que marca las etiquetas de los segmentos (para abreviarlas en pantallas estrechas). */
+export const NOMBRE_ETIQUETA_PERIODO = 'etiqueta-periodo';
+
+/** Ancho del gráfico (px) por debajo del cual `Grafico` abrevia las etiquetas de los segmentos. */
+export const ANCHO_ETIQUETAS_CORTAS = 640;
+
+/** Versión corta de las etiquetas de los segmentos (el texto completo queda al pasar el cursor). */
+const ETIQUETAS_PERIODO_CORTAS: Record<string, string> = {
+  Formación: 'Form.',
+  Validación: 'Valid.',
+  'Prueba (reservada)': 'Prueba',
+};
+
 /** Etiqueta de texto en el borde superior de un periodo sombreado. */
 export function etiquetaPeriodo(x: string, texto: string): Partial<Annotation> {
   return {
@@ -364,9 +479,69 @@ export function etiquetaPeriodo(x: string, texto: string): Partial<Annotation> {
     yanchor: 'bottom',
     xanchor: 'left',
     text: texto,
+    hovertext: texto,
+    name: NOMBRE_ETIQUETA_PERIODO,
     showarrow: false,
     font: { size: 11, color: COLORES.textoSecundario },
   };
+}
+
+/**
+ * Layout con las etiquetas de los segmentos abreviadas («Form.», «Valid.», «Prueba»): en un
+ * gráfico estrecho (móvil) las completas se montaban unas sobre otras. El texto completo sigue
+ * al pasar el cursor (`hovertext`). Lo usa `Grafico` por debajo de `ANCHO_ETIQUETAS_CORTAS`
+ * (G95).
+ */
+export function abreviarEtiquetasPeriodo(layout: Partial<Layout>): Partial<Layout> {
+  if (!layout.annotations?.some((a) => a.name === NOMBRE_ETIQUETA_PERIODO)) return layout;
+  return {
+    ...layout,
+    annotations: layout.annotations.map((a) =>
+      a.name === NOMBRE_ETIQUETA_PERIODO && typeof a.text === 'string'
+        ? { ...a, text: ETIQUETAS_PERIODO_CORTAS[a.text] ?? a.text }
+        : a,
+    ),
+  };
+}
+
+/** Fechas mínimas de una división de la muestra (`SampleSplit` de la API). */
+export interface DivisionMuestra {
+  train_start: string;
+  train_end: string;
+  validation_start?: string | null;
+  validation_end?: string | null;
+  test_start?: string | null;
+  test_end?: string | null;
+}
+
+/**
+ * Sombreado de los segmentos de la muestra: formación, validación y la prueba como
+ * RESERVADA (sin datos fuera de un estudio), con su etiqueta, y el rango del eje X fijado de
+ * la primera fecha (`desde`, o el inicio de la formación) al final de la prueba.
+ *
+ * El rango es explícito porque el autorango de Plotly incluye el ancho de las etiquetas: en un
+ * gráfico estrecho, «Prueba (reservada)» estiraba el eje años más allá del último dato.
+ */
+export function segmentosMuestra(
+  split: DivisionMuestra | null | undefined,
+  desde?: string | null,
+): { shapes: Partial<Shape>[]; annotations: Partial<Annotation>[]; xaxis?: Partial<LayoutAxis> } {
+  if (!split) return { shapes: [], annotations: [] };
+  const shapes: Partial<Shape>[] = [
+    sombrearPeriodo(split.train_start, split.train_end, COLORES.formacion),
+  ];
+  const annotations: Partial<Annotation>[] = [etiquetaPeriodo(split.train_start, 'Formación')];
+  if (split.validation_start && split.validation_end) {
+    shapes.push(sombrearPeriodo(split.validation_start, split.validation_end, COLORES.validacion));
+    annotations.push(etiquetaPeriodo(split.validation_start, 'Validación'));
+  }
+  if (split.test_start && split.test_end) {
+    shapes.push(sombrearPeriodo(split.test_start, split.test_end, COLORES.prueba));
+    annotations.push(etiquetaPeriodo(split.test_start, 'Prueba (reservada)'));
+  }
+  const inicio = desde && desde < split.train_start ? desde : split.train_start;
+  const fin = split.test_end ?? split.validation_end ?? split.train_end;
+  return { shapes, annotations, xaxis: { range: [inicio, fin], autorange: false } };
 }
 
 /** Etiqueta de texto pegada al extremo derecho de una línea horizontal. */

@@ -514,7 +514,9 @@ observaciones (≈ 1 año) que avanzan de 63 en 63 (≈ 1 trimestre), siempre co
 ```text
 Número de ventanas = floor((n − 252)/63) + 1      (si n ≥ 252; si no, no se evalúa)
 Una ventana FALLA si su p-value > α                (p SIN ajustar: es un diagnóstico, decisión E5)
-Resultado INESTABLE si:  fracción de ventanas fallidas > 40 %   o   β cambia de signo
+                 o si no se puede evaluar           (decisión E10)
+frac_fail = ventanas fallidas / TODAS las ventanas  (las no evaluables cuentan arriba y abajo)
+Resultado INESTABLE si:  frac_fail > 40 %   o   β cambia de signo
 ```
 
 **Ejemplo.** Con 1.500 observaciones de formación hay
@@ -640,7 +642,10 @@ Una alternativa equivalente y válida: definir `X' = ln A − β·ln B` sin `α`
 caso `μ̂' ≈ α̂` y el z-score es el mismo. El nivel va en el spread **o** en `μ`,
 nunca en los dos.
 
-### 7.4 Aviso sobre la inferencia MCO con series cointegradas (decisión E7)
+### 7.4 Aviso sobre la inferencia MCO con series I(1) (decisión E7)
+
+El aviso vale para cualquier par de series I(1), **estén o no cointegradas** (se muestra
+en todos los análisis, también cuando Engle–Granger no encuentra evidencia):
 
 - **Regresión espuria** (Granger y Newbold, 1974): si regresas un paseo aleatorio
   sobre otro **independiente**, es frecuente obtener un R² alto y un `β`

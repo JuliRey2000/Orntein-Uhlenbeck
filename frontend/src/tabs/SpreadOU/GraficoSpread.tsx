@@ -63,7 +63,7 @@ export function GraficoSpread({
         etiquetaLinea(bandas.lower2, 'μ − 2·σ_eq', COLORES.textoSecundario),
       );
     }
-    return { shapes, annotations, showlegend: false };
+    return { shapes, annotations, xaxis: seg.xaxis, showlegend: false };
   }, [analisis.split, bandas]);
 
   const datos = useMemo(

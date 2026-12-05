@@ -7,6 +7,7 @@ import warnings
 import numpy as np
 import pandas as pd
 import pytest
+from statsmodels.tsa.adfvalues import mackinnonp
 from statsmodels.tsa.stattools import adfuller, kpss
 
 from mrlab.domain.errors import DataError
@@ -87,7 +88,10 @@ def test_adf_matches_statsmodels_exactly() -> None:
     )
     assert ours.statistic == stat and ours.pvalue == p
     assert ours.lags == lags and ours.nobs == nobs
-    assert ours.critical_values == crit
+    # Valores críticos del MISMO p-value de MacKinnon (G92), cerca de la tabla de adfuller.
+    assert ours.critical_values == pytest.approx(crit, abs=0.05)
+    for name, level in (("1%", 0.01), ("5%", 0.05), ("10%", 0.10)):
+        assert mackinnonp(ours.critical_values[name], regression="c", N=1) == pytest.approx(level)
     assert ours.test == "ADF" and ours.regression == "c"
 
 

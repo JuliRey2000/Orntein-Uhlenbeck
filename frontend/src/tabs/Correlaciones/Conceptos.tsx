@@ -14,6 +14,7 @@ interface Concepto {
   pregunta: string;
   /** Texto de respaldo si el glosario de la API no se cargó. */
   respaldo: string;
+  /** En dos líneas (gathered): en una sola no cabía en la tarjeta a 1280 px. */
   formula: string;
   noDice: string;
   pestana: PestanaId;
@@ -26,7 +27,7 @@ const CONCEPTOS: Concepto[] = [
     nombre: 'Correlación',
     pregunta: '¿Se mueven juntos día a día?',
     respaldo: 'Correlación: los activos se mueven juntos día a día (rendimientos).',
-    formula: String.raw`\rho = \operatorname{corr}(r_A, r_B),\quad r_t = \ln\frac{P_t}{P_{t-1}}`,
+    formula: String.raw`\begin{gathered}\rho = \operatorname{corr}(r_A, r_B) \\ r_t = \ln\frac{P_t}{P_{t-1}}\end{gathered}`,
     noDice: 'No dice si, tras separarse, los precios vuelven a acercarse.',
     pestana: 'correlaciones',
   },
@@ -37,7 +38,7 @@ const CONCEPTOS: Concepto[] = [
     pregunta: '¿Hay una relación de largo plazo entre los precios?',
     respaldo:
       'Cointegración: existe una relación de largo plazo entre sus (log)precios; el spread tiende a volver.',
-    formula: String.raw`\ln A_t = \alpha + \beta \ln B_t + X_t,\quad X_t \text{ estacionario}`,
+    formula: String.raw`\begin{gathered}\ln A_t = \alpha + \beta \ln B_t + X_t \\ X_t \text{ estacionario}\end{gathered}`,
     noDice: 'No dice cuánto tarda el spread en volver ni si compensa operarlo.',
     pestana: 'cointegracion',
   },
@@ -48,7 +49,7 @@ const CONCEPTOS: Concepto[] = [
     pregunta: '¿La vuelta es medible y lo bastante rápida para operar?',
     respaldo:
       'Aptitud para OU: el spread se comporta como un proceso con reversión medible y una vida media útil para operar.',
-    formula: String.raw`dX_t = \lambda(\mu - X_t)\,dt + \sigma\,dW_t,\quad t_{1/2} = \frac{\ln 2}{\lambda}`,
+    formula: String.raw`\begin{gathered}dX_t = \lambda(\mu - X_t)\,dt + \sigma\,dW_t \\ t_{1/2} = \frac{\ln 2}{\lambda}\end{gathered}`,
     noDice: 'No garantiza que la relación se mantenga fuera de la muestra estudiada.',
     pestana: 'spread-ou',
   },

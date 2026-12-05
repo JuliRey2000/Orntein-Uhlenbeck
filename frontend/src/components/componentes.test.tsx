@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { ApiError } from '@/api';
@@ -6,7 +6,10 @@ import type { Cause, SeriesMetaOut } from '@/api/schema';
 import { AVISO_EDUCATIVO, ESTADOS_PAR, ORDEN_ESTADOS } from '@/lib/estados';
 
 import { AvisoEducativo } from './AvisoEducativo';
-import { CampoNumero, Selector } from './Controles';
+import { useState } from 'react';
+
+import { Boton, CampoNumero, Selector } from './Controles';
+import { DialogoConfirmacion } from './DialogoConfirmacion';
 import { EstadoPar } from './EstadoPar';
 import { EstadoVacio } from './EstadoVacio';
 import { BandaSintetico, EtiquetaSintetico } from './EtiquetaSintetico';
@@ -158,6 +161,49 @@ describe('InfoTooltip', () => {
     await usuario.keyboard('{Escape}');
     expect(boton).toHaveAttribute('aria-expanded', 'false');
   });
+
+  it('un toque (pantalla táctil) la abre y la deja abierta; el siguiente la cierra', () => {
+    // Revisión UX de la fase 3: el toque emitía focus (abría) y click (cerraba) a la vez.
+    render(<InfoTooltip texto="Ayuda." etiqueta="Ayuda: semilla" />);
+    const boton = screen.getByRole('button', { name: 'Ayuda: semilla' });
+    const tocar = () => {
+      fireEvent.pointerDown(boton, { pointerType: 'touch' });
+      fireEvent.pointerEnter(boton, { pointerType: 'touch' });
+      fireEvent.focus(boton);
+      fireEvent.click(boton, { detail: 1 });
+    };
+    tocar();
+    expect(boton).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('tooltip')).toBeVisible();
+    tocar();
+    expect(boton).toHaveAttribute('aria-expanded', 'false');
+    // Tocar fuera también la cierra.
+    tocar();
+    fireEvent.pointerDown(document.body, { pointerType: 'touch' });
+    expect(boton).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('con el ratón, el clic fija la ayuda que abrió el cursor (no la cierra)', () => {
+    render(<InfoTooltip texto="Ayuda." etiqueta="Ayuda: semilla" />);
+    const boton = screen.getByRole('button', { name: 'Ayuda: semilla' });
+    const raiz = boton.parentElement!;
+    fireEvent.pointerEnter(raiz, { pointerType: 'mouse' });
+    expect(boton).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.pointerDown(boton, { pointerType: 'mouse' });
+    fireEvent.click(boton, { detail: 1 });
+    expect(boton).toHaveAttribute('aria-expanded', 'true');
+    // Fijada: sigue abierta aunque el cursor salga.
+    fireEvent.pointerLeave(raiz, { pointerType: 'mouse' });
+    expect(boton).toHaveAttribute('aria-expanded', 'true');
+    // Un segundo clic la cierra.
+    fireEvent.pointerDown(boton, { pointerType: 'mouse' });
+    fireEvent.click(boton, { detail: 1 });
+    expect(boton).toHaveAttribute('aria-expanded', 'false');
+    // Sin fijar, al salir el cursor se cierra.
+    fireEvent.pointerEnter(raiz, { pointerType: 'mouse' });
+    fireEvent.pointerLeave(raiz, { pointerType: 'mouse' });
+    expect(boton).toHaveAttribute('aria-expanded', 'false');
+  });
 });
 
 describe('CampoNumero', () => {
@@ -194,6 +240,27 @@ describe('CampoNumero', () => {
     await usuario.clear(campo);
     await usuario.type(campo, '20.000{Enter}');
     expect(cambio).toHaveBeenCalledWith(20000);
+  });
+
+  it('«10,000» es ambiguo (¿10 o 10.000?): no se acepta en silencio y se pide aclararlo', async () => {
+    // Revisión UX de la fase 3: en México y Centroamérica «10,000» es diez mil; antes se
+    // tomaba como 10 y el backtest corría con 10 USD sin ningún aviso.
+    const usuario = userEvent.setup();
+    const cambio = vi.fn();
+    render(<CampoNumero etiqueta="Capital" valor={5000} onCambio={cambio} min={1} />);
+    const campo = screen.getByLabelText('Capital');
+    await usuario.clear(campo);
+    await usuario.type(campo, '10,000{Enter}');
+    expect(cambio).not.toHaveBeenCalled();
+    expect(campo).toHaveAttribute('aria-invalid', 'true');
+    expect(campo).toHaveAccessibleDescription(/«10,000» es ambiguo: ¿quisiste decir 10\.000/);
+    expect(screen.getByText(/o 10,0 \(con coma decimal\)/)).toBeInTheDocument();
+    await usuario.clear(campo);
+    await usuario.type(campo, '10.000{Enter}');
+    expect(cambio).toHaveBeenLastCalledWith(10000);
+    await usuario.clear(campo);
+    await usuario.type(campo, '10,5{Enter}');
+    expect(cambio).toHaveBeenLastCalledWith(10.5);
   });
 
   it('con permitirVacio, vaciar el campo devuelve null', async () => {
@@ -354,5 +421,84 @@ describe('EstadoVacio', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Ir a 1. Universo y datos' }));
     });
     expect(window.location.hash).toBe('#universo');
+  });
+});
+
+describe('Foco del teclado (G101)', () => {
+  // Revisión UX de la fase 3: el foco volvía a <body> tras «Analizar el par», «Ejecutar el
+  // backtest» o al cerrar «¿Sustituir el par actual?».
+  it('un botón que carga conserva el foco y no repite la acción', async () => {
+    const usuario = userEvent.setup();
+    const accion = vi.fn();
+    const { rerender } = render(
+      <Boton cargando={false} onClick={accion}>
+        Analizar el par
+      </Boton>,
+    );
+    const boton = screen.getByRole('button', { name: 'Analizar el par' });
+    await usuario.click(boton);
+    expect(accion).toHaveBeenCalledTimes(1);
+    rerender(
+      <Boton cargando onClick={accion}>
+        Analizar el par
+      </Boton>,
+    );
+    expect(boton).not.toBeDisabled();
+    expect(boton).toHaveAttribute('aria-disabled', 'true');
+    expect(boton).toHaveAttribute('aria-busy', 'true');
+    expect(boton).toHaveFocus();
+    await usuario.click(boton);
+    await usuario.keyboard('{Enter}');
+    expect(accion).toHaveBeenCalledTimes(1);
+  });
+
+  it('un botón de envío que carga no vuelve a enviar el formulario', async () => {
+    const usuario = userEvent.setup();
+    const enviar = vi.fn((e: { preventDefault: () => void }) => e.preventDefault());
+    render(
+      <form onSubmit={enviar}>
+        <input aria-label="Semilla" />
+        <Boton type="submit" cargando>
+          Generar par SINTÉTICO
+        </Boton>
+      </form>,
+    );
+    await usuario.type(screen.getByLabelText('Semilla'), '7{Enter}');
+    await usuario.click(screen.getByRole('button', { name: 'Generar par SINTÉTICO' }));
+    expect(enviar).not.toHaveBeenCalled();
+  });
+
+  it('al cerrar el diálogo de confirmación el foco vuelve al botón que lo abrió', async () => {
+    const usuario = userEvent.setup();
+    function Prueba() {
+      const [abierto, setAbierto] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setAbierto(true)}>
+            Generar un par sintético…
+          </button>
+          {abierto && (
+            <DialogoConfirmacion
+              titulo="¿Sustituir el par actual?"
+              textoConfirmar="Sustituir"
+              onConfirmar={() => setAbierto(false)}
+              onCancelar={() => setAbierto(false)}
+            >
+              Se perderá el análisis.
+            </DialogoConfirmacion>
+          )}
+        </>
+      );
+    }
+    render(<Prueba />);
+    const abrir = screen.getByRole('button', { name: 'Generar un par sintético…' });
+    await usuario.click(abrir);
+    expect(screen.getByRole('button', { name: 'Cancelar' })).toHaveFocus();
+    await usuario.keyboard('{Escape}');
+    expect(screen.queryByRole('button', { name: 'Cancelar' })).not.toBeInTheDocument();
+    expect(abrir).toHaveFocus();
+    await usuario.click(abrir);
+    await usuario.click(screen.getByRole('button', { name: 'Sustituir' }));
+    expect(abrir).toHaveFocus();
   });
 });

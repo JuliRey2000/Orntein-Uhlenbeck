@@ -45,7 +45,7 @@ export function GraficoUmbrales() {
     const u = capasUmbrales(e);
     const s = capasSegmentos(split);
     return fusionarLayout(
-      { shapes: s.shapes, annotations: s.annotations },
+      s,
       { shapes: u.shapes, annotations: u.annotations, showlegend: false },
       { yaxis: { range: rangoZ(zscore?.values ?? [], e), autorange: false } },
     );

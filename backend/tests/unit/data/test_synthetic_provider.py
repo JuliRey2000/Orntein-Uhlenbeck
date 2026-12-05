@@ -66,6 +66,33 @@ def test_series_are_always_labelled_synthetic(scenario):
         assert idx.name == "date" and (s.close > 0).all()
 
 
+def test_source_note_is_readable_spanish_with_every_parameter():
+    """Conocido de la fase 3: la nota terminaba con el JSON de los parámetros y números con
+    punto («λ=0.1»). Ahora es legible (G106) y sigue llevando todos los parámetros efectivos."""
+    a, _ = generate_pair(SyntheticPairParams(ou_sigma=0.02, n_obs=1500, x0=0.05))
+    note = a.meta.source_note
+    assert "λ = 0,1; μ = 0; σ = 0,02; X₀ = 0,05" in note
+    assert "semilla 7; 1.500 sesiones desde el 2018-01-01" in note
+    assert "α = 0; β = 1" in note and "deriva 0,0002; volatilidad 0,01" in note
+    assert "{" not in note and "0.1" not in note
+    _, b = generate_pair(
+        SyntheticPairParams(scenario=SyntheticScenario.CORRELATED_NOT_COINTEGRATED, rho=0.85)
+    )
+    assert "ρ = 0,85" in b.meta.source_note
+    assert "A: precio inicial 100; deriva 0,0002; volatilidad 0,01" in b.meta.source_note
+
+
+def test_source_note_is_not_part_of_the_snapshot_identity():
+    """La nota es solo presentación: cambiar su redacción no cambia el id ni el hash de la
+    instantánea (caché, run_config.json y reproducción quedan igual)."""
+    from mrlab.data.cache import make_snapshot_id, snapshot_hash
+
+    a, _ = generate_pair(SyntheticPairParams())
+    other = a.meta.model_copy(update={"source_note": "otra redacción"})
+    assert make_snapshot_id(a.meta, a.data) == make_snapshot_id(other, a.data)
+    assert snapshot_hash(a.meta, a.data) == snapshot_hash(other, a.data)
+
+
 def test_cointegrated_identity_and_ou_spread():
     p = SyntheticPairParams(alpha=0.3, beta=1.5, x0=0.05, ou_mu=0.0)
     la, lb = log_prices(p)

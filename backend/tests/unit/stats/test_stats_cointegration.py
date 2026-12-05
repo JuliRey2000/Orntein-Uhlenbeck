@@ -70,7 +70,9 @@ def test_engle_granger_is_exactly_statsmodels_coint(name: str) -> None:
 
     assert ours.statistic == stat
     assert ours.pvalue == pvalue
-    assert ours.critical_values == {"1%": crit[0], "5%": crit[1], "10%": crit[2]}
+    # Valores críticos del MISMO p-value (G92): cerca de la tabla de muestra finita de coint.
+    table = {"1%": crit[0], "5%": crit[1], "10%": crit[2]}
+    assert ours.critical_values == pytest.approx(table, abs=0.05)
     assert ours.critical_values["1%"] < ours.critical_values["5%"] < ours.critical_values["10%"]
     assert (ours.trend, ours.maxlag, ours.autolag, ours.nobs) == ("c", 12, "aic", len(y))
     assert ours.warning is None
@@ -322,3 +324,24 @@ def test_independent_random_walks_rejected_in_90_percent() -> None:
             engle_granger_both(pd.Series(fa), pd.Series(fb), "A", "B")
         ).evidence
     assert rejected >= 90, f"rechazados {rejected}/100"  # medido: 93/100
+
+
+def test_engle_granger_critical_values_never_contradict_the_pvalue() -> None:
+    """Hallazgo de la fase 3: la pestaña 3 mostraba el VC 5 % de muestra finita (−3,343) y la 4
+    el que corresponde al p-value (−3,336) para «el mismo cálculo»; un estadístico de −3,340
+    tenía p = 0,0495 ≤ 0,05 pero no quedaba a la izquierda de −3,343 (G92)."""
+    from statsmodels.tsa.adfvalues import mackinnonp
+
+    from mrlab.model.ou import unit_root_critical_value
+    from mrlab.stats.integration import mackinnon_critical_values
+
+    crit = mackinnon_critical_values("c", 2)
+    assert crit["5%"] == pytest.approx(unit_root_critical_value(0.05, estimated_residual=True))
+    assert crit["5%"] == pytest.approx(-3.3358, abs=1e-3)
+    for name, level in (("1%", 0.01), ("5%", 0.05), ("10%", 0.10)):
+        assert mackinnonp(crit[name], regression="c", N=2) == pytest.approx(level, abs=1e-9)
+        for delta in (-0.004, 0.004):
+            stat = crit[name] + delta
+            assert (stat <= crit[name]) == (mackinnonp(stat, regression="c", N=2) <= level)
+    y, x = PAIRS[next(iter(PAIRS))]()
+    assert _eg(y, x).critical_values == crit

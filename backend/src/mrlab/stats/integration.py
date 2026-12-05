@@ -22,10 +22,16 @@ Notas de implementación:
   "mayor_que" (p > 0,10) nunca rechaza (con alpha > 0,10 no se puede confirmar).
 - Entradas con NaN/infinitos, constantes o demasiado cortas para ``maxlag`` →
   ``DataError`` con mensaje en español (en vez del error genérico de statsmodels).
+- Valores críticos de ADF (y de Engle–Granger): los que corresponden EXACTAMENTE al p-value
+  de MacKinnon que decide (``mackinnon_critical_values``, inversión de ``mackinnonp``), no la
+  tabla de muestra finita de statsmodels (``mackinnoncrit``): así «estadístico ≤ valor
+  crítico» equivale siempre a «p-value ≤ nivel», como en el OU (decisión G92). La diferencia
+  con la tabla es de centésimas (al 5 %, < 0,03 con n ≥ 252 y < 0,01 con n ≈ 900).
 """
 
 from __future__ import annotations
 
+import functools
 import warnings
 from typing import Literal
 
@@ -33,7 +39,9 @@ import numpy as np
 import pandas as pd
 from numpy.linalg import LinAlgError
 from pydantic import BaseModel
+from scipy.optimize import brentq
 from statsmodels.tools.sm_exceptions import InterpolationWarning
+from statsmodels.tsa.adfvalues import mackinnonp
 from statsmodels.tsa.stattools import adfuller, kpss
 
 from mrlab.domain.errors import DataError
@@ -152,7 +160,7 @@ def adf_test(
             # Con magnitudes extremas statsmodels avisa (en inglés) de matrices singulares; el
             # resultado se valida abajo.
             warnings.simplefilter("ignore")
-            stat, pvalue, lags, nobs, crit, _ = adfuller(
+            stat, pvalue, lags, nobs, _crit, _ = adfuller(
                 arr, maxlag=maxlag, regression="c", autolag="AIC", result_object=False
             )
     except _NUMERIC_ERRORS as exc:
@@ -166,9 +174,37 @@ def adf_test(
         pvalue=float(pvalue),
         lags=int(lags),
         nobs=int(nobs),
-        critical_values={k: float(v) for k, v in crit.items()},
+        critical_values=mackinnon_critical_values("c", 1),
         rejects_null=bool(pvalue <= alpha),
     )
+
+
+#: Niveles de los valores críticos que se informan (1 %, 5 % y 10 %).
+CRITICAL_LEVELS: tuple[tuple[str, float], ...] = (("1%", 0.01), ("5%", 0.05), ("10%", 0.10))
+
+
+@functools.lru_cache(maxsize=16)
+def _mackinnon_critical(regression: str, n_vars: int) -> tuple[float, ...]:
+    def stat_with_p_value(level: float) -> float:
+        # p-value de MacKinnon(s) = nivel: el estadístico que deja exactamente ese p-value.
+        return float(
+            brentq(lambda s: mackinnonp(s, regression=regression, N=n_vars) - level, -50.0, 50.0)
+        )
+
+    return tuple(stat_with_p_value(level) for _, level in CRITICAL_LEVELS)
+
+
+def mackinnon_critical_values(regression: str = "c", n_vars: int = 1) -> dict[str, float]:
+    """Valores críticos (cola izquierda, 1 %, 5 % y 10 %) que corresponden EXACTAMENTE al
+    p-value de MacKinnon (``mackinnonp``) con esa tendencia y ``n_vars`` variables (1 = ADF de
+    una serie; 2 = Engle–Granger, residuo de una regresión estimada).
+
+    Se obtienen invirtiendo ``mackinnonp``: «estadístico ≤ valor crítico al k %» equivale a
+    «p-value ≤ k %». La tabla de muestra finita (``mackinnoncrit``) difiere en centésimas
+    (< 0,05 con n ≥ 252), pero haría que la comparación con el valor crítico contradijera el
+    p-value en esa franja (decisión G92)."""
+    values = _mackinnon_critical(regression, n_vars)
+    return {name: value for (name, _), value in zip(CRITICAL_LEVELS, values, strict=True)}
 
 
 def kpss_test(

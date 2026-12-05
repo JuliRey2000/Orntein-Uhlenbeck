@@ -92,7 +92,7 @@ import re
 import tempfile
 import threading
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Literal, NamedTuple
@@ -261,12 +261,22 @@ def _not_found(study_id: Any) -> DataError:
     )
 
 
+def pair_key(refs: Iterable[tuple[str, str]]) -> frozenset[tuple[str, str]]:
+    """Identidad de un par a partir de (proveedor, símbolo) de A y B, en cualquier orden."""
+    return frozenset(
+        (provider.strip().lower(), symbol.strip().upper()) for provider, symbol in refs
+    )
+
+
 def _pair_key(config: RunConfig) -> frozenset[tuple[str, str]]:
     """Identidad del par analizado (series A y B, en cualquier orden)."""
-    return frozenset(
-        (ref.provider.strip().lower(), ref.symbol.strip().upper())
-        for ref in (config.pair.a, config.pair.b)
-    )
+    return pair_key((ref.provider, ref.symbol) for ref in (config.pair.a, config.pair.b))
+
+
+def _test_start(study: Study) -> date:
+    split = study.config.frozen_split
+    assert split is not None and split.test_start is not None
+    return split.test_start
 
 
 def _test_overlaps(x: RunConfig, y: RunConfig) -> bool:
@@ -573,9 +583,26 @@ class StudyStore:
         if shown is None:
             return
         start, end = shown
-        key = _pair_key(result.config)
+        for other in self.reserved_tests(_pair_key(result.config), start, end, exclude=exclude):
+            raise self.reserved_error(other, start, end)
+
+    def reserved_tests(
+        self,
+        key: frozenset[tuple[str, str]],
+        start: date,
+        end: date,
+        *,
+        exclude: str | None = None,
+    ) -> list[Study]:
+        """Estudios del par ``key`` cuyo periodo de prueba, aún no ejecutado, se solapa con las
+        fechas ``start``–``end`` (decisión F25), ordenados por el inicio de su prueba.
+
+        No cuentan los estudios eliminados, los que ya ejecutaron su prueba ni aquellos cuya
+        prueba ya se mostró como formación o validación de un estudio anterior (F44): reservarla
+        no protegería nada. ``exclude``: el propio estudio."""
         with self._files_lock:
             same_pair = self._same_pair_studies(key)
+        found: list[Study] = []
         for stored in same_pair:
             other = stored.study
             if other.id == exclude or stored.deleted:
@@ -591,7 +618,8 @@ class StudyStore:
                 # Su prueba ya se mostró como formación/validación de un estudio anterior: no es
                 # fuera de muestra y reservarla no protege nada (solo bloquearía al anterior).
                 continue
-            raise self._reserved(other, start, end)
+            found.append(other)
+        return sorted(found, key=_test_start)
 
     def _same_pair_studies(self, key: frozenset[tuple[str, str]]) -> list[_StoredStudy]:
         """Estudios del par (también los eliminados: sus fechas ya se mostraron)."""
@@ -636,7 +664,7 @@ class StudyStore:
             )
 
     @staticmethod
-    def _reserved(study: Study, start: date, end: date) -> ConfigError:
+    def reserved_error(study: Study, start: date, end: date) -> ConfigError:
         split = study.config.frozen_split
         assert split is not None and split.test_start is not None and split.test_end is not None
         return ConfigError(

@@ -65,9 +65,11 @@ Ornstein–Uhlenbeck porque así se generó (λ verdadera = 0,1 por día).
 **Haz:** abre «2. Correlaciones».
 
 **Mira:** los mapas de calor de Pearson y Spearman de los **rendimientos** (no de los
-precios) y el número de observaciones con el que se calcula cada correlación. En
-este par, la correlación de Pearson de los rendimientos de toda la muestra es de
-0,70; en las ventanas móviles oscila alrededor de ese valor.
+precios) y el número de observaciones con el que se calcula cada correlación. Se
+calculan solo con la formación y la validación: el periodo de prueba aparece
+sombreado y sin datos, porque está reservado (solo se abre desde un estudio). En
+este par, la correlación de Pearson de los rendimientos es de unos 0,70; en las
+ventanas móviles oscila alrededor de ese valor.
 
 **No concluyas:** que una correlación alta implica que dos precios vuelven a una
 relación estable. La correlación mide si los rendimientos se mueven juntos **día a
@@ -102,8 +104,9 @@ escenario de cada uno para que lo compruebes).
   pruebas, y sin corregir encontraríamos «evidencia» por azar más a menudo de lo que
   dice el 5 %.
 - **La estabilidad por ventanas**: en 3 de las 11 ventanas de 252 días de la
-  formación (27 %) la prueba no rechaza. El límite por defecto es un 40 %; por encima,
-  el estado sería «Resultado inestable entre ventanas».
+  formación (27 %) la prueba no rechaza. El límite por defecto es un 40 % de las
+  ventanas (una ventana que no se puede evaluar también cuenta como fallida); por
+  encima, el estado sería «Resultado inestable entre ventanas».
 - El panel lateral **«¿Por qué se descartó este par?»**: aquí no tiene causas de
   descarte. En la Parte 1b lo verás lleno.
 

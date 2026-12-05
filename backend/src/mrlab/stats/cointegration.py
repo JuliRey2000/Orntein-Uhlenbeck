@@ -7,15 +7,19 @@ CONTRATO (a implementar):
   de un ADF ordinario sobre los residuos. Los rezagos elegidos se obtienen
   replicando el paso interno de ``coint``: OLS y ~ const + x, luego
   ``adfuller(resid, maxlag, autolag="aic", regression="n")[2]``. ``alpha_ols`` y
-  ``beta_ols`` = coeficientes de esa misma regresión. Valores críticos 1/5/10 %
-  de ``coint``. Las series de entrada ya están transformadas (log o precio),
+  ``beta_ols`` = coeficientes de esa misma regresión. Valores críticos 1/5/10 %:
+  los que corresponden EXACTAMENTE al p-value de ``coint`` (inversión de ``mackinnonp``
+  con N = 2, los mismos que usa el OU), no la tabla de muestra finita de ``coint``
+  (decisión G92). Las series de entrada ya están transformadas (log o precio),
   alineadas y limpias.
 - ``engle_granger_both``: A sobre B (dependiente A) y B sobre A (dependiente B).
 - ``choose_direction(results, override=None)``: menor p-value (empate → A_ON_B)
   salvo que el usuario la fije.
 - ``rolling_eg_stability``: ventanas ``mrlab.stats.windows.rolling_windows``
   sobre la muestra de FORMACIÓN, dirección fija. Una ventana falla si su p-value
-  (sin ajustar: es diagnóstico) > ``alpha_level``. ``unstable`` si
+  (sin ajustar: es diagnóstico) > ``alpha_level`` o si no es evaluable (E10).
+  ``frac_fail`` = ventanas fallidas / TODAS las ventanas (las no evaluables están
+  en el numerador y en el denominador). ``unstable`` si
   frac_fail > max_fail_frac (0,40) o si β cambia de signo entre ventanas.
   ``reasons`` en español con los números. Sin ventanas → unstable=False y una
   razón explicándolo.
@@ -58,6 +62,7 @@ from statsmodels.tsa.stattools import adfuller, coint
 from statsmodels.tsa.tsatools import add_trend
 
 from mrlab.domain.errors import ConfigError, DataError
+from mrlab.stats.integration import mackinnon_critical_values
 from mrlab.stats.multitest import FDR_METHOD_LABELS, adjust_pvalues
 from mrlab.stats.windows import rolling_windows
 
@@ -221,7 +226,13 @@ def engle_granger(
         independent=independent,
         statistic=float(statistic),
         pvalue=float(pvalue),
-        critical_values={k: float(v) for k, v in zip(("1%", "5%", "10%"), crit, strict=True)},
+        # «estadístico ≤ valor crítico» ⟺ «p ≤ nivel» (G92); sin constante, MacKinnon no
+        # publica la superficie de N = 2 y se conservan los de coint (NaN).
+        critical_values=(
+            {k: float(v) for k, v in zip(("1%", "5%", "10%"), crit, strict=True)}
+            if trend == "n"
+            else mackinnon_critical_values(trend, 2)
+        ),
         nobs=int(yv.size),
         trend=trend,
         lags=int(lags),
@@ -459,13 +470,16 @@ def rolling_eg_stability(
     beta_sign_change = bool((betas > 0).any() and (betas < 0).any())
     too_many_failures = frac_fail > max_fail_frac
 
-    failures = (
-        f"En {n_fail} de {n_windows} ventanas de {window} observaciones ({_fmt_pct(frac_fail)}) el "
-        f"p-value de Engle–Granger superó el nivel {_fmt(alpha_level, 2)}; el máximo tolerado es "
-        f"{_fmt_pct(max_fail_frac)}."
-    )
+    # frac_fail = fallidas / TODAS las ventanas; fallida = p-value sin ajustar > α o ventana no
+    # evaluable (decisiones E5 y E10). Lo mismo dicen el esquema, la interfaz y MATEMATICAS §6.2.
     not_evaluable = [w for w in windows if not w.evaluable]
-    if not_evaluable:
+    if not not_evaluable:
+        failures = (
+            f"En {n_fail} de {n_windows} ventanas de {window} observaciones "
+            f"({_fmt_pct(frac_fail)}) el p-value de Engle–Granger superó el nivel "
+            f"{_fmt(alpha_level, 2)}; el máximo tolerado es {_fmt_pct(max_fail_frac)}."
+        )
+    else:
         listed = "; ".join(
             f"del {w.start.isoformat()} al {w.end.isoformat()} ({(w.reason or '').rstrip('.')})"
             for w in not_evaluable[:MAX_WINDOWS_IN_REASON]
@@ -478,7 +492,12 @@ def rolling_eg_stability(
             if k == 1
             else "no se pudieron evaluar y se cuentan como fallidas"
         )
-        failures += f" De ellas, {k} {verb}: {listed}{more}."
+        failures = (
+            f"Fallaron {n_fail} de {n_windows} ventanas de {window} observaciones "
+            f"({_fmt_pct(frac_fail)}); el máximo tolerado es {_fmt_pct(max_fail_frac)}. En "
+            f"{n_fail - k} el p-value de Engle–Granger superó el nivel {_fmt(alpha_level, 2)} y "
+            f"{k} {verb}: {listed}{more}."
+        )
     if too_many_failures:
         failures += f" {STABILITY_POWER_NOTE}"
     if betas.size == 0:

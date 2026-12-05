@@ -91,7 +91,7 @@ lo regenera y una prueba comprueba que está al día).
 | GET | `/data/cache?provider=&symbol=` | → `SeriesMeta[]` de la caché (nunca descarga) |
 | GET | `/data/series?snapshot_id=&start=&end=` | → `SeriesDataOut` {meta, close} (solo caché; nunca rellena fechas) |
 | POST | `/data/validate` | `{a, b: SeriesQueryIn, spread_type, min_train_obs, train_fraction}` → `ValidationOut` (`ValidationReport` + series) |
-| POST | `/correlations` | `{series (2..30), window, pair}` → `CorrelationOut` (Pearson/Spearman + n, base 100, correlación móvil, rendimientos) |
+| POST | `/correlations` | `{series (2..30), window, pair}` → `CorrelationOut` (Pearson/Spearman + n, base 100, correlación móvil, rendimientos), calculado solo con formación + validación: la prueba queda reservada (`split`, `shown_end`, `reserved_note`; decisión G91) |
 | POST | `/pairs/analyze` | `RunConfig` → `AnalysisOut` {config fijado, analysis: `PairAnalysisOut`} |
 | POST | `/ou/simulate` | λ, μ, σ, X₀, horizonte (≤ 2.520), trayectorias (≤ 500), semilla, paths_returned → `SimulationOut` |
 | POST | `/backtest` | `RunConfig` → `BacktestOut` (segmentos formación y validación; nunca la prueba) |
@@ -152,7 +152,8 @@ frontend/src/
 ├── store/             # un único store Zustand: par → análisis → estrategia → backtest → estudios
 ├── lib/               # formato es-ES (10.000 · 4.214 · 0,05), estados del par, Plotly, pestañas
 ├── components/        # AvisoEducativo, EtiquetaSintetico, EstadoPar, PanelDescarte, FichaSerie,
-│                      # Grafico, TablaDatos, Formula, InfoTooltip, DialogoConfirmacion, IndiceSecciones…
+│                      # Grafico, TablaDatos, Formula, InfoTooltip, DialogoConfirmacion, IndiceSecciones,
+│                      # SelectorArchivo, LimiteError (un fallo de dibujo no deja la página en blanco)…
 ├── tabs/              # Universo · Correlaciones · Cointegracion · SpreadOU · Estrategia ·
 │                      # Backtest · Simulacion · Exportacion · Aprende (una carpeta por pestaña)
 └── dev/               # window.__lab (solo en desarrollo, para las pruebas de cada pestaña)
@@ -165,7 +166,11 @@ borra todo lo que depende de él; cambiar el análisis borra análisis y backtes
 la estrategia o los costes borra el backtest y marca el análisis como desactualizado.
 Cada operación tiene su `AbortController` y un número de generación: una respuesta que
 llega después de un cambio que la invalida se descarta. La exportación usa siempre el
-`RunConfig` fijado del último análisis o backtest vigente. El estado no se persiste en el
+`RunConfig` fijado del último análisis o backtest vigente. Cargar un par (de la caché,
+sintético o CSV) cancela cualquier otra carga pendiente (G98). Si la API cae, la cabecera
+lo muestra y la salud se vuelve a consultar cada 15 s hasta que responde; entonces se
+repiten las cargas iniciales que fallaron (G99). Las pestañas ya visitadas siguen montadas
+pero no se vuelven a dibujar al cambiar de pestaña (G97). El estado no se persiste en el
 navegador: la reproducibilidad va por `run_config.json` y por los estudios del servidor.
 
 **Reglas que impone la interfaz.** El aviso educativo exacto encima de todas las
@@ -178,7 +183,9 @@ las tablas; Plotly con `separators: ',.'`.
 
 **Desarrollo.** `make dev` (o `node frontend/scripts/dev.mjs`) arranca a la vez la API
 con recarga y Vite en `http://localhost:5173`; el proxy de Vite reenvía `/api` y `/docs`
-sin cambiar la cabecera Host, así que la API trata la petición como de mismo origen.
+sin cambiar la cabecera Host, así que la API trata la petición como de mismo origen. Si
+ya hay una API en el puerto, se detiene en el acto y pide otro (`make dev PORT=8001`); los
+errores de los procesos hijos siempre se ven (G100).
 
 **Producción.** `frontend/Dockerfile` compila con Node 22 y sirve `dist/` con nginx sin
 privilegios en el puerto 8080. nginx reenvía `/api`, `/docs`, `/openapi.json` y
@@ -186,7 +193,12 @@ privilegios en el puerto 8080. nginx reenvía `/api`, `/docs`, `/openapi.json` y
 conservando la cabecera Host (`$http_host`), guarda en caché un año los archivos con
 hash de `/assets/` y nunca `index.html`, admite cuerpos de `MRLAB_MAX_UPLOAD_MB` + 1 MB
 (el error de tamaño lo da la API) y responde con JSON en español si la API no está
-disponible. `docker compose up --build` deja la aplicación en `http://localhost:8080`.
+disponible. El nombre del servicio de la API se resuelve en cada petición con el DNS del
+contenedor (`resolver` + `proxy_pass` con variable), así que nginx arranca aunque la API
+aún no exista y sigue sus reinicios (G105). La aplicación lleva una CSP propia (solo el
+propio origen; `blob:` para el informe y las imágenes), la misma en nginx y en
+`vite preview` (G104). `docker compose up --build` deja la aplicación en
+`http://localhost:8080`.
 
 **Pruebas.** Vitest + Testing Library (unitarias y de componentes, jsdom), Playwright
 por pestaña (contra Vite, con `window.__lab`) y el flujo completo
@@ -211,6 +223,9 @@ pestañas con clics, con un par SINTÉTICO cointegrado y con uno «independiente
   embebido (nunca un CDN), ninguna fuente o imagen externa y una CSP
   (`default-src 'none'`, `connect-src 'none'`) que impide cualquier petición. Fuera
   de un estudio sus gráficos terminan al final de la validación (decisión F5).
+- Los CSV de la exportación neutralizan cualquier texto que una hoja de cálculo leería
+  como fórmula (`=`, `+`, `-`, `@`, tabulador o retorno al principio) anteponiendo `'`;
+  los números no cambian (G103).
 
 ## 6. Fases
 

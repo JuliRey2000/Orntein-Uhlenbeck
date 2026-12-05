@@ -27,7 +27,7 @@
         "blocked_reason": null,
         "warnings": [
           "Datos SINTÉTICOS: el par fue generado por el laboratorio con parámetros conocidos; no son precios históricos.",
-          "Con series cointegradas, los errores estándar y el R² de MCO no son válidos para la inferencia convencional: el estimador de β converge más rápido de lo habitual (superconsistencia) y los errores estándar usuales no lo describen bien. Un R² alto no prueba que la relación sea real ni estable. Se muestran solo como referencia descriptiva; la evidencia de cointegración la da la prueba de Engle–Granger.",
+          "Con precios (o log-precios) no estacionarios, I(1), los errores estándar, los estadísticos t y el R² de MCO no son válidos para la inferencia convencional, estén o no cointegradas las series. Si no lo están, la regresión puede ser espuria: R² alto y β «significativo» sin relación real. Si lo están, β converge más rápido de lo habitual (superconsistencia) y los errores estándar usuales no lo describen bien. Se muestran solo como referencia descriptiva; la evidencia de cointegración la da la prueba de Engle–Granger.",
           "Las bandas y los intervalos usan λ, μ y σ estimados como si fueran exactos: no incluyen la incertidumbre de los parámetros (no incluida en esta versión), así que son más estrechos de lo que deberían.",
           "μ es la referencia estadística del modelo estimada en formación, no un valor justo ni un objetivo de precio."
         ],
@@ -181,7 +181,7 @@
               "coverage_start": "2018-01-01",
               "coverage_end": "2023-09-29",
               "n_obs": 1500,
-              "source_note": "SINTÉTICO — escenario «Par cointegrado», semilla 7. log A = 0 + 1·log B + X, con X un OU exacto (λ=0.1, μ=0, σ=0.01, X₀=0); log B es un paseo aleatorio (deriva 0.0002, volatilidad 0.01). Parámetros: {\"a_drift\": 0.0002, \"a_start_price\": 100.0, \"a_vol\": 0.01, \"alpha\": 0.0, \"b_drift\": 0.0002, \"b_start_price\": 100.0, \"b_vol\": 0.01, \"beta\": 1.0, \"n_obs\": 1500, \"ou_lambda\": 0.1, \"ou_mu\": 0.0, \"ou_sigma\": 0.01, \"rho\": 0.9, \"scenario\": \"cointegrado\", \"seed\": 7, \"start\": \"2018-01-01\", \"x0\": null}",
+              "source_note": "SINTÉTICO — escenario «Par cointegrado», semilla 7; 1.500 sesiones desde el 2018-01-01. log A = α + β · log B + X, con α = 0; β = 1 y X un proceso OU exacto (λ = 0,1; μ = 0; σ = 0,01; X₀ = 0). log B es un paseo aleatorio (precio inicial 100; deriva 0,0002; volatilidad 0,01).",
               "seed": 7
             },
             {
@@ -209,7 +209,7 @@
               "coverage_start": "2018-01-01",
               "coverage_end": "2023-09-29",
               "n_obs": 1500,
-              "source_note": "SINTÉTICO — escenario «Par cointegrado», semilla 7. log A = 0 + 1·log B + X, con X un OU exacto (λ=0.1, μ=0, σ=0.01, X₀=0); log B es un paseo aleatorio (deriva 0.0002, volatilidad 0.01). Parámetros: {\"a_drift\": 0.0002, \"a_start_price\": 100.0, \"a_vol\": 0.01, \"alpha\": 0.0, \"b_drift\": 0.0002, \"b_start_price\": 100.0, \"b_vol\": 0.01, \"beta\": 1.0, \"n_obs\": 1500, \"ou_lambda\": 0.1, \"ou_mu\": 0.0, \"ou_sigma\": 0.01, \"rho\": 0.9, \"scenario\": \"cointegrado\", \"seed\": 7, \"start\": \"2018-01-01\", \"x0\": null}",
+              "source_note": "SINTÉTICO — escenario «Par cointegrado», semilla 7; 1.500 sesiones desde el 2018-01-01. log A = α + β · log B + X, con α = 0; β = 1 y X un proceso OU exacto (λ = 0,1; μ = 0; σ = 0,01; X₀ = 0). log B es un paseo aleatorio (precio inicial 100; deriva 0,0002; volatilidad 0,01).",
               "seed": 7
             }
           ],
@@ -254,7 +254,7 @@
         "blocked_reason": "La simulación de la estrategia está bloqueada para este par. El spread no muestra reversión estacionaria compatible con un OU: el coeficiente AR(1) estimado es b = 0,9904, menor que 1, pero no se distingue estadísticamente de 1: la prueba de Dickey–Fuller aumentada (ADF) no rechaza la raíz unitaria (estadístico -2,09 frente al valor crítico -3,34 al 5 %, p-value 0,4818; 0 rezagos de las diferencias elegidos por AIC, máximo 12; valores críticos de Engle–Granger, porque el spread es el residuo de una regresión estimada con estos mismos datos: es el mismo cálculo que la prueba de Engle–Granger sin corrección por comparaciones múltiples). Con estos datos no se puede distinguir el spread de un paseo aleatorio: un b algo menor que 1 es lo esperable incluso en un paseo aleatorio (sesgo de Dickey–Fuller), así que no hay evidencia de que las desviaciones se corrijan. No se calculan λ, μ, σ, vida media ni bandas. Sin un OU válido no hay μ ni σ_eq, así que no se puede calcular el z-score: la estrategia queda bloqueada para este par.",
         "warnings": [
           "Datos SINTÉTICOS: el par fue generado por el laboratorio con parámetros conocidos; no son precios históricos.",
-          "Con series cointegradas, los errores estándar y el R² de MCO no son válidos para la inferencia convencional: el estimador de β converge más rápido de lo habitual (superconsistencia) y los errores estándar usuales no lo describen bien. Un R² alto no prueba que la relación sea real ni estable. Se muestran solo como referencia descriptiva; la evidencia de cointegración la da la prueba de Engle–Granger."
+          "Con precios (o log-precios) no estacionarios, I(1), los errores estándar, los estadísticos t y el R² de MCO no son válidos para la inferencia convencional, estén o no cointegradas las series. Si no lo están, la regresión puede ser espuria: R² alto y β «significativo» sin relación real. Si lo están, β converge más rápido de lo habitual (superconsistencia) y los errores estándar usuales no lo describen bien. Se muestran solo como referencia descriptiva; la evidencia de cointegración la da la prueba de Engle–Granger."
         ],
         "initial_capital": 5000.0,
         "validation_metrics": null,
@@ -366,7 +366,7 @@
               "coverage_start": "2018-01-01",
               "coverage_end": "2023-09-29",
               "n_obs": 1500,
-              "source_note": "SINTÉTICO — escenario «Paseos aleatorios independientes», semilla 7. Dos paseos aleatorios en log-precio con incrementos de correlación ρ=0 (A: deriva 0.0002, volatilidad 0.01; B: deriva 0.0002, volatilidad 0.01). Parámetros: {\"a_drift\": 0.0002, \"a_start_price\": 100.0, \"a_vol\": 0.01, \"alpha\": 0.0, \"b_drift\": 0.0002, \"b_start_price\": 100.0, \"b_vol\": 0.01, \"beta\": 1.0, \"n_obs\": 1500, \"ou_lambda\": 0.1, \"ou_mu\": 0.0, \"ou_sigma\": 0.01, \"rho\": 0.9, \"scenario\": \"independientes\", \"seed\": 7, \"start\": \"2018-01-01\", \"x0\": null}",
+              "source_note": "SINTÉTICO — escenario «Paseos aleatorios independientes», semilla 7; 1.500 sesiones desde el 2018-01-01. Dos paseos aleatorios en log-precio con incrementos de correlación ρ = 0 (A: precio inicial 100; deriva 0,0002; volatilidad 0,01. B: precio inicial 100; deriva 0,0002; volatilidad 0,01).",
               "seed": 7
             },
             {
@@ -394,7 +394,7 @@
               "coverage_start": "2018-01-01",
               "coverage_end": "2023-09-29",
               "n_obs": 1500,
-              "source_note": "SINTÉTICO — escenario «Paseos aleatorios independientes», semilla 7. Dos paseos aleatorios en log-precio con incrementos de correlación ρ=0 (A: deriva 0.0002, volatilidad 0.01; B: deriva 0.0002, volatilidad 0.01). Parámetros: {\"a_drift\": 0.0002, \"a_start_price\": 100.0, \"a_vol\": 0.01, \"alpha\": 0.0, \"b_drift\": 0.0002, \"b_start_price\": 100.0, \"b_vol\": 0.01, \"beta\": 1.0, \"n_obs\": 1500, \"ou_lambda\": 0.1, \"ou_mu\": 0.0, \"ou_sigma\": 0.01, \"rho\": 0.9, \"scenario\": \"independientes\", \"seed\": 7, \"start\": \"2018-01-01\", \"x0\": null}",
+              "source_note": "SINTÉTICO — escenario «Paseos aleatorios independientes», semilla 7; 1.500 sesiones desde el 2018-01-01. Dos paseos aleatorios en log-precio con incrementos de correlación ρ = 0 (A: precio inicial 100; deriva 0,0002; volatilidad 0,01. B: precio inicial 100; deriva 0,0002; volatilidad 0,01).",
               "seed": 7
             }
           ],

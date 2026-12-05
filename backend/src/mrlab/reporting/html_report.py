@@ -227,7 +227,9 @@ ANALYSIS_LABELS = {
     "forecast_level": "Nivel de los intervalos de pronóstico",
 }
 
-#: Traducción de la barra de herramientas y de los formatos de fecha de plotly.js.
+#: Traducción de la barra de herramientas y de los formatos de fecha de plotly.js. Las claves deben
+#: ser EXACTAMENTE las de la versión de plotly.js incrustada (una prueba lo comprueba); se
+#: conservan también las de versiones anteriores.
 PLOTLY_LOCALE_ES: dict[str, Any] = {
     "dictionary": {
         "Autoscale": "Autoescalar",
@@ -240,7 +242,15 @@ PLOTLY_LOCALE_ES: dict[str, Any] = {
         "Double-click on legend to isolate one trace": "Doble clic en la leyenda para aislar una serie",
         "Double-click to zoom back out": "Doble clic para volver a la vista completa",
         "Download plot": "Descargar el gráfico",
+        "Download plot as a PNG": "Descargar el gráfico como PNG",
         "Download plot as a png": "Descargar el gráfico como PNG",
+        "Image download succeeded": "Imagen descargada",
+        "Preparing image - this may take a few seconds": (
+            "Preparando la imagen; puede tardar unos segundos"
+        ),
+        "Sorry, there was a problem downloading your image!": (
+            "No se pudo descargar la imagen del gráfico."
+        ),
         "Lasso Select": "Selección libre",
         "Pan": "Desplazar",
         "Produced with Plotly.js": "Hecho con Plotly.js",
@@ -1426,8 +1436,9 @@ def _ou_section(result: RunResult) -> str:
     body = (
         "<p><strong>Intuición:</strong> un spread con reversión a la media se comporta como un "
         "muelle: cuanto más se aleja de su referencia μ, más fuerte es el tirón de vuelta. λ mide "
-        "la fuerza del tirón y la vida media es el tiempo típico en que una desviación se reduce a "
-        "la mitad. <strong>Fórmula:</strong> <code>dX_t = λ(μ − X_t) dt + σ dW_t</code>; con "
+        "la fuerza del tirón y la vida media es el tiempo en que la desviación ESPERADA (en "
+        "promedio) respecto de μ se reduce a la mitad; cada trayectoria concreta puede tardar más "
+        "o menos, porque el ruido la empuja. <strong>Fórmula:</strong> <code>dX_t = λ(μ − X_t) dt + σ dW_t</code>; con "
         "Δt = 1 se estima el AR(1) exacto <code>X_{t+1} = a + b·X_t + ε</code> y, si 0 &lt; b "
         "&lt; 1, <code>λ = −ln(b)</code>, <code>μ = a/(1 − b)</code>, "
         "<code>σ_eq = σ/√(2λ)</code> y <code>vida media = ln 2/λ</code>.</p>"

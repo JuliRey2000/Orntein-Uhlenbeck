@@ -14,7 +14,7 @@ export const AYUDAS = {
   pvalorKpss:
     'KPSS solo interpola el p-value entre 0,01 y 0,10: fuera de ese rango se muestra «< 0,01» o «> 0,10» (decisión E1).',
   criticos:
-    'Umbrales del estadístico al 1 %, 5 % y 10 %. En ADF y Engle–Granger se rechaza si el estadístico es MENOR (más negativo) que el valor crítico.',
+    'Umbrales del estadístico al 1 %, 5 % y 10 %. En ADF y Engle–Granger se rechaza si el estadístico es MENOR (más negativo) que el valor crítico; son los que corresponden exactamente al p-value de MacKinnon (los mismos que usa el OU en «4. Spread y modelo OU»), así que la comparación nunca contradice al p-value.',
   criticosKpss:
     'En KPSS se rechaza la estacionariedad si el estadístico es MAYOR que el valor crítico.',
   rezagos:

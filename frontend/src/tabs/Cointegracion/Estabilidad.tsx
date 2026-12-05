@@ -261,7 +261,7 @@ function ContenidoEstabilidad({
         <div className="grid gap-4 lg:grid-cols-2 *:min-w-0">
           <Grafico
             titulo="p-value de Engle–Granger por ventana"
-            descripcion={`p-value sin ajustar de cada ventana (fecha de fin en el eje), con el umbral α = ${formatNumber(alfa, { decimales: 4, minDecimales: 0 })}. ${formatEntero(r.fallidas)} de ${formatEntero(r.total)} ventanas superan el umbral (${formatPorcentaje(r.fraccionFallidas, 0)}); el máximo tolerado es ${formatPorcentaje(e.max_fail_frac, 0)}.`}
+            descripcion={`p-value sin ajustar de cada ventana (fecha de fin en el eje), con el umbral α = ${formatNumber(alfa, { decimales: 4, minDecimales: 0 })}. ${formatEntero(r.fallidas)} de ${formatEntero(r.total)} ventanas fallan (${formatPorcentaje(r.fraccionFallidas, 0)}): su p-value supera el umbral o no se pudieron evaluar; el máximo tolerado es ${formatPorcentaje(e.max_fail_frac, 0)}.`}
             datos={trazasPValor(e)}
             tituloX="Fin de la ventana"
             tituloY="p-value"

@@ -12,6 +12,11 @@
 // (8765), E2E_WEB_PORT (4173, vista previa) y E2E_DEV_PORT (5179, desarrollo). Las capturas
 // se guardan si se define E2E_CAPTURAS. Necesita Chromium para Playwright
 // (`npx playwright install chromium` la primera vez).
+//
+// Vite 8 se niega a arrancar un segundo proceso del mismo comando en el mismo proyecto
+// («Found another Vite dev process…»). Las pruebas pasan --bypass-lock (decisión G100) para
+// poder ejecutarse con `make dev` o `npm run preview` abiertos en otros puertos, y los
+// errores de Vite (stderr) se muestran siempre.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
@@ -129,6 +134,7 @@ async function principal() {
       '--strictPort',
       '--host',
       '127.0.0.1',
+      '--bypass-lock',
     ],
     { env: { MRLAB_API_TARGET: urlApi } },
   );
@@ -142,7 +148,16 @@ async function principal() {
     const dev = arrancar(
       'dev',
       process.execPath,
-      [scriptDe('vite/bin/vite.js'), '--port', puertoDev, '--strictPort', '--host', '127.0.0.1'],
+      [
+        scriptDe('vite/bin/vite.js'),
+        '--port',
+        puertoDev,
+        '--strictPort',
+        '--host',
+        '127.0.0.1',
+        '--bypass-lock',
+      ],
+      // Sin la salida normal de Vite, pero con sus errores (p. ej. el puerto ocupado).
       { env: { MRLAB_API_TARGET: urlApi }, silencioso: true },
     );
     await esperarUrl(`http://127.0.0.1:${puertoDev}/api/health`, { proceso: dev, nombre: 'vite' });

@@ -2,7 +2,15 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'rea
 import type { Config, Data, Layout, PlotMouseEvent, PlotlyHTMLElement } from 'plotly.js-dist-min';
 
 import { cx } from '@/lib/cx';
-import { cargarPlotly, configBase, fusionarLayout, layoutBase } from '@/lib/plotly';
+import {
+  abreviarEtiquetasPeriodo,
+  ANCHO_ETIQUETAS_CORTAS,
+  cargarPlotly,
+  configBase,
+  configSintetica,
+  fusionarLayout,
+  layoutBase,
+} from '@/lib/plotly';
 import { selectEsSintetico, useLab } from '@/store';
 
 export interface PropsGrafico {
@@ -73,6 +81,8 @@ export function Grafico({
   const ref = useRef<HTMLDivElement>(null);
   const refClic = useRef(onClic);
   const [estado, setEstado] = useState<'cargando' | 'listo' | 'error'>('cargando');
+  /** Gráfico estrecho (móvil): las etiquetas de los segmentos se abrevian. */
+  const [estrecho, setEstrecho] = useState(false);
   /** Revisión de los datos: cambia en cada redibujado (ver el efecto de dibujo). */
   const revision = useRef(0);
   const hayDatos = datos.length > 0;
@@ -81,15 +91,14 @@ export function Grafico({
     refClic.current = onClic;
   }, [onClic]);
 
-  const layoutFinal = useMemo(
-    () =>
-      fusionarLayout(
-        layoutBase({ ejeFechas, tituloX, tituloY, sintetico: esSintetico }),
-        { height: alto },
-        layout,
-      ),
-    [ejeFechas, tituloX, tituloY, esSintetico, alto, layout],
-  );
+  const layoutFinal = useMemo(() => {
+    const l = fusionarLayout(
+      layoutBase({ ejeFechas, tituloX, tituloY, sintetico: esSintetico }),
+      { height: alto },
+      layout,
+    );
+    return estrecho ? abreviarEtiquetasPeriodo(l) : l;
+  }, [ejeFechas, tituloX, tituloY, esSintetico, alto, layout, estrecho]);
   const configFinal = useMemo(() => configBase(config), [config]);
 
   // Dibuja o actualiza (Plotly.react solo cambia lo necesario).
@@ -112,7 +121,7 @@ export function Grafico({
           div,
           datos.map((t) => ({ ...t })),
           capa,
-          configFinal,
+          esSintetico ? configSintetica(Plotly, configFinal) : configFinal,
         );
         if (!vigente) return;
         if (!el.dataset.clicRegistrado) {
@@ -128,13 +137,14 @@ export function Grafico({
     return () => {
       vigente = false;
     };
-  }, [datos, layoutFinal, configFinal, hayDatos]);
+  }, [datos, layoutFinal, configFinal, hayDatos, esSintetico]);
 
   // Redimensiona con el contenedor (panel lateral, cambio de ancho de ventana…).
   useEffect(() => {
     const div = ref.current;
     if (!div || typeof ResizeObserver === 'undefined') return;
     const observador = new ResizeObserver(() => {
+      setEstrecho(div.clientWidth > 0 && div.clientWidth < ANCHO_ETIQUETAS_CORTAS);
       if (div.dataset.clicRegistrado) {
         void cargarPlotly().then((Plotly) => Plotly.Plots.resize(div));
       }

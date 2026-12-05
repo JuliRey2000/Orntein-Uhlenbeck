@@ -49,12 +49,16 @@ SPREAD_UNITS = {
 #: Mínimo matemático para estimar α, β y sus errores estándar (n − 2 > 0).
 MIN_OBS_HEDGE = 3
 
+# Vale para CUALQUIER par de series I(1), cointegradas o no (se muestra en todos los análisis):
+# sin cointegración, la regresión puede ser espuria; con ella, β̂ es superconsistente y su
+# error estándar usual no lo describe (MATEMATICAS.md §7.4, decisión E7).
 OLS_INFERENCE_WARNING = (
-    "Con series cointegradas, los errores estándar y el R² de MCO no son válidos para la "
-    "inferencia convencional: el estimador de β converge más rápido de lo habitual "
-    "(superconsistencia) y los errores estándar usuales no lo describen bien. Un R² alto no prueba "
-    "que la relación sea real ni estable. Se muestran solo como referencia descriptiva; la "
-    "evidencia de cointegración la da la prueba de Engle–Granger."
+    "Con precios (o log-precios) no estacionarios, I(1), los errores estándar, los estadísticos t "
+    "y el R² de MCO no son válidos para la inferencia convencional, estén o no cointegradas las "
+    "series. Si no lo están, la regresión puede ser espuria: R² alto y β «significativo» sin "
+    "relación real. Si lo están, β converge más rápido de lo habitual (superconsistencia) y los "
+    "errores estándar usuales no lo describen bien. Se muestran solo como referencia descriptiva; "
+    "la evidencia de cointegración la da la prueba de Engle–Granger."
 )
 
 

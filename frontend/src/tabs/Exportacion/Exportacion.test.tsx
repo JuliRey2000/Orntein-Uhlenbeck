@@ -2,7 +2,9 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { api, ApiError, type StudySummaryOut } from '@/api';
+import type { RunConfig } from '@/api/schema';
 import { labStore } from '@/store';
+import analisis from '@/tabs/Cointegracion/fixtures/analisis-cointegrado.json';
 
 import Exportacion from './index';
 
@@ -87,6 +89,22 @@ describe('Exportación', () => {
     expect(await within(lista).findByTestId('zip-estudio-descargado')).toHaveTextContent(
       'SINTETICO_estudio.zip',
     );
+  });
+
+  it('instantáneas: el proveedor se muestra con su nombre legible, no «synthetic»', () => {
+    // Conocido de la fase 3: la tabla mostraba «synthetic» tal cual.
+    vi.spyOn(api, 'estudios').mockResolvedValue([]);
+    const config = analisis.config as unknown as RunConfig;
+    labStore.setState({
+      par: { a: config.pair.a, b: config.pair.b, execA: null, execB: null },
+      configFijada: config,
+    });
+    render(<Exportacion />);
+    const tabla = screen.getByRole('table', {
+      name: /Instantáneas de datos que fija la configuración/,
+    });
+    expect(within(tabla).getAllByText('Generador SINTÉTICO')).toHaveLength(2);
+    expect(within(tabla).queryByText('synthetic')).not.toBeInTheDocument();
   });
 
   it('reproducción: explica el error de hash distinto', async () => {

@@ -45,6 +45,11 @@ describe('estados del par', () => {
   it('títulos de causa: conocidos y respaldo legible para códigos nuevos', () => {
     expect(tituloCausa('OU_NO_ESTACIONARIO')).not.toBe('OU_NO_ESTACIONARIO');
     expect(tituloCausa('CODIGO_NUEVO_RARO')).toBe('Codigo nuevo raro');
+    // Incidencia INFORMATIVA de fechas presentes en una sola serie: nunca «sin fechas comunes»
+    // (salía junto a «1.364 observaciones comunes»; revisión de la fase 3).
+    expect(tituloCausa('FECHAS_NO_COMUNES')).toBe(
+      'Fechas presentes en una sola serie (se excluyen)',
+    );
   });
 
   it('etiquetas de proveedor', () => {

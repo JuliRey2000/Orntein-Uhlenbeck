@@ -3,11 +3,9 @@
  * /api/pairs/analyze: aquí solo se recortan series para los gráficos (nunca el periodo
  * de prueba, F5), se buscan valores por fecha y se construyen los sombreados.
  */
-import type { Annotation, Shape } from 'plotly.js-dist-min';
-
 import type { PairAnalysisOut, SampleSplit, SeriesOut } from '@/api';
 import { esNumero, formatNumber, formatSignificativo } from '@/lib/format';
-import { COLORES, etiquetaPeriodo, sombrearPeriodo } from '@/lib/plotly';
+import { segmentosMuestra as segmentosMuestraBase } from '@/lib/plotly';
 
 /** Valor con unas 4 cifras significativas (alias local de `formatSignificativo`). */
 export const formatValor = formatSignificativo;
@@ -65,27 +63,10 @@ export function valorEnFecha(
 
 /**
  * Sombreados de los segmentos de la muestra: formación, validación y prueba como
- * RESERVADA (sin datos; solo se ve dentro de un estudio).
+ * RESERVADA (sin datos; solo se ve dentro de un estudio), con el rango del eje X fijado.
+ * Es la ayuda común de `@/lib/plotly`.
  */
-export function segmentosMuestra(split: SampleSplit | null | undefined): {
-  shapes: Partial<Shape>[];
-  annotations: Partial<Annotation>[];
-} {
-  if (!split) return { shapes: [], annotations: [] };
-  const shapes: Partial<Shape>[] = [
-    sombrearPeriodo(split.train_start, split.train_end, COLORES.formacion),
-  ];
-  const annotations: Partial<Annotation>[] = [etiquetaPeriodo(split.train_start, 'Formación')];
-  if (split.validation_start && split.validation_end) {
-    shapes.push(sombrearPeriodo(split.validation_start, split.validation_end, COLORES.validacion));
-    annotations.push(etiquetaPeriodo(split.validation_start, 'Validación'));
-  }
-  if (split.test_start && split.test_end) {
-    shapes.push(sombrearPeriodo(split.test_start, split.test_end, COLORES.prueba));
-    annotations.push(etiquetaPeriodo(split.test_start, 'Prueba (reservada)'));
-  }
-  return { shapes, annotations };
-}
+export const segmentosMuestra = segmentosMuestraBase;
 
 /** Segmento al que pertenece una fecha (para las tablas de datos). */
 export function segmentoDeFecha(

@@ -26,15 +26,28 @@ function entero(n: number): string {
   return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
+/**
+ * Las fórmulas de «Tres preguntas distintas» caben enteras en su tarjeta. Revisión UX de la
+ * fase 3: con el panel de descarte al lado (tras analizar), a 1280 px se leía «X_t esta…».
+ */
+async function formulasEnteras(page: Page) {
+  for (const c of ['correlacion', 'cointegracion', 'aptitud_ou']) {
+    const tarjeta = page.getByTestId(`concepto-${c}`);
+    await expect(tarjeta).toBeVisible();
+    const { visible, total } = await tarjeta
+      .getByTestId('formula')
+      .evaluate((el) => ({ visible: el.clientWidth, total: el.scrollWidth }));
+    expect(total, `fórmula de ${c} recortada`).toBeLessThanOrEqual(visible + 1);
+  }
+}
+
 const esCorrelaciones = (r: Response) =>
   r.url().endsWith('/api/correlations') && r.request().method() === 'POST';
 
 test('sin par: tres conceptos, estado vacío y filtro desactivado', async ({ page, baseURL }) => {
   const v = vigilarPagina(page, baseURL!);
   await abrirPestana(page, 'correlaciones');
-  for (const c of ['correlacion', 'cointegracion', 'aptitud_ou']) {
-    await expect(page.getByTestId(`concepto-${c}`)).toBeVisible();
-  }
+  await formulasEnteras(page);
   const vacio = page.getByTestId('estado-vacio');
   await expect(vacio).toContainText('Primero elige un par en Universo y datos');
   const filtro = page.getByTestId('filtro-correlacion');
@@ -66,6 +79,8 @@ test('par cointegrado: matrices con n, ventana configurable y ejemplo lado a lad
 
   const resultados = page.getByTestId('resultados-correlacion');
   await expect(resultados).toBeVisible();
+  await expect(page.getByTestId('panel-lateral')).toBeVisible();
+  await formulasEnteras(page);
   await expect(page.getByTestId('mapas-calor').getByTestId('grafico')).toHaveCount(2);
   const tabla = page.getByRole('table', { name: /Correlación de cada par de series/ });
   await expect(tabla).toContainText(dosDecimales(rho));

@@ -8,7 +8,10 @@ CONTRATO:
   series: {symbol: values}} (base 100 en la intersección), rolling: SeriesOut, returns:
   {dates, a, b} (log-rendimientos del par sobre fechas comunes), concepts (textos de los tres
   conceptos), note (la correlación es un filtro exploratorio, nunca prueba de cointegración),
-  synthetic, disclaimer}.
+  synthetic, disclaimer, split, shown_end, reserved_note}. Con ``split`` (proporciones de la
+  división del análisis), todas las series se cortan al final de la validación de la división de
+  las fechas comunes de A y B (las dos primeras series) y antes de la prueba aún no ejecutada de
+  un estudio del par (decisión G91): el periodo de prueba queda reservado también aquí.
 - POST /pairs/analyze  RunConfig (include_test debe ser False; si es True → 400 en español que
   remite a /api/studies) → AnalysisOut {config: RunConfig (fijado: snapshot_id y split),
   analysis: PairAnalysisOut, synthetic, disclaimer}.
@@ -24,10 +27,17 @@ Precisiones de la implementación:
   muestra al ejecutar la prueba dentro de un estudio (``chart_note`` lo explica).
 - /correlations carga cada serie como /data/validate (caché o proveedor; con ``snapshot_id`` solo
   caché). Nunca rellena fechas: cada par usa la intersección de sus fechas.
+- /correlations con ``split`` (lo que envía la interfaz) calcula la división sobre las fechas
+  alineadas de A y B como /pairs/analyze (sin piernas ejecutables) y corta todo al final de la
+  validación; si un estudio del par reserva una prueba que empieza antes, corta justo antes de
+  ella, y si la prueba reservada empieza antes que los datos responde 400
+  PERIODO_DE_PRUEBA_RESERVADO, como el análisis (decisión G91). Sin ``split`` los precios no se
+  recortan (F25: son datos públicos).
 """
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 import numpy as np
@@ -36,7 +46,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from mrlab.analysis.runner import RunResult, run_pair
-from mrlab.api.dto import AnalysisOut, RunConfigIn, analysis_out, core_config
+from mrlab.api.dto import AnalysisOut, RunConfigIn, SplitConfigIn, analysis_out, core_config
 from mrlab.api.errors import RequestValueError
 from mrlab.api.openapi_models import EducationalOut, SeriesMetaOut
 from mrlab.api.routers.data import SeriesQueryIn, load_ref
@@ -49,7 +59,9 @@ from mrlab.api.schemas import (
     series_out,
 )
 from mrlab.api.state import AppState, get_state
+from mrlab.backtest.split import SampleSplit, compute_split
 from mrlab.data.calendar import CLOSE_TIME_MISMATCH_WARNING
+from mrlab.data.validation import align_pair
 from mrlab.domain.errors import ConfigError, DataError
 from mrlab.domain.models import AssetClass, DataOrigin, PriceSeries
 from mrlab.reporting.run_config import RunConfig
@@ -59,6 +71,7 @@ from mrlab.stats.correlation import (
     normalized_prices,
     rolling_correlation,
 )
+from mrlab.studies import pair_key
 
 router = APIRouter(tags=["análisis"])
 
@@ -157,6 +170,18 @@ class CorrelationRequest(BaseModel):
         ),
     )
 
+    split: SplitConfigIn | None = Field(
+        None,
+        description=(
+            "Proporciones de la división del análisis (formación, validación y prueba). Si se "
+            "dan, la división se calcula sobre las fechas comunes de las dos primeras series (A y "
+            "B, como en /api/pairs/analyze) y todas las series se cortan al final de la "
+            "validación: el periodo de prueba queda reservado (y también la prueba aún no "
+            "ejecutada de un estudio del par). La interfaz siempre lo envía. Sin él, se usan "
+            "todos los datos."
+        ),
+    )
+
     @model_validator(mode="after")
     def _check_pair(self) -> CorrelationRequest:
         if self.pair is not None:
@@ -216,6 +241,23 @@ class CorrelationOut(EducationalOut):
     series_meta: list[SeriesMetaOut] = Field(
         description="Metadatos de cada serie, con snapshot_id."
     )
+    split: SampleSplit | None = Field(
+        None,
+        description=(
+            "División de las fechas comunes de A y B con las proporciones pedidas (solo si se "
+            "envió ``split``): formación, validación y prueba reservada."
+        ),
+    )
+    shown_end: date | None = Field(
+        None,
+        description=(
+            "Última fecha incluida en todos los cálculos y gráficos (fin de la validación, o "
+            "antes si un estudio reserva su prueba). None: no se recortó nada."
+        ),
+    )
+    reserved_note: str | None = Field(
+        None, description="Explicación en español del recorte del periodo de prueba reservado."
+    )
 
 
 def _labels(series: list[PriceSeries]) -> list[str]:
@@ -252,6 +294,12 @@ def correlations(req: CorrelationRequest, state: AppState = Depends(get_state)) 
     loaded = [load_ref(state.data, ref, f"#{i + 1}") for i, ref in enumerate(req.series)]
     labels = _labels(loaded)
     closes = {lab: s.data["close"].rename(lab) for lab, s in zip(labels, loaded, strict=True)}
+    split, shown_end, reserved_note = (
+        _reserved_cut(req, loaded, state) if req.split is not None else (None, None, None)
+    )
+    if shown_end is not None:
+        limit = pd.Timestamp(shown_end)
+        closes = {lab: c[c.index <= limit] for lab, c in closes.items()}
     matrix = correlation_matrix(closes)
     i, j = req.pair or [0, 1]
     la, lb = labels[i], labels[j]
@@ -303,7 +351,54 @@ def correlations(req: CorrelationRequest, state: AppState = Depends(get_state)) 
         note=CORRELATION_NOTE,
         warnings=warnings,
         series_meta=[s.meta for s in loaded],  # type: ignore[misc]
+        split=split,
+        shown_end=shown_end,
+        reserved_note=reserved_note,
     )
+
+
+def _reserved_cut(
+    req: CorrelationRequest, loaded: list[PriceSeries], state: AppState
+) -> tuple[SampleSplit | None, date | None, str | None]:
+    """División de las fechas comunes de A y B y última fecha que se puede mostrar (G91).
+
+    Mismo criterio que /pairs/analyze (F5 y F25): nada posterior al final de la validación y
+    nada del periodo de prueba aún no ejecutado de un estudio del mismo par."""
+    assert req.split is not None
+    index = align_pair(loaded[0], loaded[1]).prices.index
+    if len(index) == 0:
+        return None, None, None  # sin fechas comunes: el cálculo dará su propio error
+    try:
+        split = compute_split(index, req.split)
+    except ConfigError:
+        return None, None, None  # sin formación posible: no hay prueba que reservar
+    first, last = index[0].date(), index[-1].date()
+    if split.n_test > 0 and split.test_start is not None:
+        end = split.validation_end or split.train_end
+        note = (
+            f"El periodo de prueba ({split.test_start.isoformat()} a "
+            f"{(split.test_end or last).isoformat()}) está reservado: estos datos terminan al "
+            f"final de la validación ({end.isoformat()}), como el resto del análisis. La prueba "
+            "solo se ve una vez, dentro de un estudio."
+        )
+    else:
+        end, note = last, None
+    key = pair_key((ref.provider, ref.symbol) for ref in req.series[:2])
+    for study in state.studies.reserved_tests(key, first, end):
+        frozen = study.config.frozen_split
+        assert frozen is not None and frozen.test_start is not None
+        before = index[index < pd.Timestamp(frozen.test_start)]
+        if len(before) == 0:
+            raise state.studies.reserved_error(study, first, end)
+        end = min(end, before[-1].date())
+        note = (
+            f"El estudio «{study.name}» reserva su periodo de prueba "
+            f"({frozen.test_start.isoformat()} a {(frozen.test_end or last).isoformat()}) y aún "
+            f"no lo ha ejecutado: estos datos terminan el {end.isoformat()}. Fuera del estudio no "
+            "se puede ver ese periodo."
+        )
+        break
+    return split, (end if end < last else None), note
 
 
 # --------------------------------------------------------------------------- análisis del par

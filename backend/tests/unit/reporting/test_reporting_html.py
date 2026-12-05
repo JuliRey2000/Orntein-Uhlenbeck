@@ -21,6 +21,7 @@ from mrlab.reporting.export import FILE_ORDER, REPORT_FILE, export_files, export
 from mrlab.reporting.html_report import (
     CHART_IDS,
     CONTENT_SECURITY_POLICY,
+    PLOTLY_LOCALE_ES,
     _script_json,
     fmt_int,
     fmt_number,
@@ -163,6 +164,25 @@ def test_plotly_is_embedded_and_cannot_close_the_script_early() -> None:
     assert re.fullmatch(r"\d+\.\d+\.\d+", plotly_js_version())
 
 
+@pytest.mark.parametrize(
+    "key",
+    [
+        "Download plot as a PNG",
+        "Preparing image - this may take a few seconds",
+        "Image download succeeded",
+        "Sorry, there was a problem downloading your image!",
+        "Zoom in",
+        "Reset axes",
+        "Double-click to zoom back out",
+    ],
+)
+def test_plotly_locale_translates_the_toolbar_of_the_embedded_version(key: str) -> None:
+    """Hallazgo UX de la fase 3: el diccionario tenía las claves de una versión anterior
+    («Download plot as a png»), así que la cámara y sus avisos salían en inglés."""
+    assert f'"{key}"' in plotly_js(), f"plotly.js ya no usa «{key}»"
+    assert key in PLOTLY_LOCALE_ES["dictionary"]
+
+
 def test_chart_json_is_safe_inside_a_script_tag() -> None:
     text = _script_json({"nombre": "</script><b>&", "sep": "a b", "x": float("nan")})
     assert "<" not in text and ">" not in text and "&" not in text and " " not in text
@@ -204,6 +224,14 @@ def test_valid_ou_shows_parameters_bands_and_z(results, html) -> None:
     assert "μ (referencia estadística del modelo)" in names
     assert any(n.startswith("Banda μ ± 2") for n in names)
     assert "grafico-z" in figures and "grafico-capital" in figures
+
+
+def test_half_life_is_explained_as_the_expected_deviation(html) -> None:
+    """Hallazgo de la fase 3: el informe decía «tiempo típico», la lectura que MATEMATICAS.md y
+    la pestaña 7 piden no hacer. Es la desviación ESPERADA la que se reduce a la mitad."""
+    report = html["cointegrado"]
+    assert "tiempo típico" not in report
+    assert "desviación ESPERADA (en promedio) respecto de μ se reduce a la mitad" in report
 
 
 def test_invalid_ou_hides_half_life_lambda_and_bands(results, html) -> None:

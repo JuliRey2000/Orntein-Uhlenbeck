@@ -303,4 +303,23 @@ describe('Universo y datos', () => {
     expect(panel).toHaveTextContent('El archivo supera el límite de 5 MB.');
     expect(panel).toHaveTextContent('¿Por qué es demasiado grande?');
   });
+
+  it('el selector del CSV está en español: sin la entrada nativa visible («Choose File»)', async () => {
+    const usuario = userEvent.setup();
+    render(<Universo />);
+    await usuario.click(screen.getByRole('button', { name: 'Subir un CSV' }));
+    const panel = screen.getByTestId('panel-csv');
+    const nativa = within(panel).getByTestId('entrada-csv');
+    // Oculta y fuera del orden de tabulación: su texto depende del idioma del navegador (G65).
+    expect(nativa).toHaveAttribute('aria-hidden', 'true');
+    expect(nativa).toHaveAttribute('tabindex', '-1');
+    expect(nativa).toHaveClass('sr-only');
+    expect(
+      within(panel).getByRole('button', { name: 'Elegir archivo…' }),
+    ).toHaveAccessibleDescription('Archivo CSV');
+    expect(panel).toHaveTextContent('Ningún archivo elegido');
+    await usuario.upload(nativa, new File(['date,close\n'], 'acme.csv', { type: 'text/csv' }));
+    expect(panel).toHaveTextContent('Elegido: acme.csv');
+    expect(within(panel).getByRole('button', { name: 'Elegir otro archivo…' })).toBeInTheDocument();
+  });
 });

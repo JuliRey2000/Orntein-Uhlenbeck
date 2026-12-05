@@ -2903,3 +2903,193 @@ pestañas.
   interfaz. Queda como mejora para la fase 4, cuando el ranking necesite las mismas
   ayudas.
 - **Fecha:** 2026-12-05
+
+### G91 — Correlaciones: la pestaña 2 no muestra el periodo de prueba
+- **Decisión:** `POST /api/correlations` acepta `split` (las fracciones del análisis).
+  Con él, la API calcula la división sobre las fechas comunes de A y B (como el
+  análisis) y corta todas las series al final de la validación; si un estudio del mismo
+  par reserva una prueba que empieza antes, corta justo antes de ella. Responde `split`,
+  `shown_end` y `reserved_note`. La pestaña 2 envía siempre las fracciones vigentes,
+  sombrea formación, validación y la prueba reservada (sin datos) y, como defensa, no
+  dibuja nada después del final de la validación del análisis vigente. Sin `split`, la
+  respuesta es la de siempre (F25).
+- **Alternativas:** Solo recortar en el cliente (el periodo de prueba viajaría igual por
+  la red y quedaría en las herramientas del navegador); quitar las series de precios de
+  la pestaña 2.
+- **Justificación:** Ver los precios del periodo de prueba antes de abrir un estudio es
+  justo la fuga que la división quiere impedir (F5, F44, G34). Con una pierna de
+  ejecución distinta las fechas del análisis pueden diferir algo; el recorte del cliente
+  con el final de la validación del análisis cubre ese caso.
+- **Fecha:** 2026-12-05
+
+### G92 — Valores críticos de ADF y Engle–Granger por inversión del p-value de MacKinnon
+- **Decisión:** Los valores críticos al 1, 5 y 10 % que se muestran son los que dan
+  EXACTAMENTE ese p-value con `mackinnonp` (N = 1 para ADF, N = 2 para Engle–Granger;
+  `brentq` sobre el estadístico), no la tabla de muestra finita de `mackinnoncrit`.
+- **Alternativas:** Seguir mostrando la tabla de `coint`/`adfuller` (de muestra finita).
+- **Justificación:** El p-value que decide es el asintótico de `mackinnonp`; con la otra
+  tabla podía ocurrir que el estadístico superase el valor crítico del 5 % y el p-value
+  fuera menor que 0,05 (o al revés). Ahora «estadístico ≤ crítico ⟺ p ≤ α» siempre. La
+  diferencia con la tabla de muestra finita es pequeña (< 0,05 en las pruebas).
+- **Fecha:** 2026-12-05
+
+### G93 — `SelectorArchivo` compartido (complementa G65)
+- **Decisión:** «Subir un CSV» y «Reproducir un run_config.json» usan el mismo componente
+  `SelectorArchivo` (entrada nativa oculta, botón «Elegir archivo…», estado «Ningún
+  archivo elegido» / «Elegido: nombre (tamaño)»).
+- **Alternativas:** Mantener la entrada nativa en una de las dos pestañas.
+- **Justificación:** El texto de la entrada nativa depende del idioma del navegador
+  («Choose File»); con un solo componente no vuelve a aparecer en inglés en ningún sitio.
+- **Fecha:** 2026-12-05
+
+### G94 — Números ambiguos: «10,000» se rechaza con una explicación
+- **Decisión:** `parseNumero` devuelve null para un número con una sola coma seguida de
+  exactamente tres cifras y una parte entera de 1 a 3 cifras («10,000», «1,500»), y
+  `CampoNumero` explica cómo escribirlo sin ambigüedad (miles con punto, decimales con
+  coma). «10.000», «10000», «10,5» y «0,050» siguen aceptándose.
+- **Alternativas:** Seguir leyendo la coma como decimal (×1000 de error en silencio en
+  México y Centroamérica); adivinar por el idioma del navegador.
+- **Justificación:** Un capital de 10 USD en lugar de 10.000 USD ejecuta un backtest sin
+  sentido sin ningún aviso; pedir una aclaración cuesta un segundo.
+- **Fecha:** 2026-12-05
+
+### G95 — Gráficos: eje X fijo, etiquetas cortas en móvil, PNG SINTETICO_ y locale completo
+- **Decisión:** `segmentosMuestra` fija `xaxis.range` del inicio de los datos al final de
+  la prueba y `Grafico` abrevia las etiquetas de los segmentos («Form.», «Valid.»,
+  «Prueba») por debajo de 640 px (texto completo al pasar el cursor). En un gráfico
+  SINTÉTICO, la cámara de la barra se sustituye por un botón que descarga
+  `SINTETICO_grafico_laboratorio.png` con el rótulo «Datos SINTÉTICOS» en la imagen. Ese
+  botón es uno solo por instancia de Plotly: con un botón nuevo en cada redibujado,
+  `Plotly.react` veía la configuración cambiada, rehacía el gráfico entero (newPlot) cada
+  vez y la prueba de un estudio llegó a colgar la página. El locale «es» de Plotly
+  (interfaz e informe) incluye las claves de la versión instalada.
+- **Alternativas:** Dejar el autorango (las etiquetas estiraban el eje años) y la
+  descarga estándar (PNG sin marca). Memorizar la configuración en cada `Grafico` (no
+  cubre a quien pasa `config` como objeto nuevo en cada render).
+- **Justificación:** Un PNG de datos sintéticos no debe poder confundirse con datos
+  históricos (§17); el resto son problemas de lectura detectados en la revisión.
+- **Fecha:** 2026-12-05
+
+### G96 — `InfoTooltip`: pulsar fija la ayuda
+- **Decisión:** Un clic o un toque fija la ayuda abierta y el siguiente la cierra; el
+  cursor la abre al pasar y la cierra al salir si no está fijada; con el teclado, Intro o
+  Espacio alternan; Escape, perder el foco o pulsar fuera la cierran. El área táctil es
+  de 24 × 24 px sin cambiar el aspecto.
+- **Alternativas:** Alternar en cada clic (antes): en pantallas táctiles el toque emitía
+  foco (abrir) y clic (cerrar) a la vez y la ayuda nunca se veía.
+- **Justificación:** Las ayudas son la explicación de cada dato para el alumno; tienen que
+  funcionar en el móvil.
+- **Fecha:** 2026-12-05
+
+### G97 — El contenido de cada pestaña está memorizado
+- **Decisión:** `App` renderiza cada pestaña montada dentro de `ContenidoPestana`
+  (`memo`, solo con su `id`): cambiar de pestaña cambia el `hidden` de dos paneles y no
+  vuelve a renderizar las pestañas montadas.
+- **Alternativas:** Desmontar las pestañas ocultas (perderían su estado, G14);
+  `<Activity>` de React 19.
+- **Justificación:** Con el flujo completo, cada cambio de pestaña re-renderizaba unos
+  27.000 nodos (≈ 1 s con la CPU ×4). Las pestañas se actualizan igual cuando cambia lo
+  que leen del store.
+- **Fecha:** 2026-12-05
+
+### G98 — Las cargas de un par nuevo son una sola familia
+- **Decisión:** `cargar`, `sintetico` y `csv` se cancelan entre sí al empezar una de
+  ellas, y cualquier otro cambio del par (usar, quitar, intercambiar, limpiar, aplicar un
+  run_config) cancela la que esté en curso. Una respuesta que llega después se descarta.
+- **Alternativas:** Comprobar una generación del par (también cambia al editar el
+  análisis, y descartaría cargas legítimas).
+- **Justificación:** Una carga lenta (Yahoo con reintentos) sustituía en silencio el par
+  que el alumno había generado y analizado después, y borraba su análisis.
+- **Fecha:** 2026-12-05
+
+### G99 — Estado de la API vivo
+- **Decisión:** Si cualquier petición falla por falta de conexión, la cabecera pasa a
+  «API no disponible»; si después cualquier petición va bien, se vuelve a comprobar
+  `/api/health`. Mientras dura el error, la App lo comprueba cada 15 s. Al recuperar la
+  conexión se repiten las cargas de fondo que fallaron por ella (glosario, catálogos,
+  estudios). Al volver a comprobar, la cabecera conserva el error hasta tener respuesta.
+- **Alternativas:** Comprobar solo al cargar la página (antes); sondear siempre.
+- **Justificación:** La cabecera decía «API conectada» con la API caída, y «API no
+  disponible» con la API ya funcionando: mensajes contradictorios en una herramienta
+  cuyo objetivo es que el alumno confíe en lo que ve.
+- **Fecha:** 2026-12-05
+
+### G100 — `make e2e` convive con otro Vite del proyecto
+- **Decisión:** `scripts/e2e.mjs` arranca `vite` y `vite preview` con `--bypass-lock` y
+  muestra siempre la salida de error de los procesos silenciados. `esperarUrl` da por
+  terminado un proceso parado por una señal (`signalCode`), `make dev` sale en cuanto
+  uno de sus dos procesos termina y avisa si el puerto de la API ya lo ocupa otra API.
+- **Alternativas:** Documentar que hay que cerrar `make dev` antes de las pruebas.
+- **Justificación:** Vite 8 se negaba a arrancar un segundo proceso del proyecto aunque se
+  cambiaran los puertos, y el motivo quedaba oculto; `make dev` se quedaba 60 s
+  esperando a un proceso ya muerto con un mensaje que no apuntaba a la causa.
+- **Fecha:** 2026-12-05
+
+### G101 — El foco del teclado no se pierde
+- **Decisión:** `Boton` con `cargando` no usa el atributo `disabled` sino
+  `aria-disabled` e ignora los clics (también el envío con Intro) hasta terminar.
+  `DialogoConfirmacion` devuelve el foco al elemento que lo tenía al abrirse.
+- **Alternativas:** Mover el foco al resultado de cada acción.
+- **Justificación:** Un botón deshabilitado pierde el foco (vuelve a `<body>`) y el
+  diálogo se desmontaba antes de cerrarse: quien usa el teclado o un lector de pantalla
+  perdía su posición tras cada acción del flujo principal (WCAG 2.4.3).
+- **Fecha:** 2026-12-05
+
+### G102 — Límite de errores por pestaña
+- **Decisión:** Cada pestaña va dentro de `LimiteError` (Error Boundary): un error al
+  renderizarla muestra «Algo falló al mostrar «…»» con «Volver a intentarlo» y
+  «Recargar la página»; la cabecera, el aviso educativo y las demás pestañas siguen
+  funcionando. `main.tsx` envuelve la App en otro límite que muestra el aviso educativo.
+- **Alternativas:** Validar la forma de cada respuesta en el cliente (queda como mejora).
+- **Justificación:** Una respuesta 200 con una forma inesperada dejaba la página en
+  blanco, sin el aviso obligatorio.
+- **Fecha:** 2026-12-05
+
+### G103 — Los CSV exportados neutralizan las fórmulas
+- **Decisión:** Una celda de TEXTO que empieza por `=`, `+`, `-`, `@`, tabulador o
+  retorno de carro lleva delante un apóstrofo (OWASP «CSV Injection»). Los números,
+  también los negativos, no cambian.
+- **Alternativas:** Restringir los símbolos de los CSV subidos a un patrón seguro.
+- **Justificación:** Un símbolo subido como `=HYPERLINK(…)` se evaluaba al abrir el ZIP en
+  Excel o LibreOffice. Los ZIP de símbolos normales no cambian (mismos bytes).
+- **Fecha:** 2026-12-05
+
+### G104 — Content-Security-Policy de la aplicación
+- **Decisión:** nginx envía en `location /` (solo la interfaz) la política
+  `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'
+  'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self';
+  worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self';
+  frame-ancestors 'none'`. `vite preview` envía la misma (`CSP_APLICACION` en
+  vite.config.ts), así `make e2e` recorre el flujo completo con ella; una prueba
+  comprueba que las dos coinciden.
+- **Alternativas:** Sin CSP (antes); una CSP sin `'unsafe-inline'` sirviendo el informe
+  desde la API en lugar de un `blob:`.
+- **Justificación:** El informe abierto como `blob:` hereda la política y lleva scripts en
+  línea; restringir los orígenes ya impide cargar o enviar nada fuera de este servidor.
+- **Fecha:** 2026-12-05
+
+### G105 — nginx resuelve la API en cada petición
+- **Decisión:** `proxy_pass $mrlab_api` (variable) con `resolver` apuntando al DNS del
+  contenedor (`MRLAB_NGINX_RESOLVER`, por defecto el primer `nameserver` de
+  `/etc/resolv.conf`: 127.0.0.11 en la red de docker compose), válido 10 s.
+- **Alternativas:** Un bloque `upstream` con `resolve` (nginx ≥ 1.27.3);
+  `depends_on` con `restart: true`.
+- **Justificación:** Con el nombre fijo, nginx guardaba la IP del backend al arrancar:
+  recrear solo el backend daba 503 con los dos servicios sanos, y arrancar con el
+  backend parado dejaba nginx en bucle de reinicios. Funciona con cualquier versión.
+- **Fecha:** 2026-12-05
+
+### G106 — Nota de la fuente SINTÉTICA legible
+- **Decisión:** `source_note` de las series sintéticas se escribe en español legible con
+  todos los parámetros efectivos («semilla 7; 1.500 sesiones desde el 2018-01-01 …
+  proceso OU exacto (λ = 0,1; μ = 0; σ = 0,01; X₀ = 0) …»), sin el JSON del final.
+- **Alternativas:** Formatear solo al mostrarla.
+- **Justificación:** La nota no forma parte de la identidad ni del hash de la instantánea
+  (`mrlab.data.cache._identity_of`) ni de `run_config.json`: cambiar su redacción no
+  cambia ningún id ni la reproducción. Las instantáneas ya guardadas conservan la nota
+  con la que se crearon. Los CSV de ejemplo (`examples/data/`) se regeneraron con
+  `examples/generar_csv_sinteticos.py`: sus precios no cambian, solo la nota del
+  `.meta.json`. Esa nota sí viaja en `notes` del activo al **subir** el CSV, así que el
+  CSV de ejemplo subido de nuevo recibe otro `snapshot_id` (nunca sustituye en silencio
+  a uno anterior: las instantáneas guardadas siguen reproduciéndose igual).
+- **Fecha:** 2026-12-05

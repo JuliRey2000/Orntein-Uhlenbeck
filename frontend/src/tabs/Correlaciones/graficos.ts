@@ -237,3 +237,53 @@ export function rangoMovil(valores: (number | null)[]): { min: number; max: numb
   if (v.length === 0) return null;
   return { min: Math.min(...v), max: Math.max(...v) };
 }
+
+/**
+ * Respuesta sin nada posterior a `hasta` (inclusive): precios base 100, correlación móvil y
+ * rendimientos. Defensa adicional de G91: la API ya corta todo al final de la validación (o
+ * antes de la prueba reservada de un estudio), y aquí nunca se dibuja nada posterior aunque
+ * cambie la API. Sin `hasta`, la respuesta tal cual. No rellena ni interpola fechas.
+ */
+export function recortarCorrelacion(r: CorrelationOut, hasta: string | null): CorrelationOut {
+  if (hasta === null) return r;
+  const hastaIndice = (fechas: string[]) => {
+    let n = 0;
+    while (n < fechas.length && (fechas[n] ?? '') <= hasta) n += 1;
+    return n;
+  };
+  const nn = hastaIndice(r.normalized.dates);
+  const nm = hastaIndice(r.rolling.dates);
+  const nr = hastaIndice(r.returns.dates);
+  if (
+    nn === r.normalized.dates.length &&
+    nm === r.rolling.dates.length &&
+    nr === r.returns.dates.length
+  )
+    return r;
+  return {
+    ...r,
+    normalized: {
+      dates: r.normalized.dates.slice(0, nn),
+      series: Object.fromEntries(
+        Object.entries(r.normalized.series).map(([k, v]) => [k, v.slice(0, nn)]),
+      ),
+    },
+    rolling: {
+      ...r.rolling,
+      dates: r.rolling.dates.slice(0, nm),
+      values: r.rolling.values.slice(0, nm),
+    },
+    returns: {
+      ...r.returns,
+      dates: r.returns.dates.slice(0, nr),
+      a: r.returns.a.slice(0, nr),
+      b: r.returns.b.slice(0, nr),
+    },
+  };
+}
+
+/** La fecha anterior de dos (la más restrictiva); null si ninguna. */
+export function fechaMasTemprana(...fechas: (string | null | undefined)[]): string | null {
+  const v = fechas.filter((f): f is string => !!f).sort();
+  return v[0] ?? null;
+}

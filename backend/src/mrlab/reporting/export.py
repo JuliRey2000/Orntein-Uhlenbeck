@@ -30,6 +30,9 @@ Precisiones de la implementación:
   (0,25 = 25 %); booleanos «sí»/«no»; fechas ISO; -0 se escribe 0.
 - ``excel_es=True`` añade además el BOM de UTF-8 a los CSV: sin él, Excel en
   Windows no reconoce las tildes. ``LEEME.txt`` describe el formato usado.
+- Una celda de TEXTO que empieza por ``=``, ``+``, ``-``, ``@``, tabulador o retorno
+  de carro (p. ej. el símbolo de un CSV subido) lleva delante un apóstrofo para que
+  Excel o LibreOffice no la evalúen como fórmula (G103); los números no cambian.
 - El ZIP fija también el sistema de origen y los permisos de cada entrada, para
   que los bytes no dependan del sistema operativo.
 - «Prueba contaminada» dice solo lo que se verificó (``RunResult.test_contaminated``):
@@ -50,6 +53,7 @@ from __future__ import annotations
 import csv
 import io
 import math
+import re
 import zipfile
 from collections.abc import Iterable, Sequence
 from datetime import date, datetime
@@ -261,6 +265,21 @@ FIELD_NAMES_ES = {
 # --------------------------------------------------------------------------- formato
 
 
+# Inyección de fórmulas (OWASP «CSV Injection», decisión G103): una celda de texto que empieza
+# por estos caracteres se evalúa como fórmula al abrir el CSV en Excel o LibreOffice (p. ej.
+# un símbolo de CSV subido «=HYPERLINK("http://…","x")»). Se antepone un apóstrofo. Los
+# números (también los negativos, escritos por ``_cell``) no se tocan.
+_FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+_PLAIN_NUMBER = re.compile(r"[-+]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][-+]?\d+)?")
+
+
+def _text(value: str) -> str:
+    """Texto de usuario neutralizado para hojas de cálculo (sin cambiar los números)."""
+    if value.startswith(_FORMULA_START) and not _PLAIN_NUMBER.fullmatch(value):
+        return "'" + value
+    return value
+
+
 def _cell(value: Any, excel_es: bool) -> str:
     """Texto de una celda: determinista y sin depender de la configuración regional."""
     if value is None:
@@ -284,7 +303,7 @@ def _cell(value: Any, excel_es: bool) -> str:
         return str(value.value)
     if isinstance(value, list | tuple):
         return " | ".join(_cell(v, excel_es) for v in value)
-    return str(value)
+    return _text(str(value))
 
 
 def _csv(header: Sequence[str], rows: Iterable[Sequence[Any]], excel_es: bool) -> str:

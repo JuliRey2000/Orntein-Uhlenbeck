@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react';
+import { memo, Suspense, useEffect, useState } from 'react';
 
 import { BarraPestanas } from '@/app/BarraPestanas';
 import { Cabecera } from '@/app/Cabecera';
@@ -7,17 +7,21 @@ import { COMPONENTES_PESTANA } from '@/app/pestanas';
 import { usePestanaActiva } from '@/app/usePestanaActiva';
 import { AvisoEducativo } from '@/components/AvisoEducativo';
 import { Cargando } from '@/components/Cargando';
+import { LimiteError } from '@/components/LimiteError';
 import { BandaSintetico } from '@/components/EtiquetaSintetico';
 import { MensajeError } from '@/components/MensajeError';
 import { idPanel, idTab, nombrePestana, PESTANAS, type PestanaId } from '@/lib/pestanas';
-import { labStore, selectEsSintetico, useLab, useOperacion } from '@/store';
+import { INTERVALO_SALUD_MS, labStore, selectEsSintetico, useLab, useOperacion } from '@/store';
 
 /**
  * Estructura de la aplicación: cabecera, aviso educativo (siempre visible), barra de
  * pestañas, contenido y panel lateral de descarte.
  *
  * Una pestaña se monta la primera vez que se abre y queda montada (oculta) al cambiar
- * de pestaña: conserva su estado local y sus trabajos en curso.
+ * de pestaña: conserva su estado local y sus trabajos en curso. Su contenido está
+ * memorizado (`ContenidoPestana`): cambiar de pestaña solo cambia el atributo `hidden` de
+ * dos paneles y no vuelve a renderizar las pestañas montadas (decisión G97); cada pestaña
+ * se actualiza solo cuando cambia lo que lee del store.
  */
 export function App() {
   const activa = usePestanaActiva();
@@ -29,6 +33,14 @@ export function App() {
   useEffect(() => {
     void labStore.getState().iniciar();
   }, []);
+
+  // Mientras la API no responde, se vuelve a comprobar cada 15 s: al volver, la cabecera y
+  // la banda se actualizan solas y se repiten las cargas que fallaron (G99).
+  useEffect(() => {
+    if (!errorSalud) return;
+    const id = window.setInterval(() => void labStore.getState().cargarSalud(), INTERVALO_SALUD_MS);
+    return () => window.clearInterval(id);
+  }, [errorSalud]);
 
   useEffect(() => {
     document.title = `${nombrePestana(activa)} · Laboratorio de Reversión a la Media`;
@@ -69,7 +81,6 @@ export function App() {
           className="area-trabajo min-w-0 flex-1 rounded-lg p-1 outline-none sm:p-2 lg:order-1"
         >
           {PESTANAS.map(({ id }) => {
-            const Componente = COMPONENTES_PESTANA[id];
             const visible = id === activa;
             return (
               <section
@@ -82,11 +93,7 @@ export function App() {
                 className="space-y-6"
               >
                 <h2 className="text-xl font-bold">{nombrePestana(id)}</h2>
-                {visitadas.includes(id) && (
-                  <Suspense fallback={<Cargando texto="Cargando la pestaña…" />}>
-                    <Componente />
-                  </Suspense>
-                )}
+                {visitadas.includes(id) && <ContenidoPestana id={id} />}
               </section>
             );
           })}
@@ -97,6 +104,24 @@ export function App() {
     </div>
   );
 }
+
+/**
+ * Contenido de una pestaña. Memorizado por su `id` (sin más props): el cambio de hash
+ * re-renderiza la App, pero no las pestañas ya montadas (con todo el flujo hecho son
+ * ≈27.000 nodos y el cambio congelaba la interfaz ~1 s en un equipo modesto). Un error al
+ * renderizarla queda dentro de su límite de errores.
+ */
+const ContenidoPestana = memo(function ContenidoPestana({ id }: { id: PestanaId }) {
+  const Componente = COMPONENTES_PESTANA[id];
+  // El límite de errores deja fuera la cabecera y el aviso educativo (G102).
+  return (
+    <LimiteError nombre={nombrePestana(id)}>
+      <Suspense fallback={<Cargando texto="Cargando la pestaña…" />}>
+        <Componente />
+      </Suspense>
+    </LimiteError>
+  );
+});
 
 function Pie() {
   const salud = useLab((s) => s.salud);

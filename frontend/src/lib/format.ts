@@ -232,19 +232,37 @@ export function formatDias(
   return `${texto} ${pluralizarUnidad(unidad, redondeado)}`;
 }
 
+/** Texto normalizado para leer un número: sin espacios y con el guion ASCII como signo. */
+function normalizarNumero(texto: string): string {
+  return texto
+    .trim()
+    .replace(/[\s\u00a0\u202f]/g, '')
+    .replace(/[\u2212\u2013]/g, '-');
+}
+
+/**
+ * true si el texto es un número con UNA coma seguida de exactamente tres cifras y una parte
+ * entera de 1 a 3 cifras que no empieza por 0 («10,000», «1,500», «-2,500»): en español es un
+ * decimal (10,000 = 10), pero en México, Centroamérica y en inglés es un separador de miles
+ * (10,000 = 10.000). `parseNumero` no lo adivina: lo rechaza y `CampoNumero` pide aclararlo
+ * (decisión G94).
+ */
+export function esNumeroAmbiguo(texto: string | null | undefined): boolean {
+  if (texto == null) return false;
+  return /^[-+]?[1-9]\d{0,2},\d{3}$/.test(normalizarNumero(texto));
+}
+
 /**
  * Lee un número escrito por el usuario. Acepta coma o punto decimal y puntos de miles:
  * "0,05" → 0.05 · "0.05" → 0.05 · "0.005" → 0.005 · "10.000" → 10000 · "1.500" → 1500 (como en
  * español: para 1,5 escribe «1,5») · "10.000,5" → 10000.5 · "1e-3" → 0.001.
- * Devuelve null si el texto está vacío o no es un número finito.
+ * Devuelve null si el texto está vacío, no es un número finito o es AMBIGUO («10,000»: ¿diez
+ * o diez mil?; ver `esNumeroAmbiguo`), para no tomar en silencio un valor mil veces menor.
  */
 export function parseNumero(texto: string | null | undefined): number | null {
   if (texto == null) return null;
-  let s = texto
-    .trim()
-    .replace(/[\s\u00a0\u202f]/g, '')
-    .replace(/[\u2212\u2013]/g, '-');
-  if (s === '') return null;
+  let s = normalizarNumero(texto);
+  if (s === '' || esNumeroAmbiguo(s)) return null;
   const tieneComa = s.includes(',');
   const tienePunto = s.includes('.');
   if (tieneComa && tienePunto) {

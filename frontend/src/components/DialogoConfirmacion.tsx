@@ -2,6 +2,10 @@
  * Diálogo modal de confirmación con <dialog> nativo (foco atrapado, Escape = cancelar).
  * Si el navegador no tiene showModal (p. ej. jsdom en las pruebas), se abre con el
  * atributo «open». Se monta solo mientras está abierto.
+ *
+ * Al cerrarse devuelve el foco al elemento que lo tenía al abrirse (decisión G101): el
+ * diálogo se desmonta antes de cerrarse y el navegador no lo hacía, así que el foco
+ * acababa en <body>.
  */
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 
@@ -41,6 +45,7 @@ export function DialogoConfirmacion({
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
+    const anterior = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (typeof d.showModal === 'function') {
       if (!d.open) d.showModal();
     } else {
@@ -55,6 +60,7 @@ export function DialogoConfirmacion({
     return () => {
       d.removeEventListener('cancel', alCancelar);
       if (typeof d.close === 'function' && d.open) d.close();
+      if (anterior?.isConnected && anterior !== document.body) anterior.focus();
     };
   }, []);
 

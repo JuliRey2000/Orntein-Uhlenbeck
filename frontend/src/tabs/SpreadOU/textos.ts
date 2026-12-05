@@ -7,7 +7,7 @@ export const AYUDAS = {
   alfa: 'Constante de la regresión por MCO en la formación. Ya está dentro del spread: no se vuelve a restar.',
   beta: 'Hedge ratio estimado por MCO solo con la formación; queda fijo en validación y prueba.',
   eeBeta:
-    'Error estándar convencional de MCO: con series cointegradas no es válido para la inferencia (solo referencia).',
+    'Error estándar convencional de MCO: con series I(1), estén o no cointegradas, no es válido para la inferencia (solo referencia).',
   r2: 'Proporción de la variación de la serie dependiente que explica la regresión. Un R² alto no prueba nada.',
   metodo: 'Mínimos cuadrados ordinarios con la muestra de formación únicamente.',
   periodo: 'Fechas de la formación: las únicas que se usan para estimar α, β y el OU.',

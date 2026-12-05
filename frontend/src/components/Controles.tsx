@@ -4,7 +4,7 @@
 import { useId, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 
 import { cx } from '@/lib/cx';
-import { formatNumber, parseNumero } from '@/lib/format';
+import { esNumeroAmbiguo, formatNumber, parseNumero } from '@/lib/format';
 
 import { InfoTooltip } from './InfoTooltip';
 
@@ -19,7 +19,14 @@ const VARIANTES = {
 
 export type VarianteBoton = keyof typeof VARIANTES;
 
-/** Botón con variantes y estado de carga (se deshabilita mientras carga). */
+/**
+ * Botón con variantes y estado de carga.
+ *
+ * Mientras carga NO usa el atributo `disabled` (decisión G101): el navegador sacaría el foco
+ * al <body> y quien usa el teclado o un lector de pantalla perdería su posición tras cada
+ * acción («Analizar el par», «Ejecutar el backtest»…). Queda `aria-disabled` y se ignoran
+ * los clics (también el envío de un formulario con Intro) hasta que termina.
+ */
 export function Boton({
   variante = 'secundario',
   cargando = false,
@@ -28,6 +35,7 @@ export function Boton({
   children,
   disabled,
   type = 'button',
+  onClick,
   ...resto
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
   variante?: VarianteBoton;
@@ -37,10 +45,18 @@ export function Boton({
   return (
     <button
       type={type}
-      disabled={disabled || cargando}
+      disabled={disabled}
+      aria-disabled={cargando || undefined}
       aria-busy={cargando || undefined}
+      onClick={(e) => {
+        if (cargando) {
+          e.preventDefault();
+          return;
+        }
+        onClick?.(e);
+      }}
       className={cx(
-        'inline-flex items-center justify-center gap-2 rounded-md border font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60',
+        'inline-flex items-center justify-center gap-2 rounded-md border font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-not-allowed aria-disabled:opacity-60',
         tamano === 'sm' ? 'px-2.5 py-1 text-xs' : 'px-3.5 py-1.5 text-sm',
         VARIANTES[variante],
         className,
@@ -150,6 +166,14 @@ export function CampoNumero({
       } else {
         setError('Escribe un valor.');
       }
+      return;
+    }
+    if (esNumeroAmbiguo(t)) {
+      // «10,000»: en español es 10, pero en México o en inglés es 10.000. No se adivina.
+      const [entera = '', fraccion = ''] = t.replace(/[\s\u00a0\u202f]/g, '').split(',');
+      setError(
+        `«${t}» es ambiguo: ¿quisiste decir ${entera}.${fraccion} (con punto de miles) o ${entera},${fraccion.replace(/0+$/, '') || '0'} (con coma decimal)? Escríbelo sin ambigüedad: los miles con punto (10.000) y los decimales con coma (10,5).`,
+      );
       return;
     }
     const n = parseNumero(t);

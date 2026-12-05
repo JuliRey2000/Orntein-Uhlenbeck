@@ -105,7 +105,7 @@
         "coverage_start": "2018-01-01",
         "coverage_end": "2023-09-29",
         "n_obs": 1500,
-        "source_note": "SINTÉTICO — escenario «Paseos aleatorios independientes», semilla 7. Dos paseos aleatorios en log-precio con incrementos de correlación ρ=0 (A: deriva 0.0002, volatilidad 0.01; B: deriva 0.0002, volatilidad 0.01). Parámetros: {\"a_drift\": 0.0002, \"a_start_price\": 100.0, \"a_vol\": 0.01, \"alpha\": 0.0, \"b_drift\": 0.0002, \"b_start_price\": 100.0, \"b_vol\": 0.01, \"beta\": 1.0, \"n_obs\": 1500, \"ou_lambda\": 0.1, \"ou_mu\": 0.0, \"ou_sigma\": 0.01, \"rho\": 0.9, \"scenario\": \"independientes\", \"seed\": 7, \"start\": \"2018-01-01\", \"x0\": null}",
+        "source_note": "SINTÉTICO — escenario «Paseos aleatorios independientes», semilla 7; 1.500 sesiones desde el 2018-01-01. Dos paseos aleatorios en log-precio con incrementos de correlación ρ = 0 (A: precio inicial 100; deriva 0,0002; volatilidad 0,01. B: precio inicial 100; deriva 0,0002; volatilidad 0,01).",
         "seed": 7
       },
       {
@@ -131,7 +131,7 @@
         "coverage_start": "2018-01-01",
         "coverage_end": "2023-09-29",
         "n_obs": 1500,
-        "source_note": "SINTÉTICO — escenario «Paseos aleatorios independientes», semilla 7. Dos paseos aleatorios en log-precio con incrementos de correlación ρ=0 (A: deriva 0.0002, volatilidad 0.01; B: deriva 0.0002, volatilidad 0.01). Parámetros: {\"a_drift\": 0.0002, \"a_start_price\": 100.0, \"a_vol\": 0.01, \"alpha\": 0.0, \"b_drift\": 0.0002, \"b_start_price\": 100.0, \"b_vol\": 0.01, \"beta\": 1.0, \"n_obs\": 1500, \"ou_lambda\": 0.1, \"ou_mu\": 0.0, \"ou_sigma\": 0.01, \"rho\": 0.9, \"scenario\": \"independientes\", \"seed\": 7, \"start\": \"2018-01-01\", \"x0\": null}",
+        "source_note": "SINTÉTICO — escenario «Paseos aleatorios independientes», semilla 7; 1.500 sesiones desde el 2018-01-01. Dos paseos aleatorios en log-precio con incrementos de correlación ρ = 0 (A: precio inicial 100; deriva 0,0002; volatilidad 0,01. B: precio inicial 100; deriva 0,0002; volatilidad 0,01).",
         "seed": 7
       }
     ],
@@ -182,6 +182,6 @@
   "test_contaminated": null,
   "analysis_warnings": [
     "Datos SINTÉTICOS: el par fue generado por el laboratorio con parámetros conocidos; no son precios históricos.",
-    "Con series cointegradas, los errores estándar y el R² de MCO no son válidos para la inferencia convencional: el estimador de β converge más rápido de lo habitual (superconsistencia) y los errores estándar usuales no lo describen bien. Un R² alto no prueba que la relación sea real ni estable. Se muestran solo como referencia descriptiva; la evidencia de cointegración la da la prueba de Engle–Granger."
+    "Con precios (o log-precios) no estacionarios, I(1), los errores estándar, los estadísticos t y el R² de MCO no son válidos para la inferencia convencional, estén o no cointegradas las series. Si no lo están, la regresión puede ser espuria: R² alto y β «significativo» sin relación real. Si lo están, β converge más rápido de lo habitual (superconsistencia) y los errores estándar usuales no lo describen bien. Se muestran solo como referencia descriptiva; la evidencia de cointegración la da la prueba de Engle–Granger."
   ]
 }

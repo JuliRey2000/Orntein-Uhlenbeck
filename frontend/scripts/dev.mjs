@@ -15,9 +15,9 @@ import {
   arrancar,
   esperarUrl,
   leerOpciones,
-  parar,
   pararAlSalir,
   python,
+  respondeYa,
   scriptDe,
 } from './procesos.mjs';
 
@@ -32,6 +32,16 @@ const puertoWeb = texto('web-port', '5173');
 const urlApi = `http://${host}:${puertoApi}`;
 
 pararAlSalir();
+
+// Si el puerto ya lo ocupa otra API (p. ej. la de Docker o `make api`), la espera se daría
+// por buena con ESA API mientras la nuestra muere con «Address already in use».
+if (await respondeYa(`${urlApi}/api/health`)) {
+  console.error(
+    `Ya hay una API escuchando en ${urlApi} (¿Docker o «make api»?). Párala o usa otro ` +
+      'puerto: make dev PORT=8001 (o --port 8001).',
+  );
+  process.exit(1);
+}
 
 // Un solo proceso de uvicorn (decisión F1); --reload vigila solo el código del paquete.
 const api = arrancar(
@@ -58,16 +68,19 @@ const web = arrancar(
   { cwd: FRONTEND, env: { MRLAB_API_TARGET: urlApi } },
 );
 
-for (const [nombre, hijo, otro] of /** @type {const} */ ([
-  ['La API', api, web],
-  ['Vite', web, api],
+// Si uno de los dos termina (p. ej. el puerto de Vite está ocupado), se para el otro y se
+// sale en el acto con su código, sin quedarse esperando a una URL que ya no responderá.
+for (const [nombre, hijo] of /** @type {const} */ ([
+  ['La API', api],
+  ['Vite', web],
 ])) {
-  hijo.on('exit', (codigo) => {
+  hijo.on('exit', (codigo, senal) => {
     console.error(
-      `\n${nombre} terminó (código ${codigo ?? 'sin código'}); se para también el otro proceso.`,
+      `\n${nombre} terminó (${codigo !== null ? `código ${codigo}` : `señal ${senal ?? '?'}`}); ` +
+        'se para también el otro proceso.',
     );
-    parar(otro);
-    process.exitCode = codigo === 0 || codigo === null ? 1 : codigo;
+    // pararAlSalir() para el otro hijo al salir.
+    process.exit(codigo === 0 || codigo === null ? 1 : codigo);
   });
 }
 

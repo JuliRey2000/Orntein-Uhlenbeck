@@ -20,6 +20,7 @@ export {
   construirRunConfig,
   crearLabStore,
   estadoInicial,
+  INTERVALO_SALUD_MS,
   labStore,
   type LabStore,
 } from './laboratorio';

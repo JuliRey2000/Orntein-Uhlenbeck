@@ -154,7 +154,10 @@ def test_window_with_a_constant_series_is_not_evaluable_and_counts_as_failed() -
     n_fail = sum(not x.passed for x in res.windows)
     assert res.frac_fail == pytest.approx(n_fail / len(res.windows))
     reason = res.reasons[0]
-    assert f"En {n_fail} de {len(res.windows)} ventanas" in reason
+    # Conocido de la fase 3: frac_fail cuenta las no evaluables en el numerador y en el
+    # denominador; el texto ya no dice que en todas ellas «el p-value superó el nivel».
+    assert f"Fallaron {n_fail} de {len(res.windows)} ventanas" in reason
+    assert f"En {n_fail - 1} el p-value de Engle–Granger superó el nivel" in reason
     assert "1 no se pudo evaluar y se cuenta como fallida" in reason
     assert f"del {w.start.isoformat()} al {w.end.isoformat()}" in reason
     assert "mismo signo" in res.reasons[1]  # β solo de las ventanas evaluables
@@ -176,3 +179,23 @@ def test_no_evaluable_window_has_no_beta_comparison() -> None:
     assert len(res.windows) == 1 and not res.windows[0].evaluable
     assert not res.beta_sign_change and res.unstable
     assert "Ninguna ventana" in res.reasons[1]
+
+
+def test_frac_fail_is_described_the_same_way_everywhere() -> None:
+    """Conocido de la fase 3: el esquema decía «fracción de ventanas EVALUABLES que no
+    rechazan», pero el backend divide entre TODAS las ventanas y cuenta las no evaluables como
+    fallidas (E10). El esquema, la interfaz y MATEMATICAS dicen ahora lo mismo."""
+    from mrlab.api.openapi_docs import CORE_FIELDS as FIELD_DOCS
+    from mrlab.config import REPO_ROOT
+
+    docs = FIELD_DOCS["EGStability"]["frac_fail"]
+    assert "evaluables que no rechazan" not in docs
+    assert "TODAS las ventanas" in docs and "no evaluable" in docs
+    assert "≤ α" in FIELD_DOCS["EGWindow"]["passed"]
+    maths = (REPO_ROOT / "docs" / "MATEMATICAS.md").read_text(encoding="utf-8")
+    assert "frac_fail = ventanas fallidas / TODAS las ventanas" in maths
+    ui = (REPO_ROOT / "frontend" / "src" / "tabs" / "Cointegracion" / "Estabilidad.tsx").read_text(
+        encoding="utf-8"
+    )
+    assert "ventanas superan el umbral" not in ui
+    assert "o no se pudieron evaluar" in ui

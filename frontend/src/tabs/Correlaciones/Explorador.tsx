@@ -3,7 +3,9 @@
  * Spearman de los log-rendimientos con n por celda, precios base 100, correlación móvil
  * del par elegido y sus rendimientos (serie temporal y dispersión).
  *
- * Todo es EXPLORATORIO: nada de esto prueba la cointegración.
+ * Todo es EXPLORATORIO: nada de esto prueba la cointegración. Igual que el análisis, nada
+ * llega más allá del final de la validación: el periodo de prueba se sombrea como reservado
+ * y sin datos (la petición lleva la división del análisis; decisión G91).
  */
 import { useMemo, useState } from 'react';
 import type { Layout, PlotMouseEvent } from 'plotly.js-dist-min';
@@ -30,7 +32,14 @@ import {
 } from '@/components';
 import { cx } from '@/lib/cx';
 import { formatCobertura, formatEntero, formatNumber, formatRangoFechas } from '@/lib/format';
-import { COLORES, etiquetaLinea, lineaHorizontal, trazaLinea } from '@/lib/plotly';
+import {
+  COLORES,
+  etiquetaLinea,
+  fusionarLayout,
+  lineaHorizontal,
+  segmentosMuestra,
+  trazaLinea,
+} from '@/lib/plotly';
 import {
   selectEsSintetico,
   selectParCompleto,
@@ -45,10 +54,12 @@ import {
   colorSerie,
   consultaDesdeMeta,
   consultaSerie,
+  fechaMasTemprana,
   filasPares,
   nDelPar,
   pearsonDelPar,
   rangoMovil,
+  recortarCorrelacion,
   spearmanDelPar,
   trazaDispersion,
   trazaMapaCalor,
@@ -257,8 +268,12 @@ function ComoLeer({ r }: { r: CorrelationOut | null }) {
             <p>
               Entre <code className="font-mono">{sa}</code> y{' '}
               <code className="font-mono">{sb}</code>, ρ = {formatNumber(pearsonDelPar(r), 2)} con n
-              = {formatEntero(nDelPar(r))} días comunes. Eso dice cuánto se acompañan día a día,
-              pero no si el spread vuelve: eso se evalúa en «3. Cointegración y ranking».
+              = {formatEntero(nDelPar(r))} días comunes
+              {r.shown_end
+                ? ` de formación y validación (hasta el ${r.shown_end}; la prueba queda reservada)`
+                : ''}
+              . Eso dice cuánto se acompañan día a día, pero no si el spread vuelve: eso se evalúa
+              en «3. Cointegración y ranking».
             </p>
           ) : (
             <p className="text-tinta-suave">Aparece cuando se calculan las correlaciones.</p>
@@ -270,7 +285,7 @@ function ComoLeer({ r }: { r: CorrelationOut | null }) {
 }
 
 function Resultados({
-  r,
+  r: respuesta,
   ventana,
   onElegirPar,
 }: {
@@ -279,6 +294,15 @@ function Resultados({
   onElegirPar: (i: number, j: number) => void;
 }) {
   const { analysis } = useConfigEfectiva();
+  // Defensa adicional (G91): nada posterior al corte de la API ni al final de los gráficos
+  // del análisis del par (si lo hay: con piernas ejecutables su división puede ser otra).
+  const finAnalisis = useLab((s) => s.analisis?.analysis.chart_end ?? null);
+  const hasta = fechaMasTemprana(respuesta.shown_end, respuesta.split ? finAnalisis : null);
+  const r = useMemo(() => recortarCorrelacion(respuesta, hasta), [respuesta, hasta]);
+  const segmentos = useMemo(
+    () => segmentosMuestra(r.split, r.normalized.dates[0] ?? r.returns.dates[0]),
+    [r],
+  );
   // La banda global ya avisa si el par es SINTÉTICO; aquí solo si lo es una serie añadida.
   const parSintetico = useLab(selectEsSintetico);
   const filtroActivo = analysis.correlation_filter === true;
@@ -311,9 +335,11 @@ function Resultados({
   );
   const layoutMovil = useMemo<Partial<Layout>>(
     () => ({
+      ...segmentos,
       yaxis: { range: [-1.05, 1.05], tickvals: [-1, -0.5, 0, 0.5, 1], zeroline: false },
       showlegend: false,
       shapes: [
+        ...segmentos.shapes,
         lineaHorizontal(0, { color: COLORES.eje, trazo: 'solid', ancho: 1 }),
         ...(pearson === null
           ? []
@@ -323,6 +349,7 @@ function Resultados({
           : []),
       ],
       annotations: [
+        ...segmentos.annotations,
         ...(pearson === null
           ? []
           : [
@@ -343,13 +370,17 @@ function Resultados({
           : []),
       ],
     }),
-    [pearson, filtroActivo, minimo],
+    [pearson, filtroActivo, minimo, segmentos],
   );
+  const layoutNormalizados = useMemo<Partial<Layout>>(() => ({ ...segmentos }), [segmentos]);
   const layoutDispersion = useMemo<Partial<Layout>>(
     () => ({ showlegend: false, hovermode: 'closest' }),
     [],
   );
-  const layoutRendimientos = useMemo<Partial<Layout>>(() => ({ hovermode: 'x unified' }), []);
+  const layoutRendimientos = useMemo<Partial<Layout>>(
+    () => fusionarLayout({ hovermode: 'x unified' }, segmentos),
+    [segmentos],
+  );
 
   return (
     <div className="space-y-5">
@@ -362,6 +393,16 @@ function Resultados({
         </Aviso>
       )}
       <ListaAvisos avisos={r.warnings} titulo="Avisos del cálculo" />
+      {r.reserved_note && (
+        <Aviso tono="info" titulo="El periodo de prueba no se muestra">
+          <p data-testid="nota-prueba-reservada">{r.reserved_note}</p>
+          <p className="mt-1">
+            Las correlaciones, los precios base 100, la correlación móvil y los rendimientos usan
+            solo la formación y la validación: así nada de lo que ves aquí sirve para elegir
+            umbrales con la prueba.
+          </p>
+        </Aviso>
+      )}
 
       <div>
         <h4 className="mb-2 text-base font-semibold">Matrices de correlación</h4>
@@ -436,8 +477,9 @@ function Resultados({
 
       <Grafico
         titulo="Precios normalizados (base 100)"
-        descripcion={`Precio de cada serie dividido por su primer valor común y multiplicado por 100, de ${formatRangoFechas(r.normalized.dates[0], r.normalized.dates.at(-1))}. Permite comparar trayectorias con precios de distinta escala.`}
+        descripcion={`Precio de cada serie dividido por su primer valor común y multiplicado por 100, de ${formatRangoFechas(r.normalized.dates[0], r.normalized.dates.at(-1))}. Permite comparar trayectorias con precios de distinta escala.${r.split?.test_start ? ` El periodo de prueba (${formatRangoFechas(r.split.test_start, r.split.test_end)}) se sombrea como reservado, sin datos.` : ''}`}
         datos={normalizados}
+        layout={layoutNormalizados}
         tituloY="Base 100"
         sintetico={r.synthetic}
         alto={340}
@@ -550,12 +592,16 @@ export function Explorador() {
   const [pi, pj] = parElegido;
   const par: [number, number] = pi < total && pj < total && pi !== pj ? parElegido : [0, 1];
 
+  // La división del análisis: la API corta todo al final de la validación (G91).
+  const { analysis } = useConfigEfectiva();
+  const { train, validation, test } = analysis.split;
   const peticion: CorrelationRequest | null =
     a && b
       ? {
           series: [consultaSerie(a), consultaSerie(b), ...extrasVigentes.map(consultaDesdeMeta)],
           window: ventana,
           pair: par,
+          split: { train, validation, test },
         }
       : null;
   const { datos, anteriores, cargando, error, reintentar } = useConsulta(

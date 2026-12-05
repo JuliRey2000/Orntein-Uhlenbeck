@@ -352,6 +352,75 @@ describe('store del laboratorio', () => {
     expect(s().operaciones.cargar.cargando).toBe(false);
   });
 
+  it('una carga lenta de otro par que termina después de generar otro se descarta (G98)', async () => {
+    // Revisión de la fase 3: la respuesta tardía de /api/data/load sustituía el par generado
+    // después (y borraba su análisis) sin aviso.
+    const { s, api } = preparar();
+    const lenta = diferida<unknown>();
+    api.cargarDatos.mockImplementationOnce(() => lenta.promesa);
+    const carga = s().cargarPar({
+      provider: 'yahoo',
+      symbolA: 'KO',
+      symbolB: 'PEP',
+      start: '2018-01-01',
+      end: '2023-12-29',
+    });
+    expect(s().operaciones.cargar.cargando).toBe(true);
+    await s().generarSintetico({ scenario: 'cointegrado', seed: 7 });
+    // Generar otro par cancela la carga pendiente.
+    expect(s().operaciones.cargar).toEqual({ cargando: false, error: null });
+    await s().analizar();
+    expect(s().analisis).not.toBeNull();
+    // La respuesta llega tarde (la API falsa no atiende la señal) y se descarta.
+    lenta.resolver({ series: [meta('KO'), meta('PEP')], notices: [], errors: [] });
+    expect(await carga).toBeNull();
+    expect(s().par.a?.symbol).toBe('SINT-A');
+    expect(s().analisis).not.toBeNull();
+    expect(s().operaciones.cargar).toEqual({ cargando: false, error: null });
+  });
+
+  it('elegir una serie a mano o subir un CSV cancela la generación SINTÉTICA pendiente', async () => {
+    const { s, api } = preparar();
+    const lenta = diferida<SyntheticOut>();
+    api.generarSintetico.mockImplementationOnce(() => lenta.promesa);
+    const generacion = s().generarSintetico({ scenario: 'cointegrado', seed: 7 });
+    expect(s().operaciones.sintetico.cargando).toBe(true);
+    s().usarSerie('a', meta('KO'));
+    expect(s().operaciones.sintetico.cargando).toBe(false);
+    lenta.resolver(SINTETICO);
+    expect(await generacion).toBeNull();
+    expect(s().par.a?.symbol).toBe('KO');
+    expect(s().sintetico).toBeNull();
+  });
+
+  it('la salud de la API se actualiza con las demás peticiones y se recuperan las cargas (G99)', async () => {
+    // Revisión de la fase 3: GET /api/health solo se pedía al cargar la página.
+    const { s, api } = preparar();
+    await s().iniciar();
+    expect(s().operaciones.salud.error).toBeNull();
+    // La API se cae: una acción falla por la conexión y la cabecera deja de decir «conectada».
+    api.estudios.mockImplementationOnce(() => Promise.reject(ApiError.sinConexion()));
+    api.salud.mockImplementation(() => Promise.reject(ApiError.sinConexion()));
+    await s().cargarEstudios();
+    expect(s().operaciones.estudios.error?.esDeConexion).toBe(true);
+    expect(s().operaciones.salud.error?.esDeConexion).toBe(true);
+    // Mientras se vuelve a comprobar, el error se conserva (sin parpadeo a «conectada»).
+    const comprobacion = s().cargarSalud();
+    expect(s().operaciones.salud).toMatchObject({ cargando: true });
+    expect(s().operaciones.salud.error).not.toBeNull();
+    await comprobacion;
+    expect(s().operaciones.salud.error).not.toBeNull();
+    // La API vuelve: la siguiente acción que va bien comprueba la salud y repite los estudios.
+    api.salud.mockImplementation(() =>
+      Promise.resolve({ status: 'ok', version: '0.1.0', code_version: 'abc' }),
+    );
+    api.estudios.mockClear();
+    await s().generarSintetico({ scenario: 'cointegrado', seed: 7 });
+    await vi.waitFor(() => expect(s().operaciones.salud.error).toBeNull());
+    await vi.waitFor(() => expect(api.estudios).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(s().operaciones.estudios.error).toBeNull());
+  });
+
   it('limpiarPar, quitarSerie y usarSerie cambian el par e invalidan resultados', async () => {
     const { s } = await conParSintetico();
     await s().analizar();

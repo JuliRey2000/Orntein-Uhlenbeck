@@ -105,7 +105,7 @@
         "coverage_start": "2018-01-01",
         "coverage_end": "2023-09-29",
         "n_obs": 1500,
-        "source_note": "SINTÉTICO — escenario «Par cointegrado», semilla 7. log A = 0 + 1·log B + X, con X un OU exacto (λ=0.1, μ=0, σ=0.01, X₀=0); log B es un paseo aleatorio (deriva 0.0002, volatilidad 0.01). Parámetros: {\"a_drift\": 0.0002, \"a_start_price\": 100.0, \"a_vol\": 0.01, \"alpha\": 0.0, \"b_drift\": 0.0002, \"b_start_price\": 100.0, \"b_vol\": 0.01, \"beta\": 1.0, \"n_obs\": 1500, \"ou_lambda\": 0.1, \"ou_mu\": 0.0, \"ou_sigma\": 0.01, \"rho\": 0.9, \"scenario\": \"cointegrado\", \"seed\": 7, \"start\": \"2018-01-01\", \"x0\": null}",
+        "source_note": "SINTÉTICO — escenario «Par cointegrado», semilla 7; 1.500 sesiones desde el 2018-01-01. log A = α + β · log B + X, con α = 0; β = 1 y X un proceso OU exacto (λ = 0,1; μ = 0; σ = 0,01; X₀ = 0). log B es un paseo aleatorio (precio inicial 100; deriva 0,0002; volatilidad 0,01).",
         "seed": 7
       },
       {
@@ -131,7 +131,7 @@
         "coverage_start": "2018-01-01",
         "coverage_end": "2023-09-29",
         "n_obs": 1500,
-        "source_note": "SINTÉTICO — escenario «Par cointegrado», semilla 7. log A = 0 + 1·log B + X, con X un OU exacto (λ=0.1, μ=0, σ=0.01, X₀=0); log B es un paseo aleatorio (deriva 0.0002, volatilidad 0.01). Parámetros: {\"a_drift\": 0.0002, \"a_start_price\": 100.0, \"a_vol\": 0.01, \"alpha\": 0.0, \"b_drift\": 0.0002, \"b_start_price\": 100.0, \"b_vol\": 0.01, \"beta\": 1.0, \"n_obs\": 1500, \"ou_lambda\": 0.1, \"ou_mu\": 0.0, \"ou_sigma\": 0.01, \"rho\": 0.9, \"scenario\": \"cointegrado\", \"seed\": 7, \"start\": \"2018-01-01\", \"x0\": null}",
+        "source_note": "SINTÉTICO — escenario «Par cointegrado», semilla 7; 1.500 sesiones desde el 2018-01-01. log A = α + β · log B + X, con α = 0; β = 1 y X un proceso OU exacto (λ = 0,1; μ = 0; σ = 0,01; X₀ = 0). log B es un paseo aleatorio (precio inicial 100; deriva 0,0002; volatilidad 0,01).",
         "seed": 7
       }
     ],
@@ -567,7 +567,7 @@
       "units": "log-puntos (≈ fracción; 0,01 ≈ 1 %)",
       "interpretation": "β ≈ elasticidad: un 1 % en SINT-U99E3B79F-B se asocia con un 1,0035 % en SINT-U99E3B79F-A (relación promedio estimada en la muestra de formación). El spread es log(SINT-U99E3B79F-A) − α − β·log(SINT-U99E3B79F-B), en log-puntos (0,01 ≈ 1 %).",
       "warnings": [
-        "Con series cointegradas, los errores estándar y el R² de MCO no son válidos para la inferencia convencional: el estimador de β converge más rápido de lo habitual (superconsistencia) y los errores estándar usuales no lo describen bien. Un R² alto no prueba que la relación sea real ni estable. Se muestran solo como referencia descriptiva; la evidencia de cointegración la da la prueba de Engle–Granger."
+        "Con precios (o log-precios) no estacionarios, I(1), los errores estándar, los estadísticos t y el R² de MCO no son válidos para la inferencia convencional, estén o no cointegradas las series. Si no lo están, la regresión puede ser espuria: R² alto y β «significativo» sin relación real. Si lo están, β converge más rápido de lo habitual (superconsistencia) y los errores estándar usuales no lo describen bien. Se muestran solo como referencia descriptiva; la evidencia de cointegración la da la prueba de Engle–Granger."
       ]
     },
     "ou": {
@@ -841,7 +841,7 @@
     "correlation_train": 0.7078584194351458,
     "warnings": [
       "Datos SINTÉTICOS: el par fue generado por el laboratorio con parámetros conocidos; no son precios históricos.",
-      "Con series cointegradas, los errores estándar y el R² de MCO no son válidos para la inferencia convencional: el estimador de β converge más rápido de lo habitual (superconsistencia) y los errores estándar usuales no lo describen bien. Un R² alto no prueba que la relación sea real ni estable. Se muestran solo como referencia descriptiva; la evidencia de cointegración la da la prueba de Engle–Granger.",
+      "Con precios (o log-precios) no estacionarios, I(1), los errores estándar, los estadísticos t y el R² de MCO no son válidos para la inferencia convencional, estén o no cointegradas las series. Si no lo están, la regresión puede ser espuria: R² alto y β «significativo» sin relación real. Si lo están, β converge más rápido de lo habitual (superconsistencia) y los errores estándar usuales no lo describen bien. Se muestran solo como referencia descriptiva; la evidencia de cointegración la da la prueba de Engle–Granger.",
       "Las bandas y los intervalos usan λ, μ y σ estimados como si fueran exactos: no incluyen la incertidumbre de los parámetros (no incluida en esta versión), así que son más estrechos de lo que deberían.",
       "μ es la referencia estadística del modelo estimada en formación, no un valor justo ni un objetivo de precio."
     ],

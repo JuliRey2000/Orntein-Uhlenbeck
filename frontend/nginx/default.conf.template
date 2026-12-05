@@ -4,7 +4,15 @@
 # sustituyendo SOLO las variables que empiezan por MRLAB_ (NGINX_ENVSUBST_FILTER):
 #   ${MRLAB_API_UPSTREAM}    API del laboratorio (por defecto http://backend:8000; sin ruta)
 #   ${MRLAB_NGINX_MAX_BODY}  límite de cuerpo: MRLAB_MAX_UPLOAD_MB + 1 MB (05-mrlab.envsh)
+#   ${MRLAB_NGINX_RESOLVER}  servidor DNS del contenedor (05-mrlab.envsh; en la red de
+#                            docker compose, 127.0.0.11)
 # Las variables propias de nginx ($http_host, $uri…) no se tocan.
+#
+# El nombre de la API se resuelve en CADA petición (decisión G105): `proxy_pass` lleva una
+# variable y `resolver` apunta al DNS del contenedor. Con el nombre fijo, nginx lo resolvía
+# una sola vez al arrancar: si se recreaba solo el backend (otra IP), respondía 503 con los
+# dos servicios «healthy», y si arrancaba con el backend parado, ni siquiera arrancaba
+# («host not found in upstream»). Sin ruta en la variable, la URI original pasa tal cual.
 
 server {
     listen 8080;
@@ -29,6 +37,11 @@ server {
 
     include /etc/nginx/snippets/seguridad.conf;
 
+    # DNS para resolver la API en cada petición (G105); la respuesta vale 10 s.
+    resolver ${MRLAB_NGINX_RESOLVER} valid=10s ipv6=off;
+    resolver_timeout 5s;
+    set $mrlab_api "${MRLAB_API_UPSTREAM}";
+
     # Errores que genera el propio nginx, con el formato de error de la API (en español).
     error_page 413 = @demasiado_grande;
 
@@ -43,7 +56,7 @@ server {
     # API comprueba el nombre (MRLAB_ALLOWED_HOSTS, F43) y acepta la petición como de mismo
     # origen porque Origin = http://<Host> (F29), igual que el proxy de Vite en desarrollo.
     location /api/ {
-        proxy_pass ${MRLAB_API_UPSTREAM};
+        proxy_pass $mrlab_api;
         proxy_http_version 1.1;
         proxy_set_header Host $http_host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -61,7 +74,7 @@ server {
 
     # Documentación interactiva de la API (Swagger UI servido por la API, sin internet).
     location ~ ^/(docs|redoc|openapi\.json)$ {
-        proxy_pass ${MRLAB_API_UPSTREAM};
+        proxy_pass $mrlab_api;
         proxy_http_version 1.1;
         proxy_set_header Host $http_host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -69,7 +82,7 @@ server {
         error_page 502 503 504 = @api_no_disponible;
     }
     location /static/swagger-ui/ {
-        proxy_pass ${MRLAB_API_UPSTREAM};
+        proxy_pass $mrlab_api;
         proxy_http_version 1.1;
         proxy_set_header Host $http_host;
         error_page 502 503 504 = @api_no_disponible;
@@ -86,6 +99,9 @@ server {
     # recargar. Cualquier ruta desconocida devuelve la aplicación (las pestañas van en el #).
     location / {
         include /etc/nginx/snippets/seguridad.conf;
+        # CSP de la aplicación (G104): la misma que `vite preview` (vite.config.ts), con la
+        # que make e2e recorre el flujo completo, informe en blob: incluido.
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" always;
         add_header Cache-Control "no-cache" always;
         try_files $uri $uri/ /index.html;
     }
