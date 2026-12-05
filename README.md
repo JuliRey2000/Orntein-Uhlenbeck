@@ -129,7 +129,8 @@ cd Orntein-Uhlenbeck
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-pip install -e "backend[api,dev]"
+pip install -r backend/requirements-dev.lock
+pip install -e backend --no-deps
 ```
 
 **Windows (PowerShell):**
@@ -140,7 +141,8 @@ cd Orntein-Uhlenbeck
 py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-pip install -e "backend[api,dev]"
+pip install -r backend/requirements-dev.lock
+pip install -e backend --no-deps
 ```
 
 Si PowerShell no permite ejecutar `Activate.ps1`, habilítalo solo para esa
@@ -148,14 +150,23 @@ ventana con `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` y vuelv
 a activarlo.
 
 Con `make` disponible y el entorno virtual activado, `make install` hace la misma
-instalación (`pip install -e "backend[api,dev]"`). El extra `api` instala FastAPI,
-uvicorn y lo necesario para la API; las pruebas de la API lo necesitan.
+instalación. Las versiones de todas las dependencias están fijadas en
+`backend/requirements.lock` (backend y API) y `backend/requirements-dev.lock` (además,
+pruebas y lint): otra versión de numpy, pandas o statsmodels puede cambiar resultados
+numéricos y los bytes de la exportación, así que fijarlas es parte de la reproducibilidad.
+
+**Actualizar dependencias** (solo cuando se quiera, a propósito): en un entorno virtual
+nuevo, `pip install -e "backend[api]"` y `pip freeze --exclude-editable` →
+`backend/requirements.lock`; después `pip install -e "backend[api,dev]"` y las líneas
+nuevas → `backend/requirements-dev.lock` (conserva el marcador de plataforma de
+`uvloop`, que no existe en Windows). Luego `make test` y `make openapi`, y confirma los
+cambios juntos.
 
 ### Comandos de make
 
 | Comando | Qué hace | Equivalente sin make |
 |---|---|---|
-| `make install` | Instala el paquete con la API y las dependencias de desarrollo | `pip install -e "backend[api,dev]"` |
+| `make install` | Instala las versiones fijadas y el paquete en modo editable | `pip install -r backend/requirements-dev.lock` y `pip install -e backend --no-deps` |
 | `make test` | Ejecuta todas las pruebas | `cd backend` y luego `python -m pytest` |
 | `make test-fast` | Ejecuta las pruebas sin las marcadas como lentas | `cd backend` y luego `python -m pytest -m "not slow"` |
 | `make demo` | Ejecuta la demo con el par sintético (sin internet) | `python examples/demo_ko_pep.py` |

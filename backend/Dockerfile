@@ -33,10 +33,12 @@ RUN groupadd --system --gid "${MRLAB_GID}" mrlab \
     && useradd --system --uid "${MRLAB_UID}" --gid mrlab --home-dir /app \
        --shell /usr/sbin/nologin mrlab
 
-# Paquete y dependencias de la API (sin las de desarrollo).
+# Dependencias con versiones fijadas (reproducibilidad), luego el paquete sin resolver de nuevo.
+COPY requirements.lock ./
+RUN pip install -r requirements.lock
 COPY pyproject.toml ./
 COPY src ./src
-RUN pip install ".[api]" && rm -rf ./src ./build
+RUN pip install --no-deps . && rm -rf ./src ./build
 
 # Registro de proveedores (fuera del paquete instalado; ver MRLAB_PROVIDERS_FILE).
 COPY providers.toml ./providers.toml

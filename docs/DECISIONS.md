@@ -1570,3 +1570,18 @@ el responsable del proyecto.
   marcaba `cancel_requested` sobre un trabajo ya completado y el DELETE respondía
   200 en lugar de 409 `TRABAJO_YA_TERMINADO`.
 - **Fecha:** 2026-10-10
+
+### F23 — Versiones de las dependencias fijadas
+- **Decisión:** todas las dependencias del backend se instalan desde
+  `backend/requirements.lock` (backend y API) y `backend/requirements-dev.lock`
+  (además, pruebas y lint), generados con `pip freeze` en un entorno limpio. `make install`
+  y la imagen Docker instalan primero esos archivos y luego el paquete con `--no-deps`.
+  `uvloop` lleva un marcador de plataforma porque no existe en Windows.
+  `pyproject.toml` conserva rangos mínimos para quien use el paquete como librería.
+- **Alternativas:** solo rangos en `pyproject.toml`; pip-tools o uv con hashes.
+- **Justificación:** al reconstruir el entorno, una versión nueva de FastAPI cambió el
+  esquema OpenAPI versionado, y la prueba que lo vigila falló sin ningún cambio en el
+  código. Lo mismo puede pasar con numpy, pandas o statsmodels en los resultados numéricos y
+  en los bytes de la exportación, que la sección 15 exige idénticos. `pip freeze` no añade
+  herramientas nuevas; pip-tools o uv pueden adoptarse después sin cambiar el formato.
+- **Fecha:** 2026-12-05

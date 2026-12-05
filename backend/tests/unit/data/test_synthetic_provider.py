@@ -62,7 +62,7 @@ def test_series_are_always_labelled_synthetic(scenario):
         assert s.meta.asset.currency == "USD" and s.meta.asset.asset_class == AssetClass.EQUITY
         assert s.meta.provider == "synthetic"
         idx = s.data.index
-        assert len(idx) == 300 and (idx.dayofweek < 5).all() and idx.is_unique
+        assert len(idx) == 300 and (idx.day_of_week < 5).all() and idx.is_unique
         assert idx.name == "date" and (s.close > 0).all()
 
 

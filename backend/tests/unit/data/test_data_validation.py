@@ -355,7 +355,7 @@ def test_mixed_crypto_equity_pair_uses_only_exchange_days():
 
     assert report.calendar == aligned.calendar == CalendarType.MIXED
     idx = aligned.prices.index
-    assert (idx.dayofweek < 5).all()  # fines de semana cripto descartados
+    assert (idx.day_of_week < 5).all()  # fines de semana cripto descartados
     assert set(idx) == set(exchange_days)  # solo días de bolsa (intersección)
     assert pd.Timestamp("2020-01-15") not in set(idx)  # el festivo no se rellena con el dato cripto
     # sin relleno: cada precio es exactamente el de su propia fecha
@@ -381,7 +381,7 @@ def test_two_crypto_series_keep_seven_day_calendar():
     b = make_series(walk(900, 2), symbol="ETH-USD", dates=days, asset_class=AssetClass.CRYPTO)
     report, aligned = validate_pair(a, b)
     assert report.calendar == CalendarType.CRYPTO_7D
-    assert (aligned.prices.index.dayofweek >= 5).any()
+    assert (aligned.prices.index.day_of_week >= 5).any()
     assert "DESFASE_CIERRE_CRIPTO" not in codes(report.issues)
 
 

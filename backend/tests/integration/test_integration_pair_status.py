@@ -618,7 +618,7 @@ def test_crypto_pair_with_exchange_proxy_uses_mixed_calendar():
     log_a, log_b = cointegrated_log_prices(n=n, seed=11, lam=0.12, sigma=0.012)
     eth = make_series(np.exp(log_a), symbol="ETH-USD", asset_class=AssetClass.CRYPTO, freq="D")
     btc = make_series(np.exp(log_b), symbol="BTC-USD", asset_class=AssetClass.CRYPTO, freq="D")
-    weekdays = btc.data["close"][btc.data.index.dayofweek < 5] * 0.001
+    weekdays = btc.data["close"][btc.data.index.day_of_week < 5] * 0.001
     etf = make_series(
         weekdays.to_numpy(), symbol="BTCETF", asset_class=AssetClass.ETF, dates=weekdays.index
     )
@@ -632,7 +632,7 @@ def test_crypto_pair_with_exchange_proxy_uses_mixed_calendar():
     assert an.ou.time_unit == "día de negociación"
     assert "DESFASE_CIERRE_CRIPTO" in [i.code for i in an.validation.issues]
     assert any("Calendario efectivo mixto" in w for w in an.warnings)
-    assert (an.exec_prices.index.dayofweek < 5).all()
+    assert (an.exec_prices.index.day_of_week < 5).all()
 
     result = run_pair(
         stub_config(("ETH-USD", "BTC-USD"), exec_b="BTCETF"), StubData([eth, btc, etf])

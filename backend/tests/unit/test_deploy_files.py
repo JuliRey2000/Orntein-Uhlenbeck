@@ -57,7 +57,10 @@ def test_dockerfile_base_user_and_command():
     words = [w for w, _ in steps]
     assert any(w == "ARG" and r.startswith("GIT_COMMIT") for w, r in steps)
     assert _env_assignments(text)["GIT_COMMIT"] == "${GIT_COMMIT}"
-    assert any(w == "RUN" and 'pip install ".[api]"' in r for w, r in steps)
+    # Dependencias con versiones fijadas y el paquete sin volver a resolverlas (reproducibilidad).
+    assert any(w == "COPY" and r.startswith("requirements.lock") for w, r in steps)
+    assert any(w == "RUN" and "pip install -r requirements.lock" in r for w, r in steps)
+    assert any(w == "RUN" and "pip install --no-deps ." in r for w, r in steps)
     # Usuario sin privilegios, fijado después de instalar y antes de arrancar.
     user = [r for w, r in steps if w == "USER"]
     assert user and user[-1] not in ("root", "0")
@@ -129,3 +132,36 @@ def test_makefile_targets():
     assert "--host $(HOST) --port $(PORT)" in dev.group(0)
     assert re.search(r"^HOST \?= 127\.0\.0\.1$", text, flags=re.M)
     assert re.search(r"^PORT \?= 8000$", text, flags=re.M)
+
+
+def test_lock_files_pin_every_dependency_and_the_numeric_stack():
+    """Los resultados numéricos y los bytes exportados dependen de estas versiones."""
+    lock = (DOCKERFILE.parent / "requirements.lock").read_text(encoding="utf-8")
+    dev = (DOCKERFILE.parent / "requirements-dev.lock").read_text(encoding="utf-8")
+    pins = {}
+    for line in lock.splitlines():
+        line = line.split(";")[0].strip()
+        if line and not line.startswith("#"):
+            name, sep, version = line.partition("==")
+            assert sep and version, f"dependencia sin versión fija: {line!r}"
+            pins[name.lower()] = version
+    for name in (
+        "numpy",
+        "pandas",
+        "scipy",
+        "statsmodels",
+        "pyarrow",
+        "pydantic",
+        "fastapi",
+        "yfinance",
+    ):
+        assert name in pins, f"falta fijar {name}"
+    assert "-r requirements.lock" in dev
+    assert all(
+        "==" in line
+        for line in dev.splitlines()
+        if line.strip() and not line.startswith(("#", "-r"))
+    )
+    # uvloop no existe en Windows: su línea debe llevar el marcador de plataforma.
+    uvloop = [line for line in lock.splitlines() if line.lower().startswith("uvloop==")]
+    assert not uvloop or 'sys_platform != "win32"' in uvloop[0]

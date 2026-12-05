@@ -77,7 +77,7 @@ def test_crypto_and_equity_returns_on_common_dates() -> None:
     crypto = pd.Series(
         30000 * np.exp(np.cumsum(rng.normal(0, 0.03, len(days)))), index=days, name="BTC-USD"
     )
-    bdays = days[days.dayofweek < 5]  # bolsa: lunes a viernes
+    bdays = days[days.day_of_week < 5]  # bolsa: lunes a viernes
     equity = pd.Series(
         400 * np.exp(np.cumsum(rng.normal(0, 0.01, len(bdays)))), index=bdays, name="SPY"
     )
@@ -89,7 +89,7 @@ def test_crypto_and_equity_returns_on_common_dates() -> None:
 
     # El rendimiento cripto del lunes incluye el fin de semana: ln(P_lunes / P_viernes).
     crypto_on_bdays = np.log(crypto.reindex(bdays)).diff().dropna()
-    monday = crypto_on_bdays.index[crypto_on_bdays.index.dayofweek == 0][0]
+    monday = crypto_on_bdays.index[crypto_on_bdays.index.day_of_week == 0][0]
     friday = monday - pd.Timedelta(days=3)
     assert crypto_on_bdays[monday] == pytest.approx(
         np.log(crypto[monday] / crypto[friday]), rel=1e-12
@@ -130,7 +130,7 @@ def test_rolling_correlation_has_no_lookahead() -> None:
 def test_rolling_correlation_aligns_mixed_calendars() -> None:
     rng = np.random.default_rng(5)
     days = pd.date_range("2022-01-01", periods=200, freq="D")
-    bdays = days[days.dayofweek < 5]
+    bdays = days[days.day_of_week < 5]
     a = pd.Series(100 * np.exp(np.cumsum(rng.normal(0, 0.02, len(days)))), index=days)
     b = pd.Series(50 * np.exp(np.cumsum(rng.normal(0, 0.01, len(bdays)))), index=bdays)
     roll = rolling_correlation(a, b, window=20)

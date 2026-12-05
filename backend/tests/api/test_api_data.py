@@ -553,13 +553,13 @@ def test_series_returns_cached_prices_without_filling_dates(client, fake_yahoo: 
     calls = len(fake_yahoo.calls)
     ko = client.get("/api/data/series", params={"snapshot_id": meta[1]["snapshot_id"]}).json()
     dates = pd.DatetimeIndex(ko["close"]["dates"])
-    assert (dates.dayofweek < 5).all()  # bolsa: nunca se añaden fines de semana
+    assert (dates.day_of_week < 5).all()  # bolsa: nunca se añaden fines de semana
     assert len(dates) == meta[1]["n_obs"]
     assert ko["meta"]["asset"]["symbol"] == "KO"
     assert ko["synthetic"] is False
     assert ko["disclaimer"] == DISCLAIMER
     btc = client.get("/api/data/series", params={"snapshot_id": meta[0]["snapshot_id"]}).json()
-    assert (pd.DatetimeIndex(btc["close"]["dates"]).dayofweek >= 5).any()  # cripto: 7 días
+    assert (pd.DatetimeIndex(btc["close"]["dates"]).day_of_week >= 5).any()  # cripto: 7 días
     trimmed = client.get(
         "/api/data/series",
         params={"snapshot_id": meta[1]["snapshot_id"], "start": "2018-01-01", "end": "2018-01-31"},

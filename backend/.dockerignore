@@ -1,4 +1,4 @@
-# Contexto de la imagen del backend: solo pyproject.toml, src/ y providers.toml.
+# Contexto de la imagen del backend: solo requirements.lock, pyproject.toml, src/ y providers.toml.
 **/__pycache__
 **/*.py[cod]
 *.egg-info

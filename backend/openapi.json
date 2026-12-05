@@ -3688,6 +3688,7 @@
         "properties": {
           "file": {
             "type": "string",
+            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File",
             "description": "Archivo CSV (UTF-8 o Windows-1252; fechas AAAA-MM-DD)."
@@ -7276,6 +7277,7 @@
         "properties": {
           "file": {
             "type": "string",
+            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File",
             "description": "run_config.json exportado por el laboratorio (con o sin prefijo SINTETICO_)."
@@ -7298,6 +7300,7 @@
         "properties": {
           "file": {
             "type": "string",
+            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File",
             "description": "run_config.json exportado por el laboratorio (con o sin prefijo SINTETICO_)."

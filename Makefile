@@ -11,7 +11,7 @@ GIT_COMMIT ?= $(shell git rev-parse HEAD 2>/dev/null)
 	docker-config docker-up docker-down
 
 help:
-	@echo "make install        Instala el paquete con la API y las dependencias de desarrollo (con el venv activo)"
+	@echo "make install        Instala las versiones fijadas (requirements*.lock) y el paquete (con el venv activo)"
 	@echo "make test           Ejecuta todas las pruebas (incluidas las lentas)"
 	@echo "make test-fast      Ejecuta las pruebas sin las marcadas como lentas"
 	@echo "make lint           Revisa el estilo con ruff (reglas y formato)"
@@ -27,7 +27,8 @@ help:
 	@echo "make docker-down    Detiene los contenedores"
 
 install:
-	$(PYTHON) -m pip install -e "backend[api,dev]"
+	$(PYTHON) -m pip install -r backend/requirements-dev.lock
+	$(PYTHON) -m pip install -e backend --no-deps
 
 test:
 	cd backend && $(PYTHON) -m pytest
