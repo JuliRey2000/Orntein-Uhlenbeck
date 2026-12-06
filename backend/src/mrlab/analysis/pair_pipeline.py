@@ -108,14 +108,37 @@ Precisiones de la implementación:
   (4) y ``MAX_FAMILY_PVALUES`` (870 = 2 × 435 pares de 30 series), valores en [0, 1] y
   ``ranking_hash`` de 64 caracteres hexadecimales; si no, ConfigError
   ``CONFIGURACION_ANALISIS_INVALIDA``. Con ``None`` el campo no entra en el hash ni en
-  ``run_config.json`` (H10). Aquí solo están el tipo y la validación; su uso en el análisis
-  corresponde al pipeline de la fase 4.
+  ``run_config.json`` (H10). ``analyze_pair`` la usa como familia de la corrección si no recibe
+  ``family_pvalues``; si sus dos primeros p-values no son los de este par (tolerancia relativa
+  1e-9, la de ``eg_decision``) → ConfigError ``FAMILIA_FDR_NO_COINCIDE``. Si el par queda ⛔
+  antes de Engle–Granger, la familia no se aplica (no hay p-values propios).
+
+Fase 4 (decisiones H2, H3, H11, H26 y H27):
+- ``analyze_pair(…, cut_dates=CutDates(train_end, validation_end))``: la división se construye
+  con ``split_from_cut_dates`` sobre el índice alineado FINAL del par (tras la intersección con
+  los ejecutables) y se verifica con ``check_frozen_split``. Es excluyente con
+  ``frozen_split``: las dos a la vez → ConfigError ``DIVISION_INCOHERENTE``.
+- Con ``frozen_split`` o ``cut_dates``, ``validate_pair`` recibe ``train_end`` y cuenta las
+  fechas alineadas ≤ ``train_end`` (H26) en lugar de ``floor(n·train)``.
+- ``pair_final_index(a, b, exec_a, exec_b)``: solo las fechas del índice alineado final, con el
+  mismo código de alineación que ``analyze_pair`` (``align_pair`` + ``_align_with_exec``).
+- ``apply_evidence_family(analysis, family_pvalues)``: re-decide SOLO la evidencia con otra
+  familia a partir de las listas crudas que recibió ``_finish`` (guardadas en ``PairAnalysis``:
+  ``_status_causes``, ``_discards``, ``_warnings_base`` y las razones tardías de
+  ``add_discard_reasons``). Da lo mismo, campo a campo, que ``analyze_pair(…,
+  family_pvalues=…)``: la dirección se elige con el p sin ajustar y BH es monótono, y el OU usa
+  el p sin ajustar (O7), así que ni la dirección ni el OU cambian.
+- ``integration_cache`` (``IntegrationCache``, H11) reutiliza ``integration_tests`` de un activo
+  cuando su serie de formación es idéntica (mismas fechas y valores): mismo resultado que sin
+  caché. ``defer_ou_stability=True`` omite ``rolling_ou_stability`` (solo diagnóstico, no cambia
+  estado ni causas); ``complete_ou_stability`` la calcula después con los mismos argumentos.
 """
 
 from __future__ import annotations
 
+import hashlib
 import math
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from dataclasses import replace as dc_replace
 from enum import StrEnum
@@ -125,19 +148,23 @@ import pandas as pd
 from pydantic import BaseModel, Field, model_validator
 
 from mrlab.backtest.split import (
+    CutDates,
     SampleSplit,
     SplitConfig,
     check_frozen_split,
     compute_split,
     segment_slice,
+    split_from_cut_dates,
 )
 from mrlab.data.calendar import CLOSE_TIME_MISMATCH_WARNING, calendar_type, time_unit_label
 from mrlab.data.validation import (
     EXECUTABLE_ISSUE_KEY,
     AlignedPair,
+    SeriesValidation,
     Severity,
     ValidationIssue,
     ValidationReport,
+    align_pair,
     clean_series,
     format_dates,
     format_int,
@@ -171,6 +198,7 @@ from mrlab.model.ou import (
 )
 from mrlab.model.spread import HedgeFit, compute_spread, fit_hedge_ratio, transform
 from mrlab.stats.cointegration import (
+    DIRECTION_ORDER,
     Direction,
     EGDecision,
     EGResult,
@@ -252,6 +280,17 @@ STRATEGY_BLOCKING_CODES = frozenset(
         "EJECUTABLES_IDENTICOS",
     }
 )
+
+#: Códigos de la causa de evidencia de Engle–Granger (``_evidence_cause``): lo único del estado
+#: que depende de la familia de la corrección (decisión H2).
+EVIDENCE_CAUSE_CODES = frozenset(
+    {"EVIDENCIA_COINTEGRACION", "EVIDENCIA_INSUFICIENTE", "EG_NO_FIABLE"}
+)
+
+#: Tolerancias con que la familia debe contener los p-values propios del par (las de
+#: ``eg_decision``): los p viajan en JSON con repr de ida y vuelta.
+FAMILY_RTOL = 1e-9
+FAMILY_ATOL = 1e-12
 
 #: Precios ejecutables con desviación de ln(Pa/Pb) menor que esta fracción de la escala de los
 #: log-precios: son la misma serie salvo escala (misma tolerancia que el spread en ``fit_ou``).
@@ -475,6 +514,17 @@ class PairAnalysis:
     exec_symbol_b: str | None = None
     #: Por qué el resultado es solo ilustrativo (estado no ✅ y razones de descarte).
     illustrative_reasons: list[str] = field(default_factory=list)
+    # Listas crudas que recibió ``_finish`` (decisión H2): ``apply_evidence_family`` re-decide la
+    # evidencia con otra familia sin repetir el análisis. Causas con estado SIN la causa de
+    # evidencia, descartes y avisos antes del banner; ``_late_discards``, las razones añadidas
+    # después con ``add_discard_reasons``.
+    _status_causes: list[Cause] = field(default_factory=list, repr=False)
+    _discards: list[Cause] = field(default_factory=list, repr=False)
+    _warnings_base: list[str] = field(default_factory=list, repr=False)
+    _late_discards: list[Cause] = field(default_factory=list, repr=False)
+    # Estabilidad del OU aplazada (``defer_ou_stability``) y la escala con que se calcula.
+    _ou_stability_deferred: bool = field(default=False, repr=False)
+    _ou_scale: float | None = field(default=None, repr=False)
 
     @property
     def dependent_symbol(self) -> str | None:
@@ -500,6 +550,60 @@ class PairAnalysis:
             return ILLUSTRATIVE_BANNER
         label = "Motivo" if len(self.illustrative_reasons) == 1 else "Motivos"
         return f"{ILLUSTRATIVE_BANNER} {label}: " + " ".join(self.illustrative_reasons)
+
+
+class IntegrationCache:
+    """Caché de ``integration_tests`` por activo para analizar muchos pares (decisión H11).
+
+    La clave es el símbolo, el tipo de spread, el nivel α, los rezagos máximos y un resumen
+    SHA-256 de las fechas y los valores EXACTOS de la serie de formación transformada: solo hay
+    acierto si la formación es idéntica, así que el resultado es el mismo que sin caché por
+    construcción (no depende de que la instantánea se llame igual). Un activo que aparece en 29
+    pares con la misma formación se prueba una vez. Pensada para un solo hilo (un trabajo de
+    ranking); los resultados se comparten entre los análisis, que no los modifican.
+    """
+
+    def __init__(self) -> None:
+        self._results: dict[tuple, IntegrationResult] = {}
+        self.hits = 0
+        self.misses = 0
+
+    def __len__(self) -> int:
+        return len(self._results)
+
+    @staticmethod
+    def key(
+        series: pd.Series, symbol: str, *, spread_type: SpreadType, alpha: float, maxlag: int
+    ) -> tuple:
+        """Clave de la caché: identidad del activo, parámetros y huella de fechas y valores."""
+        index = pd.DatetimeIndex(series.index)
+        values = np.ascontiguousarray(series.to_numpy(dtype=float))
+        dates = np.ascontiguousarray(index.asi8)
+        digest = hashlib.sha256(dates.tobytes() + values.tobytes()).hexdigest()
+        return (
+            symbol,
+            SpreadType(spread_type).value,
+            float(alpha),
+            int(maxlag),
+            str(index.dtype),
+            len(values),
+            digest,
+        )
+
+    def integration(
+        self, series: pd.Series, symbol: str, *, spread_type: SpreadType, alpha: float, maxlag: int
+    ) -> IntegrationResult:
+        """``integration_tests(series, symbol, alpha=alpha, maxlag=maxlag)``, reutilizado si la
+        misma serie de formación ya se probó con los mismos parámetros."""
+        key = self.key(series, symbol, spread_type=spread_type, alpha=alpha, maxlag=maxlag)
+        cached = self._results.get(key)
+        if cached is not None:
+            self.hits += 1
+            return cached
+        self.misses += 1
+        result = integration_tests(series, symbol, alpha=alpha, maxlag=maxlag)
+        self._results[key] = result
+        return result
 
 
 # --------------------------------------------------------------------------- formato
@@ -710,6 +814,56 @@ def _exec_issue(issue: ValidationIssue, exec_symbol: str, analysis_symbol: str) 
     )
 
 
+@dataclass(frozen=True)
+class _ExecLeg:
+    """Instrumento ejecutable de una pierna, limpio (ver ``_align_with_exec``)."""
+
+    close: pd.Series  # cierres limpios (sin rellenar)
+    report: SeriesValidation  # incidencias de su limpieza
+
+
+def _align_with_exec(
+    index: pd.DatetimeIndex, execs: tuple[PriceSeries | None, PriceSeries | None]
+) -> tuple[pd.DatetimeIndex, dict[str, _ExecLeg]]:
+    """Fechas comunes del par con sus instrumentos ejecutables (decisión H3).
+
+    Es el código de alineación que comparten ``analyze_pair`` (vía ``_executable_prices``) y
+    ``pair_final_index``: cada ejecutable se limpia con ``clean_series`` (duplicados, faltantes y
+    desorden; nunca se rellena) y su índice se interseca con ``index``, pierna a pierna (primero
+    A y después B). Devuelve el índice final y, por pierna con ejecutable, sus cierres limpios y
+    el informe de su limpieza.
+    """
+    legs: dict[str, _ExecLeg] = {}
+    for leg, exec_series in zip(("a", "b"), execs, strict=True):
+        if exec_series is None:
+            continue
+        clean, report = clean_series(exec_series)
+        close = clean.data["close"].astype(float)
+        index = index.intersection(close.index)
+        legs[leg] = _ExecLeg(close=close, report=report)
+    return index, legs
+
+
+def pair_final_index(
+    a: PriceSeries,
+    b: PriceSeries,
+    exec_a: PriceSeries | None = None,
+    exec_b: PriceSeries | None = None,
+) -> pd.DatetimeIndex:
+    """Fechas del índice alineado final de un par, sin analizarlo (decisión H3).
+
+    A ∩ B (limpias, como ``validate_pair``) ∩ los instrumentos ejecutables (limpios), con el
+    mismo código que ``analyze_pair`` (``align_pair`` y ``_align_with_exec``): coincide con
+    ``analyze_pair(a, b, exec_a=…, exec_b=…).aligned.prices.index`` siempre que el par no quede
+    bloqueado antes de alinear los ejecutables (mismo activo, moneda o validación). Solo devuelve
+    fechas: sirve para construir con ``split_from_cut_dates`` la división completa de un par
+    (ranking) o el rango de un avance por ventanas sin analizar la muestra completa (H27).
+    """
+    aligned = align_pair(a, b)
+    index, _ = _align_with_exec(aligned.prices.index, (exec_a, exec_b))
+    return index
+
+
 def _executable_prices(
     aligned: AlignedPair,
     series: tuple[PriceSeries, PriceSeries],
@@ -727,7 +881,7 @@ def _executable_prices(
     """
     prices = aligned.prices
     columns: dict[str, pd.Series] = {"a": prices["a"], "b": prices["b"]}
-    index = prices.index
+    index, exec_legs = _align_with_exec(prices.index, execs)
     exec_symbols: list[str | None] = []
     issues: list[ValidationIssue] = []
     classes = [s.meta.asset.asset_class for s in series]
@@ -745,8 +899,10 @@ def _executable_prices(
         exec_asset = exec_series.meta.asset
         exec_symbols.append(exec_series.symbol)
         classes.append(exec_asset.asset_class)
-        clean, report = clean_series(exec_series)
-        issues.extend(_exec_issue(i, exec_series.symbol, asset.symbol) for i in report.issues)
+        cleaned = exec_legs[leg]
+        issues.extend(
+            _exec_issue(i, exec_series.symbol, asset.symbol) for i in cleaned.report.issues
+        )
         if _is_non_executable(exec_series):
             discards.append(
                 Cause(
@@ -791,9 +947,7 @@ def _executable_prices(
             "provienen de instrumentos distintos (riesgo de base; por ejemplo, un índice de precios "
             "no incluye dividendos y un ETF ajustado sí)."
         )
-        close = clean.data["close"].astype(float)
-        index = index.intersection(close.index)
-        columns[leg] = close
+        columns[leg] = cleaned.close
 
     dropped = len(prices.index) - len(index)
     if dropped:
@@ -1075,6 +1229,45 @@ def _train_correlation(train: pd.DataFrame) -> float | None:
     return float(corr) if np.isfinite(corr) else None
 
 
+def _fmt_pvalues(values: Iterable[float]) -> str:
+    return "[" + "; ".join(f"{float(v):.6g}".replace(".", ",") for v in values) + "]"
+
+
+def _check_family(
+    results: dict[Direction, EGResult], family: Sequence[float], *, from_config: bool
+) -> None:
+    """La familia debe empezar por los p-values de ESTE par en el orden [A sobre B, B sobre A]
+    (decisión H9); si no → ConfigError ``FAMILIA_FDR_NO_COINCIDE``."""
+    own = [float(results[d].pvalue) for d in DIRECTION_ORDER]
+    head = [float(p) for p in family[:2]]
+    if len(family) >= 2 and np.allclose(head, own, rtol=FAMILY_RTOL, atol=FAMILY_ATOL):
+        return
+    if from_config:
+        message = (
+            "La familia del ranking («analysis.fdr_family») no corresponde a este par con estos "
+            f"datos: sus dos primeros p-values son {_fmt_pvalues(head)} y Engle–Granger da "
+            f"{_fmt_pvalues(own)} en formación (A sobre B, B sobre A). Puede que hayan cambiado "
+            "los datos, la división, la configuración del análisis o el orden de las piernas. "
+            "Quita la familia (fdr_family = null) para analizar el par con su familia propia "
+            "(m = 2) o vuelve a abrirlo desde el ranking."
+        )
+    else:
+        message = (
+            "La familia de p-values (family_pvalues) debe empezar por los p-values de este par en "
+            f"el orden [A sobre B, B sobre A]: se recibió {_fmt_pvalues(head)} y se esperaba "
+            f"{_fmt_pvalues(own)}."
+        )
+    raise ConfigError(
+        message,
+        code="FAMILIA_FDR_NO_COINCIDE",
+        details={
+            "campo": "analysis.fdr_family" if from_config else "family_pvalues",
+            "recibido": head,
+            "esperado": own,
+        },
+    )
+
+
 # --------------------------------------------------------------------------- análisis
 
 
@@ -1086,12 +1279,44 @@ def analyze_pair(
     exec_a: PriceSeries | None = None,
     exec_b: PriceSeries | None = None,
     frozen_split: SampleSplit | None = None,
-    family_pvalues: list[float] | None = None,
+    family_pvalues: Sequence[float] | None = None,
+    cut_dates: CutDates | None = None,
+    integration_cache: IntegrationCache | None = None,
+    defer_ou_stability: bool = False,
 ) -> PairAnalysis:
+    """Análisis completo de un par (ver el CONTRATO del módulo).
+
+    - ``family_pvalues``: familia de la corrección (p sin ajustar, el par propio en 0 y 1); si es
+      None se usa ``config.fdr_family`` y, si tampoco hay, las 2 direcciones del par (m = 2).
+    - ``cut_dates``: fechas de corte comunes (H3); excluyente con ``frozen_split``.
+    - ``integration_cache``: caché de ``integration_tests`` por activo (H11).
+    - ``defer_ou_stability``: no calcula ``ou_stability`` (ver ``complete_ou_stability``).
+    """
     cfg = config or AnalysisConfig()
+    if frozen_split is not None and cut_dates is not None:
+        raise ConfigError(
+            "No se pueden usar a la vez una división congelada (frozen_split) y fechas de corte "
+            "comunes (cut_dates): la división del par sería ambigua. Usa solo una de las dos.",
+            code="DIVISION_INCOHERENTE",
+            details={"problemas": ["frozen_split y cut_dates a la vez"]},
+        )
+    family_from_config = family_pvalues is None and cfg.fdr_family is not None
+    family: list[float] | None
+    if family_pvalues is not None:
+        family = [float(p) for p in family_pvalues]
+    elif cfg.fdr_family is not None:
+        family = list(cfg.fdr_family.pvalues)
+    else:
+        family = None
     sym_a, sym_b = a.symbol, b.symbol
+    frozen_or_cut = frozen_split if frozen_split is not None else cut_dates
     report, aligned = validate_pair(
-        a, b, cfg.spread_type, min_train_obs=cfg.min_train_obs, train_fraction=cfg.split.train
+        a,
+        b,
+        cfg.spread_type,
+        min_train_obs=cfg.min_train_obs,
+        train_fraction=cfg.split.train,
+        train_end=frozen_or_cut.train_end if frozen_or_cut is not None else None,
     )
     out = PairAnalysis(
         config=cfg,
@@ -1159,9 +1384,37 @@ def analyze_pair(
         )
         return _finish(out, causes, discards, warnings)
     exec_blocking = [c for c in causes if c.status == PairStatus.INSUFFICIENT_DATA]
+    if cut_dates is not None and not (prices.index <= pd.Timestamp(cut_dates.train_end)).any():
+        # Los ejecutables no tienen fechas en la formación común: ⛔ con los números.
+        no_train = Cause(
+            code="DATOS_INSUFICIENTES",
+            status=PairStatus.INSUFFICIENT_DATA,
+            message=(
+                "Datos insuficientes: ninguna fecha común del par y de sus instrumentos "
+                f"ejecutables es anterior o igual al final de la formación "
+                f"({cut_dates.train_end.isoformat()}); se necesitan al menos "
+                f"{format_int(cfg.min_train_obs)} observaciones en formación."
+            ),
+        )
+        causes.append(no_train)
+        out.validation = _report_with_execution(
+            report,
+            execution,
+            warnings,
+            n_train=0,
+            min_train_obs=cfg.min_train_obs,
+            insufficient_message=no_train.message,
+            blocking=exec_blocking,
+        )
+        return _finish(out, causes, discards, warnings)
     if frozen_split is not None:
         check_frozen_split(frozen_split, prices.index)
-    split = frozen_split or compute_split(prices.index, cfg.split)
+        split = frozen_split
+    elif cut_dates is not None:
+        split = split_from_cut_dates(prices.index, cut_dates)
+        check_frozen_split(split, prices.index)  # coherente por construcción (F39)
+    else:
+        split = compute_split(prices.index, cfg.split)
     out.split = split
     train = segment_slice(prices, split, Segment.TRAIN)
     short_train: str | None = None
@@ -1195,7 +1448,19 @@ def analyze_pair(
 
     # 3–5. Pruebas, spread y OU (solo formación para estimar).
     try:
-        _statistics(out, cfg, prices, train, causes, discards, warnings, family_pvalues)
+        _statistics(
+            out,
+            cfg,
+            prices,
+            train,
+            causes,
+            discards,
+            warnings,
+            family=family,
+            family_from_config=family_from_config,
+            integration_cache=integration_cache,
+            defer_ou_stability=defer_ou_stability,
+        )
     except (DataError, AnalysisBlocked) as exc:
         causes.append(
             Cause(
@@ -1215,27 +1480,44 @@ def _statistics(
     causes: list[Cause],
     discards: list[Cause],
     warnings: list[str],
-    family_pvalues: list[float] | None,
+    *,
+    family: list[float] | None,
+    family_from_config: bool,
+    integration_cache: IntegrationCache | None,
+    defer_ou_stability: bool,
 ) -> None:
     sym = {"a": out.symbol_a, "b": out.symbol_b}
     f_train = {leg: transform(train[leg].rename(sym[leg]), cfg.spread_type) for leg in ("a", "b")}
 
-    # Integración de cada serie (decisión E2).
+    # Integración de cada serie (decisión E2), con la caché por activo si se pasa (H11).
     for leg in ("a", "b"):
-        res = integration_tests(f_train[leg], sym[leg], alpha=cfg.alpha_level, maxlag=cfg.maxlag)
+        if integration_cache is None:
+            res = integration_tests(
+                f_train[leg], sym[leg], alpha=cfg.alpha_level, maxlag=cfg.maxlag
+            )
+        else:
+            res = integration_cache.integration(
+                f_train[leg],
+                sym[leg],
+                spread_type=cfg.spread_type,
+                alpha=cfg.alpha_level,
+                maxlag=cfg.maxlag,
+            )
         out.integration[sym[leg]] = res
         if res.classification != "compatible_I1":
             causes.append(_integration_cause(res))
 
     # Engle–Granger en ambas direcciones + FDR + dirección (decisiones E3 y E4).
     results = engle_granger_both(f_train["a"], f_train["b"], sym["a"], sym["b"], maxlag=cfg.maxlag)
+    if family is not None:
+        _check_family(results, family, from_config=family_from_config)
     decision = eg_decision(
         results,
         alpha_level=cfg.alpha_level,
         fdr_q=cfg.fdr_q,
         fdr_method=cfg.fdr_method,
         override=cfg.direction,
-        family_pvalues=family_pvalues,
+        family_pvalues=family,
     )
     out.eg, out.eg_decision = results, decision
     out.eg_p_adjusted = dict(decision.p_adjusted)
@@ -1320,15 +1602,11 @@ def _statistics(
             out.residuals = residual_diagnostics(spread_train, ou)
             if out.residuals.autocorrelation_detected:
                 warnings.append(out.residuals.message)
-            out.ou_stability = rolling_ou_stability(
-                spread_train,
-                cfg.stability_window,
-                cfg.stability_step,
-                time_unit=time_unit,
-                unit_root_alpha=cfg.alpha_level,
-                maxlag=cfg.maxlag,
-                scale=scale_arg,
-            )
+            out._ou_scale = scale_arg
+            if defer_ou_stability:
+                out._ou_stability_deferred = True  # ``complete_ou_stability`` la calcula después
+            else:
+                out.ou_stability = _ou_stability(out, spread_train)
             warnings.extend([PARAMETER_UNCERTAINTY_NOTE, MU_REFERENCE_NOTE])
 
     # Filtro exploratorio de correlación (opcional; nunca es una prueba de cointegración).
@@ -1355,9 +1633,47 @@ def _statistics(
         )
 
 
+def _ou_stability(out: PairAnalysis, spread_train: pd.Series) -> OUStability:
+    """Estabilidad del OU por ventanas (E8) con los argumentos de ``analyze_pair``."""
+    cfg = out.config
+    assert out.calendar is not None
+    return rolling_ou_stability(
+        spread_train,
+        cfg.stability_window,
+        cfg.stability_step,
+        time_unit=time_unit_label(out.calendar),
+        unit_root_alpha=cfg.alpha_level,
+        maxlag=cfg.maxlag,
+        scale=out._ou_scale,
+    )
+
+
+def complete_ou_stability(analysis: PairAnalysis) -> OUStability | None:
+    """Calcula la estabilidad del OU aplazada con ``defer_ou_stability=True`` (decisión H11).
+
+    Usa exactamente los argumentos de ``analyze_pair`` (spread de formación con α y β fijos,
+    ventana, paso, unidad de tiempo, α, rezagos y escala), así que el resultado es el mismo que
+    sin aplazarla. Modifica ``analysis.ou_stability`` y lo devuelve; si no estaba aplazada,
+    devuelve el valor que ya tenía (None si el OU no es válido)."""
+    if not analysis._ou_stability_deferred:
+        return analysis.ou_stability
+    assert analysis.spread is not None and analysis.split is not None
+    spread_train = segment_slice(analysis.spread, analysis.split, Segment.TRAIN)
+    analysis.ou_stability = _ou_stability(analysis, spread_train)
+    analysis._ou_stability_deferred = False
+    return analysis.ou_stability
+
+
 def _finish(
     out: PairAnalysis, causes: list[Cause], discards: list[Cause], warnings: list[str]
 ) -> PairAnalysis:
+    # Listas crudas para ``apply_evidence_family`` (H2): sin la causa de evidencia, que es lo
+    # único que depende de la familia, y con los avisos antes del banner.
+    out._status_causes = [
+        c for c in causes if c.status is not None and c.code not in EVIDENCE_CAUSE_CODES
+    ]
+    out._discards = list(discards)
+    out._warnings_base = list(warnings)
     status_causes = _by_precedence([c for c in causes if c.status is not None])
     out.status = resolve_status(status_causes)
     if out.status == PairStatus.EVIDENCE and out.eg_decision is not None:
@@ -1401,6 +1717,7 @@ def add_discard_reasons(analysis: PairAnalysis, causes: Iterable[Cause]) -> None
     new = list(causes)
     if not new:
         return
+    analysis._late_discards.extend(new)
     old_banner = analysis.illustrative_banner
     analysis.discard_reasons.extend(new)
     analysis.illustrative_reasons = _dedupe(
@@ -1412,3 +1729,58 @@ def add_discard_reasons(analysis: PairAnalysis, causes: Iterable[Cause]) -> None
     if analysis.strategy_allowed and banner is not None:
         warnings.append(banner)
     analysis.warnings = _dedupe(warnings)
+
+
+def apply_evidence_family(analysis: PairAnalysis, family_pvalues: Sequence[float]) -> PairAnalysis:
+    """Re-decide la evidencia de un par ya analizado con otra familia de p-values (decisión H2).
+
+    ``family_pvalues``: p sin ajustar de toda la familia, con los de este par en las posiciones
+    0 y 1 (orden [A sobre B, B sobre A]; ver ``mrlab.stats.multitest.family_order``). Devuelve un
+    ``PairAnalysis`` NUEVO (no modifica el recibido) igual, campo a campo, al de
+    ``analyze_pair(…, family_pvalues=family_pvalues)``: solo cambian ``eg_decision``,
+    ``eg_p_adjusted``, la causa de evidencia y, aguas abajo, ``status``, ``causes``,
+    ``discard_reasons``, ``illustrative_*``, ``strategy_allowed`` (no cambia: depende del OU y
+    de los descartes) y el banner de ``warnings``. La dirección (p sin ajustar; BH es monótono) y
+    el OU (O7 usa el p sin ajustar) no cambian. Un par ⛔ con Engle–Granger calculado sigue ⛔
+    (precedencia E6) y solo actualiza su ``eg_decision``. Las razones añadidas con
+    ``add_discard_reasons`` se conservan. ``analysis.config`` no cambia.
+
+    Sin Engle–Granger (⛔ antes de las pruebas) o con una familia que no empieza por los p-values
+    de este par → ConfigError ``FAMILIA_FDR_NO_COINCIDE``.
+    """
+    if analysis.eg_decision is None or set(analysis.eg) != set(DIRECTION_ORDER):
+        raise ConfigError(
+            f"El par {analysis.symbol_a}/{analysis.symbol_b} no tiene Engle–Granger calculado "
+            "en las dos direcciones (quedó ⛔ antes de las pruebas): no puede entrar en una "
+            "familia de la corrección por pruebas múltiples.",
+            code="FAMILIA_FDR_NO_COINCIDE",
+            details={"campo": "family_pvalues"},
+        )
+    cfg = analysis.config
+    family = [float(p) for p in family_pvalues]
+    _check_family(analysis.eg, family, from_config=False)
+    decision = eg_decision(
+        analysis.eg,
+        alpha_level=cfg.alpha_level,
+        fdr_q=cfg.fdr_q,
+        fdr_method=cfg.fdr_method,
+        override=cfg.direction,
+        family_pvalues=family,
+    )
+    # La dirección se elige con el p sin ajustar: la familia nunca la cambia.
+    assert decision.direction == analysis.chosen_direction
+    out = dc_replace(
+        analysis,
+        eg_decision=decision,
+        eg_p_adjusted=dict(decision.p_adjusted),
+        direction_was_auto=decision.direction_was_auto,
+        _late_discards=[],
+    )
+    causes = list(analysis._status_causes)
+    evidence = _evidence_cause(decision, analysis.eg)
+    if evidence.status != PairStatus.EVIDENCE:
+        causes.append(evidence)
+    _finish(out, causes, list(analysis._discards), list(analysis._warnings_base))
+    if analysis._late_discards:
+        add_discard_reasons(out, analysis._late_discards)
+    return out

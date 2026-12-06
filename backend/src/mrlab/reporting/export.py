@@ -789,7 +789,7 @@ def readme_txt(result: RunResult, excel_es: bool = False) -> str:
         "- Sin marcas de tiempo de generación: la misma configuración con los mismos datos "
         "produce exactamente los mismos archivos.",
     ]
-    warnings = list(an.warnings)
+    warnings = [*an.warnings, *result.notes]  # notas de procedencia (H28, H33)
     for _, b in _backtests(result):
         warnings += b.warnings + b.metrics.warnings
     warnings = list(dict.fromkeys(warnings))

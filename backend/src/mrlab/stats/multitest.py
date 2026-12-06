@@ -13,6 +13,12 @@ Notas de implementación:
   p_(k) ≤ q·k/(m·c(m))). Matemáticamente equivale a ``p_ajustado ≤ q``; se usa
   la forma escalonada para coincidir bit a bit con statsmodels.
 - Los p-values ajustados no dependen de ``q``: ``q`` solo decide qué se rechaza.
+- ``family_order(pairs, own=None)`` (fase 4, decisiones H1 y H2; puro): con ``pairs`` =
+  [(p(A sobre B), p(B sobre A)), …] en el orden canónico del universo, devuelve la lista
+  plana de la familia (``own=None``) o la misma familia con el par ``own`` delante y los
+  demás en orden canónico, que es lo que exige ``eg_decision`` (y ``FdrFamily.pvalues``).
+  BH y BY no dependen del orden: el p ajustado de cada prueba es el mismo, bit a bit, en
+  cualquier permutación (los empates reciben el mismo valor).
 """
 
 from __future__ import annotations
@@ -107,3 +113,33 @@ def adjust_pvalues(
         f"Método de corrección desconocido: {method!r}. Usa 'bh' (Benjamini–Hochberg) "
         "o 'by' (Benjamini–Yekutieli)."
     )
+
+
+def family_order(pairs: Sequence[Sequence[float]], own: int | None = None) -> list[float]:
+    """p-values de una familia de pares en orden canónico, con el par ``own`` delante si se pide.
+
+    ``pairs`` son los p sin ajustar de cada par en las dos direcciones,
+    ``[(p(A sobre B), p(B sobre A)), …]``, en el orden canónico del universo. Con ``own=None``
+    devuelve la lista plana ``[p₁(A/B), p₁(B/A), p₂(A/B), …]`` (la que se ajusta con
+    ``adjust_pvalues``); con ``own=i`` devuelve ``[pᵢ(A/B), pᵢ(B/A), *resto en orden canónico]``,
+    la familia que recibe el análisis del par i. ``ValueError`` en español si un par no tiene
+    exactamente dos p-values o ``own`` no es una posición válida.
+    """
+    flat: list[float] = []
+    for i, pair in enumerate(pairs):
+        values = [float(p) for p in pair]
+        if len(values) != 2:
+            raise ValueError(
+                f"Cada par de la familia debe tener dos p-values (uno por dirección); el par "
+                f"{i} tiene {len(values)}."
+            )
+        flat.extend(values)
+    if own is None:
+        return flat
+    if not 0 <= own < len(flat) // 2:
+        raise ValueError(
+            f"La posición del par propio ({own}) no existe en una familia de {len(flat) // 2} "
+            "pares."
+        )
+    start = 2 * own
+    return [*flat[start : start + 2], *flat[:start], *flat[start + 2 :]]

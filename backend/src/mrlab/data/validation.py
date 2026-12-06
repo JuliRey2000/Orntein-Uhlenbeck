@@ -19,7 +19,7 @@ CONTRATO:
   limpias (si recibe series crudas las limpia antes); NUNCA se rellenan fechas.
   Registra las fechas que solo estaban en una de las dos series. Calendario
   según ``mrlab.data.calendar.calendar_type``.
-- ``validate_pair(a, b, spread_type, min_train_obs=500, train_fraction=0.6)``
+- ``validate_pair(a, b, spread_type, min_train_obs=500, train_fraction=0.6, train_end=None)``
   → (ValidationReport, AlignedPair | None):
   * monedas distintas → blocked=True, currency_mismatch=True, error MONEDA_DISTINTA
     explicando que la conversión de moneda queda como extensión de la v1;
@@ -30,6 +30,10 @@ CONTRATO:
   * n_train = floor(n_alineadas · train_fraction) < min_train_obs →
     insufficient_data=True, blocked=True, error DATOS_INSUFICIENTES con números
     (cuántas hay, cuántas hacen falta, cuántas totales se necesitan);
+  * con ``train_end`` (fase 4, decisión H26: división congelada o fechas de corte
+    comunes) n_train = fechas alineadas ≤ ``train_end`` en lugar de
+    floor(n·train_fraction): una ventana de 504 fechas cortada en su última fecha
+    tiene 504 en formación, no 302;
   * fechas presentes en una sola serie → informativo (FECHAS_NO_COMUNES);
   * calendario mixto → advertencia DESFASE_CIERRE_CRIPTO (texto en calendar.py);
   * ``status_message``: resumen en una frase, en español. «Datos aptos…» solo
@@ -409,8 +413,13 @@ def validate_pair(
     spread_type: SpreadType = SpreadType.LOG,
     min_train_obs: int = MIN_TRAIN_OBS,
     train_fraction: float = 0.6,
+    train_end: date | None = None,
 ) -> tuple[ValidationReport, AlignedPair | None]:
-    """Informe de validación del par y, si la moneda lo permite, las series alineadas."""
+    """Informe de validación del par y, si la moneda lo permite, las series alineadas.
+
+    ``train_end`` (decisión H26): con una división congelada o con fechas de corte, el mínimo de
+    formación se comprueba con las fechas alineadas ≤ ``train_end`` en lugar de
+    ``floor(n·train_fraction)``."""
     if not 0 < train_fraction <= 1:
         raise ConfigError(
             "La fracción de formación debe estar entre 0 y 1.",
@@ -465,7 +474,10 @@ def validate_pair(
     aligned = _align_clean(clean_a, clean_b)
     cal = aligned.calendar
     n_aligned = len(aligned.prices)
-    n_train = int(math.floor(n_aligned * train_fraction))
+    if train_end is None:
+        n_train = int(math.floor(n_aligned * train_fraction))
+    else:
+        n_train = int((aligned.prices.index <= pd.Timestamp(train_end)).sum())
     if aligned.only_in_a or aligned.only_in_b:
         detail = (
             " En un par cripto + bolsa esto incluye los fines de semana y los festivos de la "
@@ -524,7 +536,30 @@ def validate_pair(
 
     # Historial mínimo en formación
     insufficient = n_train < min_train_obs
-    if insufficient:
+    if insufficient and train_end is not None:
+        issues.append(
+            ValidationIssue(
+                code="DATOS_INSUFICIENTES",
+                severity=Severity.ERROR,
+                details={
+                    "n_alineadas": n_aligned,
+                    "n_formacion": n_train,
+                    "minimo_formacion": min_train_obs,
+                    "fin_formacion": train_end.isoformat(),
+                },
+                message=(
+                    f"Datos insuficientes: hay {format_int(n_aligned)} observaciones comunes y la "
+                    f"muestra de formación (hasta el {train_end.isoformat()}) tiene "
+                    f"{format_int(n_train)}; se necesitan al menos {format_int(min_train_obs)} en "
+                    "formación. Amplía el rango de fechas o elige activos con más historia en "
+                    "común."
+                ),
+            )
+        )
+        block_reasons.append(
+            f"solo {format_int(n_train)} observaciones en formación (mínimo {format_int(min_train_obs)})"
+        )
+    elif insufficient:
         needed = _min_total_obs(min_train_obs, train_fraction)
         years = needed / periods_per_year(cal)
         issues.append(

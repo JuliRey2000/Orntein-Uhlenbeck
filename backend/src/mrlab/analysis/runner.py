@@ -57,6 +57,29 @@ Precisiones de la implementación:
   runner añade al simular (``SIMULACION_NO_POSIBLE``, ``COSTES_SUPERAN_BRUTO``)
   se registran con ``add_discard_reasons``: el resultado pasa a ser solo
   ilustrativo y el banner de cada backtest las cita.
+
+Fase 4 (decisiones H2, H3, H9, H28 y H33):
+- ``backtest_input(analysis, z, exec_prices, legs, origin, *, segment)`` construye la entrada
+  del motor con los precios ejecutables de un tramo cualquiera (columnas "a", "b"); y
+  ``segment_input(analysis, z, segment, legs, origin)`` la de un segmento de la división del
+  análisis (None si está vacío). Son la versión pública del antiguo ``_segment_input``: dan
+  exactamente la misma entrada (y los mismos bytes del diario y de las operaciones). No fijan
+  ``close_at_end`` ni la recalibración: el avance por ventanas ajusta la entrada con
+  ``dataclasses.replace``.
+- ``analysis.fdr_family`` viaja en la configuración: ``analyze_pair`` la aplica (estado con la
+  familia del universo) o lanza ``FAMILIA_FDR_NO_COINCIDE`` si sus p-values no son los del par.
+- Notas de procedencia generadas por el servidor (``provenance_notes``) en
+  ``RunResult.notes`` y, después del banner y del aviso del z móvil, en los avisos de cada
+  backtest:
+  * con ``selection_record`` (y solo con él): el aviso de selección (H28), «La validación de
+    este par ya se usó para elegirlo en un ranking de N pares…»;
+  * con ``fdr_family`` sin ``selection_record``: solo la nota de familia, «Este par se evaluó en
+    un ranking de N pares: su estado usa la familia del universo (m = 2N)», que no habla de la
+    validación (o, si el par quedó ⛔ antes de Engle–Granger, que la familia no se aplicó);
+  * con ``threshold_tuning`` (H33): «de este par» si ``pair_key`` es el par de la configuración,
+    «de KO/PEP …, no con la de este par» si es otro, y «y después se editaron a mano» si
+    ``edited_after`` o si los umbrales actuales ya no son los aplicados.
+  Sin ninguno de los tres campos no hay notas y nada cambia respecto a la fase 3.
 """
 
 from __future__ import annotations
@@ -78,13 +101,52 @@ from mrlab.data.service import DataService
 from mrlab.domain.errors import ConfigError, LabError
 from mrlab.domain.models import DataOrigin, PriceSeries, Segment
 from mrlab.model.ou import rolling_zscore
-from mrlab.reporting.run_config import PairSpec, RunConfig, SeriesRef, config_hash, git_version
+from mrlab.reporting.run_config import (
+    PairSpec,
+    RunConfig,
+    SeriesRef,
+    ThresholdTuningRecord,
+    config_hash,
+    config_pair_key,
+    git_version,
+)
 from mrlab.stats.cointegration import Direction
 
 ROLLING_Z_WARNING = (
     "Este backtest usa el z MÓVIL (media y desviación de una ventana hacia atrás): es solo una "
     "comparación pedagógica. El z de referencia usa μ y σ_eq fijos de formación."
 )
+
+#: Aviso de selección por el ranking (H28): solo con ``RunConfig.selection_record``.
+SELECTION_NOTE = (
+    "La validación de este par ya se usó para elegirlo en un ranking de {n_pairs} pares "
+    "(puntaje con Sharpe de validación): es optimista. Solo la prueba de un estudio es una "
+    "medida honesta."
+)
+#: Nota de familia (H9, H28): con ``analysis.fdr_family`` y sin ``selection_record``. No habla
+#: de la validación, que no se usó para elegir el par.
+FAMILY_NOTE = (
+    "Este par se evaluó en un ranking de {n_pairs} pares: su estado usa la familia del universo "
+    "(m = {m})."
+)
+#: La familia no se pudo aplicar: el par quedó ⛔ antes de Engle–Granger con estos datos.
+FAMILY_NOT_APPLIED_NOTE = (
+    "Este par se evaluó en un ranking de {n_pairs} pares, pero con estos datos quedó bloqueado "
+    "antes de Engle–Granger: la familia del universo (m = {m}) no se aplicó."
+)
+#: Umbrales elegidos con la rejilla de ESTE par (H33).
+TUNING_SAME_PAIR_NOTE = (
+    "Validación optimista: estos umbrales se eligieron con la validación de este par "
+    "(K = {k}){edited}."
+)
+#: Umbrales elegidos con la rejilla de OTRO par (H33).
+TUNING_OTHER_PAIR_NOTE = (
+    "Estos umbrales se eligieron con la validación de {pair} (K = {k}), no con la de este "
+    "par{edited}. Para este par la validación no se usó en el ajuste, pero los umbrales no son "
+    "los de partida: compáralos con los valores por defecto."
+)
+TUNING_EDITED_SAME = " y después se editaron a mano"
+TUNING_EDITED_OTHER = ", y después se editaron a mano"
 
 #: Orden de las series en ``RunConfig.series`` y en ``RunResult.series``.
 SERIES_ROLES = ("a", "b", "exec_a", "exec_b")
@@ -112,6 +174,9 @@ class RunResult:
     #: ``run_config.json`` (el registro persistente de los estudios, ``mrlab.studies``).
     #: None = la marca sale solo del historial del run_config.json (decisión S10a).
     test_contamination_note: str | None = None
+    #: Notas de procedencia generadas por el servidor (``provenance_notes``: selección por un
+    #: ranking, familia del universo y umbrales de la rejilla). Vacía sin esos registros.
+    notes: list[str] = field(default_factory=list)
 
     @property
     def data_origin(self) -> DataOrigin:
@@ -169,21 +234,34 @@ def _pinned(ref: SeriesRef, series: PriceSeries) -> SeriesRef:
     return ref.model_copy(update={"snapshot_id": series.meta.snapshot_id})
 
 
-def _segment_input(
+def backtest_input(
     analysis: PairAnalysis,
     z: pd.Series,
-    segment: Segment,
+    exec_prices: pd.DataFrame,
     legs: tuple[PriceSeries, PriceSeries],
     origin: DataOrigin,
-) -> BacktestInput | None:
-    assert analysis.split is not None and analysis.exec_prices is not None
+    *,
+    segment: Segment,
+) -> BacktestInput:
+    """Entrada del motor para un tramo cualquiera (decisión H14; sin recalibración).
+
+    - ``exec_prices``: precios EJECUTABLES del tramo, columnas "a" y "b" (como
+      ``analysis.exec_prices``); el índice del tramo es el suyo.
+    - ``z``: z-score con información ≤ t (p. ej. el de toda la muestra o el de una ventana con
+      parámetros ya estimados); se reindexa a las fechas del tramo.
+    - ``legs``: las series que realmente se operan en A y B (el ejecutable si lo hay), de las
+      que salen el símbolo y la clase de activo de cada pierna.
+    - ``segment``: segmento que se declara al motor. ``close_at_end`` y ``recalibration``
+      quedan en sus valores por defecto; quien los necesite usa ``dataclasses.replace``.
+
+    La pierna y (dependiente) es la de la dirección elegida; β, el tipo de spread, la vida
+    media y el calendario salen del análisis."""
     assert analysis.hedge is not None and analysis.ou is not None and analysis.calendar
-    prices = segment_slice(analysis.exec_prices, analysis.split, segment)
-    if prices.empty:
-        return None
     y_leg, x_leg = ("a", "b") if analysis.chosen_direction == Direction.A_ON_B else ("b", "a")
     leg_series = dict(zip(("a", "b"), legs, strict=True))
-    frame = pd.DataFrame({"y": prices[y_leg], "x": prices[x_leg]}, index=prices.index)
+    frame = pd.DataFrame(
+        {"y": exec_prices[y_leg], "x": exec_prices[x_leg]}, index=exec_prices.index
+    )
 
     def spec(leg: str) -> LegSpec:
         s = leg_series[leg]
@@ -191,7 +269,7 @@ def _segment_input(
 
     return BacktestInput(
         prices=frame,
-        z=segment_slice(z, analysis.split, segment).reindex(prices.index),
+        z=z.reindex(exec_prices.index),
         beta=analysis.hedge.beta,
         spread_type=analysis.hedge.spread_type,
         half_life=analysis.ou.half_life,
@@ -201,6 +279,69 @@ def _segment_input(
         segment=segment,
         origin=origin,
     )
+
+
+def segment_input(
+    analysis: PairAnalysis,
+    z: pd.Series,
+    segment: Segment,
+    legs: tuple[PriceSeries, PriceSeries],
+    origin: DataOrigin,
+) -> BacktestInput | None:
+    """Entrada del motor para un segmento de la división del análisis (formación, validación o
+    prueba), o None si el segmento no tiene fechas. Es lo que simula ``run_pair``; el ranking y
+    la rejilla de umbrales la usan para la validación sin repetir el análisis."""
+    assert analysis.split is not None and analysis.exec_prices is not None
+    prices = segment_slice(analysis.exec_prices, analysis.split, segment)
+    if prices.empty:
+        return None
+    return backtest_input(
+        analysis,
+        segment_slice(z, analysis.split, segment),
+        prices,
+        legs,
+        origin,
+        segment=segment,
+    )
+
+
+def _tuning_note(record: ThresholdTuningRecord, config: RunConfig) -> str:
+    strategy = config.strategy
+    current = (strategy.entry_z, strategy.exit_z, strategy.stop_z)
+    applied = (record.applied.entry_z, record.applied.exit_z, record.applied.stop_z)
+    # Regla conservadora (H33): si los umbrales ya no son los aplicados, se editaron a mano.
+    edited = record.edited_after or current != applied
+    if record.pair_key == config_pair_key(config.pair):
+        return TUNING_SAME_PAIR_NOTE.format(
+            k=record.k_evaluated, edited=TUNING_EDITED_SAME if edited else ""
+        )
+    return TUNING_OTHER_PAIR_NOTE.format(
+        pair=record.pair_label,
+        k=record.k_evaluated,
+        edited=TUNING_EDITED_OTHER if edited else "",
+    )
+
+
+def provenance_notes(config: RunConfig, analysis: PairAnalysis | None = None) -> list[str]:
+    """Notas de procedencia que genera el servidor (decisiones H28 y H33), en este orden:
+
+    1. con ``selection_record``: el aviso de selección por el ranking (N = ``n_pairs``);
+       si no, con ``analysis.fdr_family``: la nota de familia (N pares, m = 2N), o la de
+       familia no aplicada si ``analysis`` es un par ⛔ sin Engle–Granger;
+    2. con ``threshold_tuning``: la procedencia de los umbrales (mismo par, otro par, editados).
+
+    Lista vacía sin ninguno de esos registros."""
+    notes: list[str] = []
+    family = config.analysis.fdr_family
+    if config.selection_record is not None:
+        notes.append(SELECTION_NOTE.format(n_pairs=config.selection_record.n_pairs))
+    elif family is not None:
+        applied = analysis is None or analysis.eg_decision is not None
+        template = FAMILY_NOTE if applied else FAMILY_NOT_APPLIED_NOTE
+        notes.append(template.format(n_pairs=family.n_pairs, m=len(family.pvalues)))
+    if config.threshold_tuning is not None:
+        notes.append(_tuning_note(config.threshold_tuning, config))
+    return notes
 
 
 def _costs_cause(bt: BacktestResult) -> Cause | None:
@@ -304,6 +445,7 @@ def run_pair(config: RunConfig, data: DataService, include_test: bool | None = N
         is_synthetic=is_synthetic,
         series=loaded,
         test_included=run_test,
+        notes=provenance_notes(final, analysis),
     )
     if not analysis.strategy_allowed:
         return result
@@ -314,12 +456,12 @@ def run_pair(config: RunConfig, data: DataService, include_test: bool | None = N
     z = rolling_zscore(analysis.spread, strategy.rolling_window) if rolling else analysis.zscore
     legs = (loaded.get("exec_a", loaded["a"]), loaded.get("exec_b", loaded["b"]))
     banner = analysis.illustrative_banner
-    extra = ([banner] if banner else []) + ([ROLLING_Z_WARNING] if rolling else [])
+    extra = ([banner] if banner else []) + ([ROLLING_Z_WARNING] if rolling else []) + result.notes
     late: list[Cause] = []  # razones de descarte que solo se conocen al simular
     segments = [Segment.TRAIN, Segment.VALIDATION] + ([Segment.TEST] if run_test else [])
     for segment in segments:
         try:
-            inp = _segment_input(analysis, z, segment, legs, origin)
+            inp = segment_input(analysis, z, segment, legs, origin)
             if inp is None:
                 continue
             bt = run_backtest(inp, strategy, final.costs)

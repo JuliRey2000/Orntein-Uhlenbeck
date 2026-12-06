@@ -180,7 +180,10 @@ def test_frozen_split_shorter_than_minimum_blocks():
     an = analyze_pair(a, b, frozen_split=short)
     assert an.status == PairStatus.INSUFFICIENT_DATA
     assert "420" in an.causes[0].message and "500" in an.causes[0].message
-    assert an.split == short
+    # Fase 4 (H26): con la división congelada, la validación cuenta la formación hasta su
+    # fecha final (420) en lugar de floor(n·0,6) = 600, así que el bloqueo llega ya allí.
+    assert an.validation.blocked and an.validation.n_train_estimate == 420
+    assert short.train_end.isoformat() in an.causes[0].message
 
 
 # --------------------------------------------------------------------------- ⚠️ supuestos

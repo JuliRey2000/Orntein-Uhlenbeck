@@ -2,6 +2,14 @@
 
 Las fechas de corte se calculan una vez y se congelan en el RunConfig: si luego
 se añaden datos, la formación no se mueve.
+
+Fechas de corte comunes (fase 4, decisión H3): ``CutDates`` guarda el final de la formación y
+el final de la validación; ``split_from_cut_dates(index, cut)`` las convierte en una división
+sobre las fechas de un par concreto (formación = fechas ≤ ``train_end``; validación =
+(``train_end``, ``validation_end``]; prueba = fechas > ``validation_end``). Así todos los pares
+de un universo comparten los periodos aunque cada uno tenga su propio índice alineado (p. ej.
+un par cripto–cripto tiene más fechas entre los mismos cortes). La división resultante es
+coherente por construcción con ``check_frozen_split``.
 """
 
 from __future__ import annotations
@@ -50,6 +58,39 @@ class SampleSplit(BaseModel):
         }[Segment(segment)]
 
 
+class CutDates(BaseModel):
+    """Fechas de corte de una división (decisión H3): final de la formación y final de la
+    validación. ``validation_end = train_end`` significa validación vacía."""
+
+    train_end: date = Field(description="Última fecha de la formación (incluida)")
+    validation_end: date = Field(
+        description="Última fecha de la validación (incluida); igual a train_end si no hay"
+    )
+
+    @model_validator(mode="after")
+    def _ordered(self) -> CutDates:
+        if self.validation_end < self.train_end:
+            raise ConfigError(
+                "Las fechas de corte no son válidas: el final de la validación "
+                f"({self.validation_end.isoformat()}) es anterior al final de la formación "
+                f"({self.train_end.isoformat()}).",
+                code="DIVISION_INVALIDA",
+                details={
+                    "train_end": self.train_end.isoformat(),
+                    "validation_end": self.validation_end.isoformat(),
+                },
+            )
+        return self
+
+    @classmethod
+    def from_split(cls, split: SampleSplit) -> CutDates:
+        """Fechas de corte de una división ya calculada (sin validación: ``train_end``)."""
+        return cls(
+            train_end=split.train_end,
+            validation_end=split.validation_end or split.train_end,
+        )
+
+
 def compute_split(index: pd.DatetimeIndex, cfg: SplitConfig | None = None) -> SampleSplit:
     """n_formación = floor(n·train), n_validación = floor(n·validation), prueba = resto."""
     cfg = cfg or SplitConfig()
@@ -76,6 +117,48 @@ def compute_split(index: pd.DatetimeIndex, cfg: SplitConfig | None = None) -> Sa
         n_train=n_train,
         n_validation=n_val,
         n_test=n_test,
+    )
+
+
+def split_from_cut_dates(index: pd.DatetimeIndex, cut: CutDates) -> SampleSplit:
+    """División de ``index`` con fechas de corte fijas (decisión H3).
+
+    Formación = fechas ≤ ``cut.train_end``; validación = (``train_end``, ``validation_end``];
+    prueba = fechas > ``validation_end``. Un segmento sin fechas queda con sus dos fechas en null
+    y 0 observaciones (p. ej. la prueba de unas series cortadas en ``validation_end``). Sin
+    ninguna fecha de formación → ``ConfigError`` ``DATOS_INSUFICIENTES``. El resultado pasa
+    ``check_frozen_split`` con el mismo índice."""
+    idx = pd.DatetimeIndex(index).sort_values()
+    train_end = pd.Timestamp(cut.train_end)
+    validation_end = pd.Timestamp(cut.validation_end)
+    train = idx[idx <= train_end]
+    validation = idx[(idx > train_end) & (idx <= validation_end)]
+    test = idx[idx > validation_end]
+    if len(train) < 1:
+        raise ConfigError(
+            "No hay datos suficientes para la muestra de formación: ninguna fecha del par es "
+            f"anterior o igual al final de la formación ({cut.train_end.isoformat()}).",
+            code="DATOS_INSUFICIENTES",
+            details={"train_end": cut.train_end.isoformat(), "n": len(idx)},
+        )
+
+    def _bounds(segment: pd.DatetimeIndex) -> tuple[date | None, date | None]:
+        if len(segment) == 0:
+            return None, None
+        return segment[0].date(), segment[-1].date()
+
+    validation_start, validation_last = _bounds(validation)
+    test_start, test_end = _bounds(test)
+    return SampleSplit(
+        train_start=train[0].date(),
+        train_end=train[-1].date(),
+        validation_start=validation_start,
+        validation_end=validation_last,
+        test_start=test_start,
+        test_end=test_end,
+        n_train=len(train),
+        n_validation=len(validation),
+        n_test=len(test),
     )
 
 

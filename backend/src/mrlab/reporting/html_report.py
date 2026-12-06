@@ -1712,7 +1712,7 @@ def _strategy_section(result: RunResult, figures: dict[str, Any], currency: str)
 
 def _warnings_section(result: RunResult) -> str:
     an = result.analysis
-    warnings = list(an.warnings)
+    warnings = [*an.warnings, *result.notes]  # notas de procedencia (H28, H33)
     for _, bt in _backtests(result):
         warnings += bt.warnings + bt.metrics.warnings
     warnings = list(dict.fromkeys(w for w in warnings if w))
