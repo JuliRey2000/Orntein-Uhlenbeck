@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { api, ApiError, type JobSummaryOut, type StudySummaryOut } from '@/api';
@@ -186,6 +186,37 @@ describe('Exportación', () => {
     expect(await within(rankings).findByTestId('zip-ranking-descargado')).toHaveTextContent(
       'SINTETICO_ranking_0123abcd.zip',
     );
+  });
+
+  it('fase 4: al volver a la pestaña 8 la lista de rankings se consulta de nuevo', async () => {
+    vi.spyOn(api, 'estudios').mockResolvedValue([]);
+    const trabajos = vi
+      .spyOn(api, 'trabajos')
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([trabajoPrueba({})]);
+    const irA = (hash: string) =>
+      act(() => {
+        window.location.hash = hash;
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+      });
+    try {
+      irA('#exportacion');
+      render(<Exportacion />);
+      const rankings = screen.getByTestId('rankings-exportables');
+      expect(await within(rankings).findByTestId('sin-rankings')).toBeInTheDocument();
+      expect(trabajos).toHaveBeenCalledTimes(1);
+      // Salir de la pestaña (sigue montada) no consulta nada.
+      irA('#cointegracion');
+      expect(trabajos).toHaveBeenCalledTimes(1);
+      // Volver: el ranking calculado entretanto aparece sin pulsar «Recargar».
+      irA('#exportacion');
+      expect(await within(rankings).findByTestId('ranking-exportable')).toHaveTextContent(
+        'Ranking de 14 series',
+      );
+      expect(trabajos).toHaveBeenCalledTimes(2);
+    } finally {
+      irA('');
+    }
   });
 
   it('fase 4: un ranking que ya no está en memoria explica cómo reproducirlo', async () => {

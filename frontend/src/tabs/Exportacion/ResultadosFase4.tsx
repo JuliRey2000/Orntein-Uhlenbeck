@@ -12,9 +12,10 @@
  *
  * Nunca envía include_test: ni el ranking ni el avance usan la prueba.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { aApiError, api, guardarDescarga, type JobSummaryOut, type RunConfig } from '@/api';
+import { usePestanaActiva } from '@/app/usePestanaActiva';
 import {
   Boton,
   Cargando,
@@ -114,17 +115,27 @@ function RankingsGuardados({ excelEs }: { excelEs: boolean }) {
 
   const [errorInicial, setErrorInicial] = useState<unknown>(null);
 
-  // Primera consulta al montar (el resultado llega en un callback, no durante el efecto).
+  // Las pestañas siguen montadas al salir de ellas: la lista se consulta al montar y otra vez
+  // cada vez que se vuelve a «8. Exportación», para que aparezca un ranking calculado entretanto
+  // en la pestaña 3 sin pulsar «Recargar». El resultado llega en un callback, no durante el
+  // efecto.
+  const activa = usePestanaActiva() === 'exportacion';
+  const consultada = useRef(false);
   useEffect(() => {
+    if (!activa && consultada.current) return;
+    consultada.current = true;
     const control = new AbortController();
     api.trabajos({ signal: control.signal }).then(
-      (t) => setTrabajos(rankingsExportables(t)),
+      (t) => {
+        setErrorInicial(null);
+        setTrabajos(rankingsExportables(t));
+      },
       (e: unknown) => {
         if (!aApiError(e).esCancelacion) setErrorInicial(e);
       },
     );
     return () => control.abort();
-  }, []);
+  }, [activa]);
 
   const lista = useAccion((signal) => api.trabajos({ signal }));
   const recargar = async () => {
