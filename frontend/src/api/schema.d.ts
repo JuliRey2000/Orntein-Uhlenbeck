@@ -750,6 +750,8 @@ export interface components {
              * @default 0.95
              */
             forecast_level?: number;
+            /** @description Familia de p-values del ranking del que se abrió el par: el estado usa la corrección sobre todo el universo (m = número de p-values). Null = familia propia del par (m = 2, por defecto) */
+            fdr_family?: components["schemas"]["FdrFamily"] | null;
         };
         /**
          * AnalysisConfigIn
@@ -860,6 +862,8 @@ export interface components {
              * @default 0.95
              */
             forecast_level?: number;
+            /** @description Familia de p-values del ranking del que se abrió el par: el estado usa la corrección sobre todo el universo (m = número de p-values). Null = familia propia del par (m = 2, por defecto) */
+            fdr_family?: components["schemas"]["FdrFamily"] | null;
         };
         /**
          * AnalysisOut
@@ -966,6 +970,8 @@ export interface components {
              * @description Nivel de los intervalos de pronóstico (por defecto 0,95).
              */
             forecast_level?: number | null;
+            /** @description Familia de p-values del ranking del que se abrió el par: el estado usa la corrección sobre todo el universo (m = número de p-values). Null = familia propia del par (m = 2, por defecto) */
+            fdr_family?: components["schemas"]["FdrFamily"] | null;
         };
         /**
          * AssetClass
@@ -1357,6 +1363,26 @@ export interface components {
              * @default Las bandas μ ± k·σ_eq describen dónde se mueve el spread a largo plazo (distribución estacionaria). Los intervalos de pronóstico describen dónde podría estar dentro de h días partiendo del valor actual (distribución condicional): son más estrechos a horizontes cortos y se acercan a las bandas estacionarias cuando h crece.
              */
             note?: string;
+        };
+        /**
+         * BetaRecalibration
+         * @description Recalibración móvil de β en el backtest de validación y prueba (la formación usa siempre
+         *     el β fijo). Cada ``every`` observaciones se vuelven a estimar α, β y el OU del spread con las
+         *     ``window`` observaciones anteriores (sin información futura).
+         */
+        BetaRecalibration: {
+            /**
+             * Window
+             * @description Observaciones de cada estimación (MCO de α y β y ajuste del OU del tramo); por defecto 252, un año de negociación
+             * @default 252
+             */
+            window?: number;
+            /**
+             * Every
+             * @description Cada cuántas observaciones se recalibra β (por defecto 21, un mes de negociación); como máximo la ventana
+             * @default 21
+             */
+            every?: number;
         };
         /**
          * CSVUploadForm
@@ -2262,6 +2288,24 @@ export interface components {
              * @default false
              */
             excel_es?: boolean;
+        };
+        /**
+         * FdrFamily
+         * @description Familia de p-values de un ranking de pares (corrección por pruebas múltiples sobre todo el
+         *     universo). Con ella, el estado del par usa la misma familia que en el ranking (m = número de
+         *     p-values) en lugar de su familia propia de dos direcciones.
+         */
+        FdrFamily: {
+            /**
+             * Ranking Hash
+             * @description Hash SHA-256 (64 caracteres hexadecimales) del ranking de origen
+             */
+            ranking_hash: string;
+            /**
+             * Pvalues
+             * @description p-values sin ajustar de la familia del ranking, en su orden canónico (dos direcciones por par, con el par propio en las posiciones 0 y 1); entre 4 y 870
+             */
+            pvalues: number[];
         };
         /**
          * GlossaryOut
@@ -3989,6 +4033,10 @@ export interface components {
              * @description SHA-256 de la configuración canónica; lo recalcula el laboratorio.
              */
             config_hash?: string | null;
+            /** @description Procedencia de los umbrales si se eligieron con la rejilla de la validación (par en el que se ajustaron, rejilla y celda). No forma parte del hash */
+            threshold_tuning?: components["schemas"]["ThresholdTuningRecord"] | null;
+            /** @description Procedencia del par si se eligió en un ranking (hash del ranking, pares evaluados y posición): su validación es optimista. No forma parte del hash */
+            selection_record?: components["schemas"]["SelectionRecord"] | null;
         };
         /**
          * RunConfigIn
@@ -4124,6 +4172,10 @@ export interface components {
              * @description SHA-256 de la configuración canónica; lo recalcula el laboratorio.
              */
             config_hash?: string | null;
+            /** @description Procedencia de los umbrales si se eligieron con la rejilla de la validación (par en el que se ajustaron, rejilla y celda). No forma parte del hash */
+            threshold_tuning?: components["schemas"]["ThresholdTuningRecord"] | null;
+            /** @description Procedencia del par si se eligió en un ranking (hash del ranking, pares evaluados y posición): su validación es optimista. No forma parte del hash */
+            selection_record?: components["schemas"]["SelectionRecord"] | null;
         };
         /**
          * SampleSplit
@@ -4184,6 +4236,28 @@ export interface components {
          * @enum {string}
          */
         Segment: "formacion" | "validacion" | "prueba";
+        /**
+         * SelectionRecord
+         * @description Procedencia de un par elegido en un ranking (decisión H28): la validación del par ya se
+         *     usó para elegirlo, así que es optimista. Es un registro, no un parámetro (fuera del hash).
+         */
+        SelectionRecord: {
+            /**
+             * Ranking Hash
+             * @description Hash SHA-256 del ranking en el que se eligió el par
+             */
+            ranking_hash: string;
+            /**
+             * N Pairs
+             * @description Pares evaluados en el ranking (N)
+             */
+            n_pairs: number;
+            /**
+             * Rank
+             * @description Posición del par en el ranking
+             */
+            rank: number;
+        };
         /**
          * SeriesDataOut
          * @description Precios de cierre de una instantánea de la caché.
@@ -4902,6 +4976,8 @@ export interface components {
              * @default 63
              */
             rolling_window?: number;
+            /** @description Recalibración móvil de β en validación y prueba (ventana y frecuencia, en observaciones). Null = β fijo de formación (por defecto). Incompatible con el z móvil */
+            beta_recalibration?: components["schemas"]["BetaRecalibration"] | null;
         };
         /**
          * StrategyParamsIn
@@ -5004,6 +5080,8 @@ export interface components {
              * @default 63
              */
             rolling_window?: number;
+            /** @description Recalibración móvil de β en validación y prueba (ventana y frecuencia, en observaciones). Null = β fijo de formación (por defecto). Incompatible con el z móvil */
+            beta_recalibration?: components["schemas"]["BetaRecalibration"] | null;
         };
         /**
          * StrategyPatch
@@ -5090,6 +5168,8 @@ export interface components {
              * @description Ventana del z móvil (solo con zscore_mode = «movil»).
              */
             rolling_window?: number | null;
+            /** @description Recalibración móvil de β en validación y prueba (ventana y frecuencia, en observaciones). Null = β fijo de formación (por defecto). Incompatible con el z móvil */
+            beta_recalibration?: components["schemas"]["BetaRecalibration"] | null;
         };
         /**
          * StudyChange
@@ -5127,6 +5207,18 @@ export interface components {
              * @description Hash de la nueva configuración CON la prueba incluida (el que registra test_history); solo en cambios hechos después de ver la prueba
              */
             test_hash_after?: string | null;
+            /**
+             * Kind
+             * @description parametros: cambio de parámetros (cuenta para la prueba); procedencia: solo se actualizó la procedencia de los umbrales (threshold_tuning), que no forma parte del hash ni contamina la prueba
+             * @default parametros
+             * @enum {string}
+             */
+            kind?: "parametros" | "procedencia";
+            /**
+             * Note
+             * @description Nota del historial (p. ej. «procedencia de los umbrales actualizada»)
+             */
+            note?: string | null;
         };
         /**
          * StudyCreate
@@ -5554,6 +5646,82 @@ export interface components {
          * @enum {string}
          */
         SyntheticScenario: "cointegrado" | "cointegrado_baja_correlacion" | "correlado_no_cointegrado" | "independientes";
+        /**
+         * ThresholdCell
+         * @description Umbrales en z de una celda de la rejilla (entrada, salida y stop).
+         */
+        ThresholdCell: {
+            /**
+             * Entry Z
+             * @description Entrada: |z| mayor que este umbral
+             */
+            entry_z: number;
+            /**
+             * Exit Z
+             * @description Salida normal: |z| menor o igual que este umbral
+             */
+            exit_z: number;
+            /**
+             * Stop Z
+             * @description Stop-loss en z
+             */
+            stop_z: number;
+        };
+        /**
+         * ThresholdTuningRecord
+         * @description Procedencia de unos umbrales elegidos con la rejilla de la VALIDACIÓN (decisiones H20 y
+         *     H33). Es un registro, no un parámetro: no forma parte del hash. Sigue a los umbrales, no al
+         *     par: nombra el par en el que se ajustaron, y la validación de ese par queda optimista.
+         */
+        ThresholdTuningRecord: {
+            /**
+             * K Evaluated
+             * @description K: combinaciones de umbrales evaluadas en la rejilla (como mucho 192)
+             */
+            k_evaluated: number;
+            /**
+             * Entry Values
+             * @description Valores de entrada de la rejilla, en el orden enviado
+             */
+            entry_values: number[];
+            /**
+             * Exit Values
+             * @description Valores de salida de la rejilla, en el orden enviado
+             */
+            exit_values: number[];
+            /**
+             * Stop Values
+             * @description Valores del stop de la rejilla; null = se usó el stop de la estrategia
+             */
+            stop_values?: number[] | null;
+            /** @description Celda de la rejilla elegida por el usuario */
+            chosen: components["schemas"]["ThresholdCell"];
+            /** @description Umbrales de la estrategia antes de aplicarla */
+            previous: components["schemas"]["ThresholdCell"];
+            /**
+             * Evaluated Config Hash
+             * @description Hash de la configuración con la que se calculó la rejilla
+             */
+            evaluated_config_hash: string;
+            /**
+             * Pair Key
+             * @description Identidad del par en el que se ajustaron los umbrales (proveedor:símbolo)
+             */
+            pair_key: string;
+            /**
+             * Pair Label
+             * @description Nombre del par en el que se ajustaron los umbrales, p. ej. «KO/PEP»
+             */
+            pair_label: string;
+            /** @description Umbrales aplicados a la estrategia */
+            applied: components["schemas"]["ThresholdCell"];
+            /**
+             * Edited After
+             * @description True si los umbrales se editaron a mano después de aplicarlos
+             * @default false
+             */
+            edited_after?: boolean;
+        };
         /**
          * Trade
          * @description Operación del backtest (las dos piernas), con su PnL y sus costes.
@@ -6023,6 +6191,7 @@ export type AssetMetadataOut = components['schemas']['AssetMetadataOut'];
 export type BacktestOut = components['schemas']['BacktestOut'];
 export type BacktestSegmentOut = components['schemas']['BacktestSegmentOut'];
 export type BandsOut = components['schemas']['BandsOut'];
+export type BetaRecalibration = components['schemas']['BetaRecalibration'];
 export type CSVUploadForm = components['schemas']['CSVUploadForm'];
 export type CSVUploadOut = components['schemas']['CSVUploadOut'];
 export type CalendarType = components['schemas']['CalendarType'];
@@ -6048,6 +6217,7 @@ export type Event = components['schemas']['Event'];
 export type ExampleOut = components['schemas']['ExampleOut'];
 export type ExitReason = components['schemas']['ExitReason'];
 export type ExportRequest = components['schemas']['ExportRequest'];
+export type FdrFamily = components['schemas']['FdrFamily'];
 export type GlossaryOut = components['schemas']['GlossaryOut'];
 export type HealthOut = components['schemas']['HealthOut'];
 export type HedgeFit = components['schemas']['HedgeFit'];
@@ -6087,6 +6257,7 @@ export type RunConfig = components['schemas']['RunConfig'];
 export type RunConfigIn = components['schemas']['RunConfigIn'];
 export type SampleSplit = components['schemas']['SampleSplit'];
 export type Segment = components['schemas']['Segment'];
+export type SelectionRecord = components['schemas']['SelectionRecord'];
 export type SeriesDataOut = components['schemas']['SeriesDataOut'];
 export type SeriesMeta = components['schemas']['SeriesMeta'];
 export type SeriesMetaOut = components['schemas']['SeriesMetaOut'];
@@ -6117,6 +6288,8 @@ export type SymbolErrorOut = components['schemas']['SymbolErrorOut'];
 export type SyntheticOut = components['schemas']['SyntheticOut'];
 export type SyntheticRequest = components['schemas']['SyntheticRequest'];
 export type SyntheticScenario = components['schemas']['SyntheticScenario'];
+export type ThresholdCell = components['schemas']['ThresholdCell'];
+export type ThresholdTuningRecord = components['schemas']['ThresholdTuningRecord'];
 export type Trade = components['schemas']['Trade'];
 export type UnitRootTest = components['schemas']['UnitRootTest'];
 export type ValidateRequest = components['schemas']['ValidateRequest'];

@@ -1,0 +1,374 @@
+{
+  "descripcion": "SHA-256 de las series (fechas y cierres exactos en float.hex) y de la nota de la fuente de los escenarios sintéticos de la fase 3: los presets y pares con parámetros del usuario. La fase 4 no debe cambiarlos.",
+  "generado_sobre": "f2a48b9",
+  "escenarios": {
+    "SINT-COI": {
+      "preset": true,
+      "parametros": null,
+      "series": {
+        "SINT-COI-A": {
+          "datos": "a467f47012afa4fc69ef667f0216351b888c346a04ec9eb050436f1363e171bc",
+          "n_obs": 1500,
+          "desde": "2018-01-01",
+          "hasta": "2023-09-29",
+          "nota": "4c1248fb6a29d41a7544821afb6d031d623590792c9bbd809ff71e293c727098",
+          "semilla": 7
+        },
+        "SINT-COI-B": {
+          "datos": "c7bee425f2d770171ee31fb3a64fb343aeee074130b60545c7d3bfacfbe776cb",
+          "n_obs": 1500,
+          "desde": "2018-01-01",
+          "hasta": "2023-09-29",
+          "nota": "4c1248fb6a29d41a7544821afb6d031d623590792c9bbd809ff71e293c727098",
+          "semilla": 7
+        }
+      }
+    },
+    "SINT-CBC": {
+      "preset": true,
+      "parametros": null,
+      "series": {
+        "SINT-CBC-A": {
+          "datos": "da8115e71598bbed84698d1375512eed50ee70fa18879efea4da0c0cae5b1124",
+          "n_obs": 1500,
+          "desde": "2018-01-01",
+          "hasta": "2023-09-29",
+          "nota": "84e28142317666744ff36ee1660e7220fc47cc8a2c254e3f14b23287fba6a277",
+          "semilla": 7
+        },
+        "SINT-CBC-B": {
+          "datos": "c7bee425f2d770171ee31fb3a64fb343aeee074130b60545c7d3bfacfbe776cb",
+          "n_obs": 1500,
+          "desde": "2018-01-01",
+          "hasta": "2023-09-29",
+          "nota": "84e28142317666744ff36ee1660e7220fc47cc8a2c254e3f14b23287fba6a277",
+          "semilla": 7
+        }
+      }
+    },
+    "SINT-CNC": {
+      "preset": true,
+      "parametros": null,
+      "series": {
+        "SINT-CNC-A": {
+          "datos": "945d2162085fb96d6fcb2e622bad269490a950899765a1be3f76c8b97884c2c4",
+          "n_obs": 1500,
+          "desde": "2018-01-01",
+          "hasta": "2023-09-29",
+          "nota": "92ed9e121007b1926af26d5d87f52c4ace5f56ebe4efe484c2678c4a88d9970d",
+          "semilla": 7
+        },
+        "SINT-CNC-B": {
+          "datos": "c7bee425f2d770171ee31fb3a64fb343aeee074130b60545c7d3bfacfbe776cb",
+          "n_obs": 1500,
+          "desde": "2018-01-01",
+          "hasta": "2023-09-29",
+          "nota": "92ed9e121007b1926af26d5d87f52c4ace5f56ebe4efe484c2678c4a88d9970d",
+          "semilla": 7
+        }
+      }
+    },
+    "SINT-IND": {
+      "preset": true,
+      "parametros": null,
+      "series": {
+        "SINT-IND-A": {
+          "datos": "06c81a4f34bf855df424c8bb49a1133449e0a30248ff2ccbb2ea05a04baccee3",
+          "n_obs": 1500,
+          "desde": "2018-01-01",
+          "hasta": "2023-09-29",
+          "nota": "284d2ac3a0ee71516b833270335ae4040e314bedc56cb831de6037bd6f543536",
+          "semilla": 7
+        },
+        "SINT-IND-B": {
+          "datos": "c7bee425f2d770171ee31fb3a64fb343aeee074130b60545c7d3bfacfbe776cb",
+          "n_obs": 1500,
+          "desde": "2018-01-01",
+          "hasta": "2023-09-29",
+          "nota": "284d2ac3a0ee71516b833270335ae4040e314bedc56cb831de6037bd6f543536",
+          "semilla": 7
+        }
+      }
+    },
+    "SINT-U99E3B79F": {
+      "preset": false,
+      "parametros": {
+        "scenario": "cointegrado",
+        "n_obs": 1500,
+        "start": "2018-01-01",
+        "seed": 7,
+        "alpha": 0.0,
+        "beta": 1.0,
+        "ou_lambda": 0.1,
+        "ou_mu": 0.0,
+        "ou_sigma": 0.01,
+        "x0": null,
+        "b_drift": 0.0002,
+        "b_vol": 0.01,
+        "a_drift": 0.0002,
+        "a_vol": 0.01,
+        "rho": 0.9,
+        "b_start_price": 100.0,
+        "a_start_price": 100.0
+      },
+      "series": {
+        "SINT-U99E3B79F-A": {
+          "datos": "a467f47012afa4fc69ef667f0216351b888c346a04ec9eb050436f1363e171bc",
+          "n_obs": 1500,
+          "desde": "2018-01-01",
+          "hasta": "2023-09-29",
+          "nota": "4c1248fb6a29d41a7544821afb6d031d623590792c9bbd809ff71e293c727098",
+          "semilla": 7
+        },
+        "SINT-U99E3B79F-B": {
+          "datos": "c7bee425f2d770171ee31fb3a64fb343aeee074130b60545c7d3bfacfbe776cb",
+          "n_obs": 1500,
+          "desde": "2018-01-01",
+          "hasta": "2023-09-29",
+          "nota": "4c1248fb6a29d41a7544821afb6d031d623590792c9bbd809ff71e293c727098",
+          "semilla": 7
+        }
+      }
+    },
+    "SINT-UFEA6BA0F": {
+      "preset": false,
+      "parametros": {
+        "scenario": "cointegrado_baja_correlacion",
+        "n_obs": 1500,
+        "start": "2018-01-01",
+        "seed": 7,
+        "alpha": 0.0,
+        "beta": 1.0,
+        "ou_lambda": 0.1,
+        "ou_mu": 0.0,
+        "ou_sigma": 0.01,
+        "x0": null,
+        "b_drift": 0.0002,
+        "b_vol": 0.01,
+        "a_drift": 0.0002,
+        "a_vol": 0.01,
+        "rho": 0.9,
+        "b_start_price": 100.0,
+        "a_start_price": 100.0
+      },
+      "series": {
+        "SINT-UFEA6BA0F-A": {
+          "datos": "da8115e71598bbed84698d1375512eed50ee70fa18879efea4da0c0cae5b1124",
+          "n_obs": 1500,
+          "desde": "2018-01-01",
+          "hasta": "2023-09-29",
+          "nota": "84e28142317666744ff36ee1660e7220fc47cc8a2c254e3f14b23287fba6a277",
+          "semilla": 7
+        },
+        "SINT-UFEA6BA0F-B": {
+          "datos": "c7bee425f2d770171ee31fb3a64fb343aeee074130b60545c7d3bfacfbe776cb",
+          "n_obs": 1500,
+          "desde": "2018-01-01",
+          "hasta": "2023-09-29",
+          "nota": "84e28142317666744ff36ee1660e7220fc47cc8a2c254e3f14b23287fba6a277",
+          "semilla": 7
+        }
+      }
+    },
+    "SINT-UCE73358E": {
+      "preset": false,
+      "parametros": {
+        "scenario": "correlado_no_cointegrado",
+        "n_obs": 1500,
+        "start": "2018-01-01",
+        "seed": 7,
+        "alpha": 0.0,
+        "beta": 1.0,
+        "ou_lambda": 0.1,
+        "ou_mu": 0.0,
+        "ou_sigma": 0.01,
+        "x0": null,
+        "b_drift": 0.0002,
+        "b_vol": 0.01,
+        "a_drift": 0.0002,
+        "a_vol": 0.01,
+        "rho": 0.9,
+        "b_start_price": 100.0,
+        "a_start_price": 100.0
+      },
+      "series": {
+        "SINT-UCE73358E-A": {
+          "datos": "945d2162085fb96d6fcb2e622bad269490a950899765a1be3f76c8b97884c2c4",
+          "n_obs": 1500,
+          "desde": "2018-01-01",
+          "hasta": "2023-09-29",
+          "nota": "92ed9e121007b1926af26d5d87f52c4ace5f56ebe4efe484c2678c4a88d9970d",
+          "semilla": 7
+        },
+        "SINT-UCE73358E-B": {
+          "datos": "c7bee425f2d770171ee31fb3a64fb343aeee074130b60545c7d3bfacfbe776cb",
+          "n_obs": 1500,
+          "desde": "2018-01-01",
+          "hasta": "2023-09-29",
+          "nota": "92ed9e121007b1926af26d5d87f52c4ace5f56ebe4efe484c2678c4a88d9970d",
+          "semilla": 7
+        }
+      }
+    },
+    "SINT-U8AF86A20": {
+      "preset": false,
+      "parametros": {
+        "scenario": "independientes",
+        "n_obs": 1500,
+        "start": "2018-01-01",
+        "seed": 7,
+        "alpha": 0.0,
+        "beta": 1.0,
+        "ou_lambda": 0.1,
+        "ou_mu": 0.0,
+        "ou_sigma": 0.01,
+        "x0": null,
+        "b_drift": 0.0002,
+        "b_vol": 0.01,
+        "a_drift": 0.0002,
+        "a_vol": 0.01,
+        "rho": 0.9,
+        "b_start_price": 100.0,
+        "a_start_price": 100.0
+      },
+      "series": {
+        "SINT-U8AF86A20-A": {
+          "datos": "06c81a4f34bf855df424c8bb49a1133449e0a30248ff2ccbb2ea05a04baccee3",
+          "n_obs": 1500,
+          "desde": "2018-01-01",
+          "hasta": "2023-09-29",
+          "nota": "284d2ac3a0ee71516b833270335ae4040e314bedc56cb831de6037bd6f543536",
+          "semilla": 7
+        },
+        "SINT-U8AF86A20-B": {
+          "datos": "c7bee425f2d770171ee31fb3a64fb343aeee074130b60545c7d3bfacfbe776cb",
+          "n_obs": 1500,
+          "desde": "2018-01-01",
+          "hasta": "2023-09-29",
+          "nota": "284d2ac3a0ee71516b833270335ae4040e314bedc56cb831de6037bd6f543536",
+          "semilla": 7
+        }
+      }
+    },
+    "SINT-U9844C534": {
+      "preset": false,
+      "parametros": {
+        "scenario": "cointegrado",
+        "n_obs": 1500,
+        "start": "2018-01-01",
+        "seed": 11,
+        "alpha": 0.0,
+        "beta": 1.0,
+        "ou_lambda": 0.1,
+        "ou_mu": 0.0,
+        "ou_sigma": 0.01,
+        "x0": null,
+        "b_drift": 0.0002,
+        "b_vol": 0.01,
+        "a_drift": 0.0002,
+        "a_vol": 0.01,
+        "rho": 0.9,
+        "b_start_price": 100.0,
+        "a_start_price": 100.0
+      },
+      "series": {
+        "SINT-U9844C534-A": {
+          "datos": "f97ed2e52f486e28004af2eb52c934a68fc0481319894a3218e182a3873bb87e",
+          "n_obs": 1500,
+          "desde": "2018-01-01",
+          "hasta": "2023-09-29",
+          "nota": "f83e749416c39d58bd8a785b0ed195e8d14e60987fe359d63a2227393b448e5e",
+          "semilla": 11
+        },
+        "SINT-U9844C534-B": {
+          "datos": "5d37e221a54f5585b39b28d5be8e1c743485e3921c96d360e1ab993bfe74cb53",
+          "n_obs": 1500,
+          "desde": "2018-01-01",
+          "hasta": "2023-09-29",
+          "nota": "f83e749416c39d58bd8a785b0ed195e8d14e60987fe359d63a2227393b448e5e",
+          "semilla": 11
+        }
+      }
+    },
+    "SINT-UE84A4B55": {
+      "preset": false,
+      "parametros": {
+        "scenario": "cointegrado",
+        "n_obs": 800,
+        "start": "2015-06-01",
+        "seed": 3,
+        "alpha": 0.1,
+        "beta": 1.3,
+        "ou_lambda": 0.05,
+        "ou_mu": 0.0,
+        "ou_sigma": 0.02,
+        "x0": 0.05,
+        "b_drift": 0.0002,
+        "b_vol": 0.01,
+        "a_drift": 0.0002,
+        "a_vol": 0.01,
+        "rho": 0.9,
+        "b_start_price": 100.0,
+        "a_start_price": 100.0
+      },
+      "series": {
+        "SINT-UE84A4B55-A": {
+          "datos": "4c480008b624ab9526ceed60d5b37aaf7ad15a3d5499673aa4f8d0da28e83773",
+          "n_obs": 800,
+          "desde": "2015-06-01",
+          "hasta": "2018-06-22",
+          "nota": "dd8582a07204a00c3c405642a4a81f7e79f9e47f355fb60cfc3077983ff5fb47",
+          "semilla": 3
+        },
+        "SINT-UE84A4B55-B": {
+          "datos": "6ab8c388a5e399dc4168c15834f4ee153500684b25e81d8b69dc104caa9f07fe",
+          "n_obs": 800,
+          "desde": "2015-06-01",
+          "hasta": "2018-06-22",
+          "nota": "dd8582a07204a00c3c405642a4a81f7e79f9e47f355fb60cfc3077983ff5fb47",
+          "semilla": 3
+        }
+      }
+    },
+    "SINT-U8F3D30E0": {
+      "preset": false,
+      "parametros": {
+        "scenario": "correlado_no_cointegrado",
+        "n_obs": 1500,
+        "start": "2018-01-01",
+        "seed": 21,
+        "alpha": 0.0,
+        "beta": 1.0,
+        "ou_lambda": 0.1,
+        "ou_mu": 0.0,
+        "ou_sigma": 0.01,
+        "x0": null,
+        "b_drift": 0.0002,
+        "b_vol": 0.01,
+        "a_drift": 0.0002,
+        "a_vol": 0.02,
+        "rho": 0.6,
+        "b_start_price": 100.0,
+        "a_start_price": 100.0
+      },
+      "series": {
+        "SINT-U8F3D30E0-A": {
+          "datos": "23da790e6840edf77f5533995e7dbd9d1050b90d5a84561776e38388637ba2a1",
+          "n_obs": 1500,
+          "desde": "2018-01-01",
+          "hasta": "2023-09-29",
+          "nota": "ea5ec5654e27f5ee6ac23598d957cd24eb12a2d6323332cde63469d5b484533e",
+          "semilla": 21
+        },
+        "SINT-U8F3D30E0-B": {
+          "datos": "a1c89014c73331c9a61b8932cd1e92f108fd5e2a962b57489584f0fae416737c",
+          "n_obs": 1500,
+          "desde": "2018-01-01",
+          "hasta": "2023-09-29",
+          "nota": "ea5ec5654e27f5ee6ac23598d957cd24eb12a2d6323332cde63469d5b484533e",
+          "semilla": 21
+        }
+      }
+    }
+  }
+}

@@ -53,6 +53,16 @@ Precisiones de la implementación (decisiones de la fase 2 sobre estudios; ver D
 - ``update_config`` rechaza cambiar ``analysis.split`` (``DIVISION_CONGELADA``): la división
   está congelada en ``frozen_split`` y cambiarla no tendría efecto. Un cambio sin diferencias no
   se registra.
+- Procedencia de los umbrales (fase 4, decisiones H28 y H33; sección D.3 del diseño):
+  ``update_config(..., threshold_tuning=registro)`` SUSTITUYE ``config.threshold_tuning`` (con
+  ``None`` se borra; si no se pasa, se conserva). El registro no forma parte del hash, así que
+  por sí solo no es un cambio de parámetros: ``_changed_fields`` sigue mirando solo ``analysis``,
+  ``strategy`` y ``costs``, no contamina la prueba y no crea una entrada de parámetros. Se anota
+  en ``changes`` como «procedencia de los umbrales actualizada» (``kind = "procedencia"``,
+  ``fields = ["threshold_tuning"]``, mismo hash antes y después). Si llega junto con umbrales
+  nuevos, la entrada es la del cambio de parámetros (``kind = "parametros"``), que además nombra
+  ``threshold_tuning``, y los umbrales cuentan como siempre: después de ver la prueba, la
+  contaminan (S10).
 - ``run_test`` exige que haya algo que probar: periodo de prueba no vacío (``SIN_PERIODO_PRUEBA``)
   y estrategia permitida (``AnalysisBlocked PRUEBA_NO_SIMULABLE``, con los motivos). En esos
   casos no registra ninguna ejecución.
@@ -94,6 +104,7 @@ import threading
 import uuid
 from collections.abc import Iterable, Iterator
 from datetime import UTC, date, datetime
+from enum import Enum
 from pathlib import Path
 from typing import Any, Literal, NamedTuple
 
@@ -104,7 +115,7 @@ from mrlab.analysis.runner import RunResult, run_pair
 from mrlab.data.service import DataService
 from mrlab.domain.errors import AnalysisBlocked, ConfigError, DataError, LabError
 from mrlab.domain.models import Segment
-from mrlab.reporting.run_config import RunConfig, config_hash
+from mrlab.reporting.run_config import RunConfig, ThresholdTuningRecord, config_hash
 from mrlab.strategy.params import CostParams, StrategyParams
 
 logger = logging.getLogger("mrlab.studies")
@@ -115,6 +126,20 @@ _SUFFIX = ".json"
 DELETED_DIR = "eliminados"
 
 TestRunSource = Literal["prueba", "exportacion", "run_config", "otro_estudio"]
+ChangeKind = Literal["parametros", "procedencia"]
+#: Texto del historial para un cambio que solo actualiza la procedencia de los umbrales.
+PROVENANCE_CHANGE_NOTE = "procedencia de los umbrales actualizada"
+#: Campo de procedencia que ``update_config`` puede sustituir (fuera del hash).
+THRESHOLD_TUNING_FIELD = "threshold_tuning"
+
+
+class _Keep(Enum):
+    """Marca de «no cambiar» para los argumentos que admiten ``None`` como valor."""
+
+    KEEP = "conservar"
+
+
+KEEP = _Keep.KEEP
 
 #: Regla de la prueba (para la interfaz y la API).
 STUDY_RULE_NOTE = (
@@ -139,6 +164,17 @@ class StudyChange(BaseModel):
             "Hash de la nueva configuración CON la prueba incluida (el que registra "
             "test_history); solo en cambios hechos después de ver la prueba"
         ),
+    )
+    kind: ChangeKind = Field(
+        "parametros",
+        description=(
+            "parametros: cambio de parámetros (cuenta para la prueba); procedencia: solo se "
+            "actualizó la procedencia de los umbrales (threshold_tuning), que no forma parte del "
+            "hash ni contamina la prueba"
+        ),
+    )
+    note: str | None = Field(
+        None, description="Nota del historial (p. ej. «procedencia de los umbrales actualizada»)"
     )
 
 
@@ -815,7 +851,10 @@ class StudyStore:
         strategy: StrategyParams | None = None,
         costs: CostParams | None = None,
         analysis: AnalysisConfig | None = None,
+        threshold_tuning: ThresholdTuningRecord | None | _Keep = KEEP,
     ) -> Study:
+        """Cambia parámetros (y, con ``threshold_tuning``, sustituye la procedencia de los
+        umbrales; ``None`` la borra y ``KEEP``, por defecto, la conserva)."""
         with self._study_lock(study_id):
             study = self.get(study_id)
             old = study.config
@@ -836,24 +875,30 @@ class StudyStore:
                 updates["costs"] = costs
             if analysis is not None:
                 updates["analysis"] = analysis
+            if threshold_tuning is not KEEP:
+                updates[THRESHOLD_TUNING_FIELD] = threshold_tuning
             new = old.model_copy(update={**updates, "config_hash": None})
             new = new.model_copy(update={"config_hash": config_hash(new)})
             fields = _changed_fields(old, new)
             hash_before, hash_after = _stored_hash(old), _stored_hash(new)
-            if not fields and hash_before == hash_after:
+            provenance = threshold_tuning is not KEEP and threshold_tuning != old.threshold_tuning
+            if not fields and hash_before == hash_after and not provenance:
                 return study
             now = _now()
             # Una prueba del mismo par vista en otro estudio antes de este cambio también cuenta.
             self._sync_foreign_runs(study, now)
             after_test = study.test_viewed
+            parameters = bool(fields) or hash_before != hash_after
             study.changes.append(
                 StudyChange(
                     at=now,
-                    fields=fields,
+                    fields=fields + ([THRESHOLD_TUNING_FIELD] if provenance else []),
                     hash_before=hash_before,
                     hash_after=hash_after,
                     after_test=after_test,
-                    test_hash_after=hash_with_test(new) if after_test else None,
+                    test_hash_after=hash_with_test(new) if after_test and parameters else None,
+                    kind="parametros" if parameters else "procedencia",
+                    note=PROVENANCE_CHANGE_NOTE if provenance else None,
                 )
             )
             study.config = new

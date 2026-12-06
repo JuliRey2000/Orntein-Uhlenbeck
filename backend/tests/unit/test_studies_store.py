@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import threading
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
@@ -13,13 +14,19 @@ from mrlab.analysis.pair_pipeline import AnalysisConfig
 from mrlab.analysis.runner import run_pair
 from mrlab.backtest.split import SplitConfig
 from mrlab.data.cache import SnapshotCache
-from mrlab.data.providers.synthetic import SyntheticProvider
+from mrlab.data.providers.synthetic import SyntheticPairParams, SyntheticProvider
 from mrlab.data.registry import ProviderRegistry
 from mrlab.data.service import DataService
 from mrlab.domain.errors import AnalysisBlocked, ConfigError, DataError
 from mrlab.domain.models import Segment
 from mrlab.reporting.export import export_files
-from mrlab.reporting.run_config import RunConfig, SeriesRef, config_hash
+from mrlab.reporting.run_config import (
+    RunConfig,
+    SelectionRecord,
+    SeriesRef,
+    ThresholdTuningRecord,
+    config_hash,
+)
 from mrlab.strategy.params import CostParams, StrategyParams
 from mrlab.studies import (
     Study,
@@ -450,3 +457,156 @@ def test_deleting_a_viewed_study_keeps_its_test_record(
     store.delete(unseen.id)
     assert not (store.directory / "eliminados" / f"{unseen.id}.json").exists()
     assert not (store.directory / f"{unseen.id}.json").exists()
+
+
+# --------------------------------------------------------------------------- fase 4 (H10, H28)
+
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
+#: Estudio guardado con el código de la fase 3, con una ejecución de la prueba registrada.
+PHASE3_STUDY = FIXTURES / "estudio_fase3_con_prueba.json"
+
+
+def _tuning(**updates) -> ThresholdTuningRecord:
+    cell = {"entry_z": 2.25, "exit_z": 0.25, "stop_z": 3.5}
+    data = {
+        "k_evaluated": 20,
+        "entry_values": [1.5, 1.75, 2.0, 2.25, 2.5],
+        "exit_values": [0.0, 0.25, 0.5, 0.75],
+        "chosen": cell,
+        "previous": {"entry_z": 2.0, "exit_z": 0.5, "stop_z": 3.5},
+        "evaluated_config_hash": "c" * 64,
+        "pair_key": "synthetic:SINT-COI-A|synthetic:SINT-COI-B",
+        "pair_label": "SINT-COI-A/SINT-COI-B",
+        "applied": cell,
+    }
+    return ThresholdTuningRecord.model_validate({**data, **updates})
+
+
+@pytest.fixture
+def phase3_study(store: StudyStore, data: DataService) -> Study:
+    """El estudio de la fase 3 en un registro nuevo, con sus instantáneas en la caché."""
+    raw = PHASE3_STUDY.read_text(encoding="utf-8")
+    saved = Study.model_validate_json(raw)
+    store.directory.mkdir(parents=True, exist_ok=True)
+    (store.directory / f"{saved.id}.json").write_text(raw, encoding="utf-8")
+    # Sus series son el par sintético del usuario con semilla 11 (mismas instantáneas).
+    data.registry.get("synthetic").register(SyntheticPairParams(seed=11))
+    for ref in (saved.config.pair.a, saved.config.pair.b):
+        assert ref.start is not None and ref.end is not None
+        loaded = data.load(
+            "synthetic", ref.symbol, date.fromisoformat(ref.start), date.fromisoformat(ref.end)
+        )
+        assert loaded.meta.snapshot_id == ref.snapshot_id
+    return store.get(saved.id)
+
+
+def test_estudio_guardado_de_la_fase_3_no_se_marca_contaminado(
+    store: StudyStore, phase3_study: Study, data: DataService
+) -> None:
+    """Los hashes registrados en la fase 3 siguen coincidiendo (H10): ni el registro ni una
+    nueva ejecución de la prueba lo marcan como contaminado."""
+    study = phase3_study
+    (run,) = study.test_runs
+    assert not study.contaminated and study.changes == []
+    assert study.config.config_hash == config_hash(study.config)
+    assert run.config_hash == hash_with_test(study.config)
+    store._mark_other_config(study, hash_with_test(study.config), datetime.now(UTC))
+    assert not study.contaminated and study.contamination_reason is None
+    # La reproducción encuentra la ejecución registrada con su hash de la fase 3.
+    with_test = study.config.model_copy(update={"include_test": True, "config_hash": None})
+    found = store.tested_study_for(with_test)
+    assert found is not None and found.id == study.id
+    again, result = store.run_test(study.id, data)
+    assert not again.contaminated and result.test_contaminated is False
+    assert result.config.config_hash == run.config_hash
+    assert {r.config_hash for r in again.test_runs} == {run.config_hash}
+
+
+def test_procedencia_de_umbrales_sola_no_contamina_la_prueba(
+    store: StudyStore, study: Study, data: DataService
+) -> None:
+    """`update_config` con solo `threshold_tuning` después de ver la prueba: sustituye el
+    registro y lo anota en el historial, pero no es un cambio de parámetros (D.3, H28)."""
+    store.run_test(study.id, data)
+    record = _tuning()
+    updated = store.update_config(study.id, threshold_tuning=record)
+    assert not updated.contaminated and updated.contamination_reason is None
+    assert updated.config.threshold_tuning == record
+    assert updated.config.config_hash == study.config.config_hash
+    (change,) = updated.changes
+    assert change.kind == "procedencia" and change.fields == ["threshold_tuning"]
+    assert change.note == "procedencia de los umbrales actualizada"
+    assert change.hash_before == change.hash_after == study.config.config_hash
+    assert change.after_test is True and change.test_hash_after is None
+    assert updated.history_hashes() == [hash_with_test(study.config)]
+    assert store.get(study.id) == updated
+    # La prueba sigue limpia y el registro viaja con la configuración.
+    again, result = store.run_test(study.id, data)
+    assert not again.contaminated and result.test_contaminated is False
+    assert result.config.threshold_tuning == record
+    # El mismo registro otra vez no se anota; uno distinto lo sustituye; None lo borra.
+    assert len(store.update_config(study.id, threshold_tuning=record).changes) == 1
+    edited = store.update_config(study.id, threshold_tuning=_tuning(edited_after=True))
+    assert edited.config.threshold_tuning.edited_after is True and len(edited.changes) == 2
+    cleared = store.update_config(study.id, threshold_tuning=None)
+    assert cleared.config.threshold_tuning is None and len(cleared.changes) == 3
+    assert not cleared.contaminated
+    # Volver a ponerlo es otra anotación de procedencia: sigue sin contaminar.
+    restored = store.update_config(study.id, threshold_tuning=record)
+    assert restored.config.threshold_tuning == record and not restored.contaminated
+    assert [c.kind for c in restored.changes] == ["procedencia"] * 4
+
+
+def test_umbrales_nuevos_con_su_procedencia_tras_la_prueba_contaminan(
+    store: StudyStore, study: Study, data: DataService
+) -> None:
+    """Regresión S10: los umbrales que acompañan al registro cuentan como siempre."""
+    store.run_test(study.id, data)
+    record = _tuning()
+    changed = store.update_config(
+        study.id,
+        strategy=StrategyParams(entry_z=2.25, exit_z=0.25),
+        threshold_tuning=record,
+    )
+    assert changed.contaminated
+    reason = changed.contamination_reason or ""
+    assert "strategy.entry_z" in reason and "después de ver la prueba" in reason
+    assert "threshold_tuning" not in reason
+    (change,) = changed.changes
+    assert change.kind == "parametros"
+    assert change.fields == ["strategy.entry_z", "strategy.exit_z", "threshold_tuning"]
+    assert change.hash_before != change.hash_after and change.test_hash_after is not None
+    assert changed.config.threshold_tuning == record
+    _, result = store.run_test(study.id, data)
+    assert result.test_contaminated is True
+
+
+def test_umbrales_de_la_rejilla_antes_de_la_prueba_no_contaminan(
+    store: StudyStore, study: Study, data: DataService
+) -> None:
+    changed = store.update_config(
+        study.id, strategy=StrategyParams(entry_z=2.25, exit_z=0.25), threshold_tuning=_tuning()
+    )
+    assert not changed.contaminated
+    assert changed.changes[-1].after_test is False
+    # Conservar el registro al cambiar otros parámetros (sin el argumento).
+    other = store.update_config(study.id, costs=CostParams(commission_bps=1.0))
+    assert other.config.threshold_tuning == _tuning()
+    assert other.changes[-1].fields == ["costs.commission_bps"]
+    assert other.changes[-1].kind == "parametros" and other.changes[-1].note is None
+    _, result = store.run_test(study.id, data)
+    assert result.test_contaminated is False
+
+
+def test_alta_con_procedencia_la_guarda_sin_cambiar_el_hash(
+    store: StudyStore, data: DataService
+) -> None:
+    """`POST /studies` recibe un RunConfig con `threshold_tuning` y `selection_record`: se
+    guardan con la configuración congelada y no cambian su identidad."""
+    plain = store.create(_config(), data)
+    selection = SelectionRecord(ranking_hash="d" * 64, n_pairs=6, rank=2)
+    tracked = store.create(_config(threshold_tuning=_tuning(), selection_record=selection), data)
+    assert tracked.config.threshold_tuning == _tuning()
+    assert tracked.config.selection_record == selection
+    assert tracked.config.config_hash == plain.config.config_hash
+    assert store.get(tracked.id).config == tracked.config

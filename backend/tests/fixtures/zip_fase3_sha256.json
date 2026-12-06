@@ -1,0 +1,58 @@
+{
+  "descripcion": "SHA-256 de cada archivo del ZIP de exportación del par sintético SINT-COI con β fijo y parámetros por defecto, generado con el código de la fase 3. Con β fijo, los bytes no deben cambiar en la fase 4 (decisión H24).",
+  "generado_sobre": "f2a48b9",
+  "code_version": "referencia-fase3",
+  "par": [
+    "SINT-COI-A",
+    "SINT-COI-B"
+  ],
+  "rango": [
+    "2018-01-01",
+    "2023-09-29"
+  ],
+  "plotly_js": "4.1.1",
+  "casos": {
+    "con_prueba": {
+      "incluye_prueba": true,
+      "excel_es": false,
+      "archivos": {
+        "SINTETICO_operaciones.csv": "73b1ffaab354258a785e37a73b91ed0a65031e923280d8c434a243b79086309e",
+        "SINTETICO_diario.csv": "edcdf8b1f38cdd93b12b390bfa44febc4f81dde0fd3ce66cd980fe577025ef9a",
+        "SINTETICO_pruebas_estadisticas.csv": "ee41c2ec54a6d078c3629a14db7d8a5d5183390c7eb0a116d0710ebe005be8b6",
+        "SINTETICO_informe.html": "c1fd1127212e26092028d2d8731ae2b23796639164e2c1c0982e3f4236cdb5b6",
+        "SINTETICO_run_config.json": "b30d32afb2f75ee5bd228b58e1e74c43b8441491ac3d003651a0ba2cee8ab00d",
+        "SINTETICO_LEEME.txt": "36c1e055bc7057a07fd794a2349f3a2a53ce4d76b7724e3ef15533418a6925e0",
+        "(zip completo)": "d2a745add129678480345c66fd881109ec43dc56cea4fc479f3bdf322d45ac6e"
+      },
+      "informe_sin_plotly": "62b80b7854d7f0c2b27565f4c47a9a9631480876bcc7bc9665e4da48b712ce0d"
+    },
+    "con_prueba_excel_es": {
+      "incluye_prueba": true,
+      "excel_es": true,
+      "archivos": {
+        "SINTETICO_operaciones.csv": "3286b6ff7b0f062ce67fdc52cc5cb75aa3a39adf5a4168f8f1014c046567f606",
+        "SINTETICO_diario.csv": "8c9e05bd3ab29cf6c50469063d929e55499346bd20d723ab422f983d3134657b",
+        "SINTETICO_pruebas_estadisticas.csv": "d369e244274e539444ef4238c4bc07d802f2035020413bd9390219b69b2b7e5c",
+        "SINTETICO_informe.html": "c1fd1127212e26092028d2d8731ae2b23796639164e2c1c0982e3f4236cdb5b6",
+        "SINTETICO_run_config.json": "b30d32afb2f75ee5bd228b58e1e74c43b8441491ac3d003651a0ba2cee8ab00d",
+        "SINTETICO_LEEME.txt": "213cd607d3be695033ecfd7f2fb18851b89a2f623ed14060140bbacf6457e5f0",
+        "(zip completo)": "7d1b3d275d50aa7f26917813b4eb6824be259565d2bd1914b31f8238fcd29633"
+      },
+      "informe_sin_plotly": "62b80b7854d7f0c2b27565f4c47a9a9631480876bcc7bc9665e4da48b712ce0d"
+    },
+    "sin_prueba": {
+      "incluye_prueba": false,
+      "excel_es": false,
+      "archivos": {
+        "SINTETICO_operaciones.csv": "ca15ba63edde3fa6a5bca4273f0a3ffefcbc7bdc6b83f88854df3a4a6b163327",
+        "SINTETICO_diario.csv": "e5271d41b49a2bf33fd39bc3dbab18ef9b19af3cad9f20ccf0becdf468921c97",
+        "SINTETICO_pruebas_estadisticas.csv": "db67aeba4bdc9b6f4f7cbbce2e0fd0eb7140df4fa36cc245dcfbe2137598be6e",
+        "SINTETICO_informe.html": "9f19be34e45d32e9d4c41837e15a3b60b0ad497d8b358792861a101b1a448090",
+        "SINTETICO_run_config.json": "7d6fa3f5f479d0212ad1c2f166bed1082db6627240151935681f0193931a4cb5",
+        "SINTETICO_LEEME.txt": "c016c72fae87af983eaa89211b2be21089a9f1852dc28d2b9d2fa5fab7564e94",
+        "(zip completo)": "f84bf4a70f259ae142028216a3db165b26bcfe96f77c394f267ec3968caba2d0"
+      },
+      "informe_sin_plotly": "8a396ca216be5b86e3e4873fffae9f6d3a6318085d789d35d1fc41e9c60871d2"
+    }
+  }
+}

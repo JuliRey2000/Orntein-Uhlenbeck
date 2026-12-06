@@ -31,6 +31,7 @@ export const DEFECTOS_ANALISIS: AnalisisEfectivo = {
   correlation_min: 0.5,
   forecast_horizons: [1, 5, 20],
   forecast_level: 0.95,
+  fdr_family: null,
 };
 
 export const DEFECTOS_ESTRATEGIA: EstrategiaEfectiva = {
@@ -50,6 +51,7 @@ export const DEFECTOS_ESTRATEGIA: EstrategiaEfectiva = {
   integer_units: false,
   zscore_mode: 'fijo',
   rolling_window: 63,
+  beta_recalibration: null,
 };
 
 export const DEFECTOS_COSTES: CostesEfectivos = {

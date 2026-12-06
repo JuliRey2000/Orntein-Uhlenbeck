@@ -101,6 +101,15 @@ Precisiones de la implementación:
   como ventana fallida.
 - ``AnalysisConfig`` valida la coherencia de sus parámetros (ConfigError en
   español), p. ej. ``stability_window ≥ 2·(maxlag + 1) + 30``.
+- Familia del ranking (fase 4, decisiones H9, H10 y H25): ``AnalysisConfig.fdr_family``
+  (``FdrFamily {ranking_hash, pvalues}`` o ``None``, que es el valor por defecto: la familia
+  propia del par, m = 2). ``pvalues`` son los p sin ajustar de la familia del ranking en su orden
+  canónico, con el par propio en las posiciones 0 y 1; longitud par entre ``MIN_FAMILY_PVALUES``
+  (4) y ``MAX_FAMILY_PVALUES`` (870 = 2 × 435 pares de 30 series), valores en [0, 1] y
+  ``ranking_hash`` de 64 caracteres hexadecimales; si no, ConfigError
+  ``CONFIGURACION_ANALISIS_INVALIDA``. Con ``None`` el campo no entra en el hash ni en
+  ``run_config.json`` (H10). Aquí solo están el tipo y la validación; su uso en el análisis
+  corresponde al pipeline de la fase 4.
 """
 
 from __future__ import annotations
@@ -269,6 +278,65 @@ def min_train_observations(maxlag: int) -> int:
     return max(MIN_OBS_OU, 2 * (maxlag + 2) + 1)
 
 
+#: Longitud de ``FdrFamily.pvalues``: dos direcciones por par, de 2 a 435 pares (30 series).
+MIN_FAMILY_PVALUES = 4
+MAX_FAMILY_PVALUES = 870
+_HEX_DIGITS = frozenset("0123456789abcdef")
+
+
+class FdrFamily(BaseModel):
+    """Familia de p-values de un ranking de pares (corrección por pruebas múltiples sobre todo el
+    universo). Con ella, el estado del par usa la misma familia que en el ranking (m = número de
+    p-values) en lugar de su familia propia de dos direcciones."""
+
+    ranking_hash: str = Field(
+        description="Hash SHA-256 (64 caracteres hexadecimales) del ranking de origen"
+    )
+    pvalues: tuple[float, ...] = Field(
+        description=(
+            "p-values sin ajustar de la familia del ranking, en su orden canónico (dos "
+            "direcciones por par, con el par propio en las posiciones 0 y 1); entre 4 y 870"
+        )
+    )
+
+    @model_validator(mode="after")
+    def _check(self) -> FdrFamily:
+        problems: list[str] = []
+        text = self.ranking_hash
+        if len(text) != 64 or not set(text) <= _HEX_DIGITS:
+            shown = text if len(text) <= 20 else text[:19] + "…"
+            problems.append(
+                "el hash del ranking («analysis.fdr_family.ranking_hash») debe tener 64 "
+                f"caracteres hexadecimales en minúscula (se recibió «{shown}»)"
+            )
+        n = len(self.pvalues)
+        if n % 2 or not MIN_FAMILY_PVALUES <= n <= MAX_FAMILY_PVALUES:
+            problems.append(
+                "la familia del ranking («analysis.fdr_family.pvalues») debe tener un número par "
+                f"de p-values (dos direcciones por par) entre {MIN_FAMILY_PVALUES} y "
+                f"{MAX_FAMILY_PVALUES} (se recibieron {n})"
+            )
+        bad = [i for i, p in enumerate(self.pvalues) if not (math.isfinite(p) and 0.0 <= p <= 1.0)]
+        if bad:
+            where = ", ".join(str(i) for i in bad[:5]) + (" y más" if len(bad) > 5 else "")
+            problems.append(
+                "los p-values de la familia del ranking deben estar entre 0 y 1 (posiciones "
+                f"fuera de rango: {where})"
+            )
+        if problems:
+            raise ConfigError(
+                "Configuración del análisis no válida: " + "; ".join(problems) + ".",
+                code="CONFIGURACION_ANALISIS_INVALIDA",
+                details={"problemas": problems, "campo": "analysis.fdr_family"},
+            )
+        return self
+
+    @property
+    def n_pairs(self) -> int:
+        """Pares de la familia (dos p-values por par)."""
+        return len(self.pvalues) // 2
+
+
 class AnalysisConfig(BaseModel):
     spread_type: SpreadType = SpreadType.LOG
     alpha_level: float = Field(0.05, gt=0, lt=1)
@@ -287,6 +355,15 @@ class AnalysisConfig(BaseModel):
     correlation_min: float = 0.5
     forecast_horizons: tuple[int, ...] = (1, 5, 20)
     forecast_level: float = 0.95
+    #: Valor por defecto None, fijo (decisión H10): con None no entra en el hash ni en el JSON.
+    fdr_family: FdrFamily | None = Field(
+        None,
+        description=(
+            "Familia de p-values del ranking del que se abrió el par: el estado usa la "
+            "corrección sobre todo el universo (m = número de p-values). Null = familia propia "
+            "del par (m = 2, por defecto)"
+        ),
+    )
 
     @model_validator(mode="after")
     def _coherent(self) -> AnalysisConfig:

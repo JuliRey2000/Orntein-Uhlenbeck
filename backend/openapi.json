@@ -3113,6 +3113,17 @@
             "title": "Forecast Level",
             "default": 0.95,
             "description": "Nivel de los intervalos de pronóstico (por defecto 0,95)."
+          },
+          "fdr_family": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FdrFamily"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Familia de p-values del ranking del que se abrió el par: el estado usa la corrección sobre todo el universo (m = número de p-values). Null = familia propia del par (m = 2, por defecto)"
           }
         },
         "type": "object",
@@ -3240,6 +3251,17 @@
             "title": "Forecast Level",
             "description": "Nivel de los intervalos de pronóstico (por defecto 0,95).",
             "default": 0.95
+          },
+          "fdr_family": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FdrFamily"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Familia de p-values del ranking del que se abrió el par: el estado usa la corrección sobre todo el universo (m = número de p-values). Null = familia propia del par (m = 2, por defecto)"
           }
         },
         "type": "object",
@@ -3487,6 +3509,17 @@
             ],
             "title": "Forecast Level",
             "description": "Nivel de los intervalos de pronóstico (por defecto 0,95)."
+          },
+          "fdr_family": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FdrFamily"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Familia de p-values del ranking del que se abrió el par: el estado usa la corrección sobre todo el universo (m = número de p-values). Null = familia propia del par (m = 2, por defecto)"
           }
         },
         "additionalProperties": false,
@@ -4168,6 +4201,29 @@
         ],
         "title": "BandsOut",
         "description": "Bandas estacionarias del OU: μ ± 1 y ± 2 σ_eq (solo con un OU válido)."
+      },
+      "BetaRecalibration": {
+        "properties": {
+          "window": {
+            "type": "integer",
+            "maximum": 2520.0,
+            "minimum": 60.0,
+            "title": "Window",
+            "description": "Observaciones de cada estimación (MCO de α y β y ajuste del OU del tramo); por defecto 252, un año de negociación",
+            "default": 252
+          },
+          "every": {
+            "type": "integer",
+            "maximum": 2520.0,
+            "minimum": 1.0,
+            "title": "Every",
+            "description": "Cada cuántas observaciones se recalibra β (por defecto 21, un mes de negociación); como máximo la ventana",
+            "default": 21
+          }
+        },
+        "type": "object",
+        "title": "BetaRecalibration",
+        "description": "Recalibración móvil de β en el backtest de validación y prueba (la formación usa siempre\nel β fijo). Cada ``every`` observaciones se vuelven a estimar α, β y el OU del spread con las\n``window`` observaciones anteriores (sin información futura)."
       },
       "CSVUploadForm": {
         "properties": {
@@ -5623,6 +5679,30 @@
         ],
         "title": "ExportRequest",
         "description": "Configuración a exportar y formato de los CSV."
+      },
+      "FdrFamily": {
+        "properties": {
+          "ranking_hash": {
+            "type": "string",
+            "title": "Ranking Hash",
+            "description": "Hash SHA-256 (64 caracteres hexadecimales) del ranking de origen"
+          },
+          "pvalues": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Pvalues",
+            "description": "p-values sin ajustar de la familia del ranking, en su orden canónico (dos direcciones por par, con el par propio en las posiciones 0 y 1); entre 4 y 870"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ranking_hash",
+          "pvalues"
+        ],
+        "title": "FdrFamily",
+        "description": "Familia de p-values de un ranking de pares (corrección por pruebas múltiples sobre todo el\nuniverso). Con ella, el estado del par usa la misma familia que en el ranking (m = número de\np-values) en lugar de su familia propia de dos direcciones."
       },
       "GlossaryOut": {
         "properties": {
@@ -8524,6 +8604,28 @@
             ],
             "title": "Config Hash",
             "description": "SHA-256 de la configuración canónica; lo recalcula el laboratorio."
+          },
+          "threshold_tuning": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ThresholdTuningRecord"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Procedencia de los umbrales si se eligieron con la rejilla de la validación (par en el que se ajustaron, rejilla y celda). No forma parte del hash"
+          },
+          "selection_record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SelectionRecord"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Procedencia del par si se eligió en un ranking (hash del ranking, pares evaluados y posición): su validación es optimista. No forma parte del hash"
           }
         },
         "type": "object",
@@ -8687,6 +8789,28 @@
             ],
             "title": "Config Hash",
             "description": "SHA-256 de la configuración canónica; lo recalcula el laboratorio."
+          },
+          "threshold_tuning": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ThresholdTuningRecord"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Procedencia de los umbrales si se eligieron con la rejilla de la validación (par en el que se ajustaron, rejilla y celda). No forma parte del hash"
+          },
+          "selection_record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SelectionRecord"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Procedencia del par si se eligió en un ranking (hash del ranking, pares evaluados y posición): su validación es optimista. No forma parte del hash"
           }
         },
         "type": "object",
@@ -8825,6 +8949,37 @@
         ],
         "title": "Segment",
         "description": "Segmento de la muestra: formación, validación o prueba."
+      },
+      "SelectionRecord": {
+        "properties": {
+          "ranking_hash": {
+            "type": "string",
+            "title": "Ranking Hash",
+            "description": "Hash SHA-256 del ranking en el que se eligió el par"
+          },
+          "n_pairs": {
+            "type": "integer",
+            "maximum": 435.0,
+            "minimum": 1.0,
+            "title": "N Pairs",
+            "description": "Pares evaluados en el ranking (N)"
+          },
+          "rank": {
+            "type": "integer",
+            "maximum": 435.0,
+            "minimum": 1.0,
+            "title": "Rank",
+            "description": "Posición del par en el ranking"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ranking_hash",
+          "n_pairs",
+          "rank"
+        ],
+        "title": "SelectionRecord",
+        "description": "Procedencia de un par elegido en un ranking (decisión H28): la validación del par ya se\nusó para elegirlo, así que es optimista. Es un registro, no un parámetro (fuera del hash)."
       },
       "SeriesDataOut": {
         "properties": {
@@ -10034,6 +10189,17 @@
             "title": "Rolling Window",
             "default": 63,
             "description": "Ventana del z móvil (solo con zscore_mode = «movil»)."
+          },
+          "beta_recalibration": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BetaRecalibration"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Recalibración móvil de β en validación y prueba (ventana y frecuencia, en observaciones). Null = β fijo de formación (por defecto). Incompatible con el z móvil"
           }
         },
         "type": "object",
@@ -10160,6 +10326,17 @@
             "title": "Rolling Window",
             "description": "Ventana del z móvil (solo con zscore_mode = «movil»).",
             "default": 63
+          },
+          "beta_recalibration": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BetaRecalibration"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Recalibración móvil de β en validación y prueba (ventana y frecuencia, en observaciones). Null = β fijo de formación (por defecto). Incompatible con el z móvil"
           }
         },
         "type": "object",
@@ -10363,6 +10540,17 @@
             ],
             "title": "Rolling Window",
             "description": "Ventana del z móvil (solo con zscore_mode = «movil»)."
+          },
+          "beta_recalibration": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BetaRecalibration"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Recalibración móvil de β en validación y prueba (ventana y frecuencia, en observaciones). Null = β fijo de formación (por defecto). Incompatible con el z móvil"
           }
         },
         "additionalProperties": false,
@@ -10412,6 +10600,28 @@
             ],
             "title": "Test Hash After",
             "description": "Hash de la nueva configuración CON la prueba incluida (el que registra test_history); solo en cambios hechos después de ver la prueba"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "parametros",
+              "procedencia"
+            ],
+            "title": "Kind",
+            "description": "parametros: cambio de parámetros (cuenta para la prueba); procedencia: solo se actualizó la procedencia de los umbrales (threshold_tuning), que no forma parte del hash ni contamina la prueba",
+            "default": "parametros"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note",
+            "description": "Nota del historial (p. ej. «procedencia de los umbrales actualizada»)"
           }
         },
         "type": "object",
@@ -11034,6 +11244,135 @@
         ],
         "title": "SyntheticScenario",
         "description": "Escenario del generador SINTÉTICO."
+      },
+      "ThresholdCell": {
+        "properties": {
+          "entry_z": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Entry Z",
+            "description": "Entrada: |z| mayor que este umbral"
+          },
+          "exit_z": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Exit Z",
+            "description": "Salida normal: |z| menor o igual que este umbral"
+          },
+          "stop_z": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Stop Z",
+            "description": "Stop-loss en z"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entry_z",
+          "exit_z",
+          "stop_z"
+        ],
+        "title": "ThresholdCell",
+        "description": "Umbrales en z de una celda de la rejilla (entrada, salida y stop)."
+      },
+      "ThresholdTuningRecord": {
+        "properties": {
+          "k_evaluated": {
+            "type": "integer",
+            "maximum": 192.0,
+            "minimum": 1.0,
+            "title": "K Evaluated",
+            "description": "K: combinaciones de umbrales evaluadas en la rejilla (como mucho 192)"
+          },
+          "entry_values": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Entry Values",
+            "description": "Valores de entrada de la rejilla, en el orden enviado"
+          },
+          "exit_values": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "maxItems": 6,
+            "minItems": 1,
+            "title": "Exit Values",
+            "description": "Valores de salida de la rejilla, en el orden enviado"
+          },
+          "stop_values": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array",
+                "maxItems": 4,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Values",
+            "description": "Valores del stop de la rejilla; null = se usó el stop de la estrategia"
+          },
+          "chosen": {
+            "$ref": "#/components/schemas/ThresholdCell",
+            "description": "Celda de la rejilla elegida por el usuario"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/ThresholdCell",
+            "description": "Umbrales de la estrategia antes de aplicarla"
+          },
+          "evaluated_config_hash": {
+            "type": "string",
+            "title": "Evaluated Config Hash",
+            "description": "Hash de la configuración con la que se calculó la rejilla"
+          },
+          "pair_key": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Pair Key",
+            "description": "Identidad del par en el que se ajustaron los umbrales (proveedor:símbolo)"
+          },
+          "pair_label": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Pair Label",
+            "description": "Nombre del par en el que se ajustaron los umbrales, p. ej. «KO/PEP»"
+          },
+          "applied": {
+            "$ref": "#/components/schemas/ThresholdCell",
+            "description": "Umbrales aplicados a la estrategia"
+          },
+          "edited_after": {
+            "type": "boolean",
+            "title": "Edited After",
+            "description": "True si los umbrales se editaron a mano después de aplicarlos",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "k_evaluated",
+          "entry_values",
+          "exit_values",
+          "chosen",
+          "previous",
+          "evaluated_config_hash",
+          "pair_key",
+          "pair_label",
+          "applied"
+        ],
+        "title": "ThresholdTuningRecord",
+        "description": "Procedencia de unos umbrales elegidos con la rejilla de la VALIDACIÓN (decisiones H20 y\nH33). Es un registro, no un parámetro: no forma parte del hash. Sigue a los umbrales, no al\npar: nombra el par en el que se ajustaron, y la validación de ese par queda optimista."
       },
       "Trade": {
         "properties": {
