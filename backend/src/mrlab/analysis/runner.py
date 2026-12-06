@@ -80,10 +80,25 @@ Fase 4 (decisiones H2, H3, H9, H28 y H33):
     «de KO/PEP …, no con la de este par» si es otro, y «y después se editaron a mano» si
     ``edited_after`` o si los umbrales actuales ya no son los aplicados.
   Sin ninguno de los tres campos no hay notas y nada cambia respecto a la fase 3.
+
+Fase 4, recalibración de β (decisiones H18, H24 y H32; sección C):
+- Con ``strategy.beta_recalibration`` (y solo si el par tiene permiso para operar con el
+  análisis de formación, ``strategy_allowed``), la VALIDACIÓN y la PRUEBA usan β por tramos:
+  ``analysis_recalibration`` calcula los tramos con ``model.recalibration.recalibration_path``
+  (malla anclada en el último día de formación, con la dirección y el tipo de spread de la
+  formación) y ``segment_input(…, recalibration=path)`` cambia el z del segmento por el z por
+  tramos y añade la tabla de tramos al motor. La FORMACIÓN usa siempre el β fijo, con la nota
+  ``TRAIN_FIXED_BETA_NOTE``. Los tramos solo leen datos hasta el final del último segmento que
+  se simula (la validación, o la prueba si se pide): sin la prueba, sus precios no se leen.
+- Cada backtest recalibrado lleva la nota ``recalibration_note`` (tramos válidos, ADF
+  informativo y rebalanceos). Con β fijo nada cambia (mismos bytes del ZIP, H24).
+- Con el z móvil la recalibración no se admite (``RECALIBRACION_CON_Z_MOVIL``; ya lo impide
+  ``StrategyParams``, y ``run_pair`` lo vuelve a comprobar).
 """
 
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -97,10 +112,13 @@ from mrlab.analysis.pair_pipeline import (
 )
 from mrlab.backtest.engine import BacktestInput, BacktestResult, LegSpec, run_backtest
 from mrlab.backtest.split import segment_slice
+from mrlab.data.calendar import time_unit_label
 from mrlab.data.service import DataService
 from mrlab.domain.errors import ConfigError, LabError
 from mrlab.domain.models import DataOrigin, PriceSeries, Segment
 from mrlab.model.ou import rolling_zscore
+from mrlab.model.recalibration import RecalibrationPath, recalibration_path, segments_summary
+from mrlab.model.spread import transform
 from mrlab.reporting.run_config import (
     PairSpec,
     RunConfig,
@@ -111,6 +129,7 @@ from mrlab.reporting.run_config import (
     git_version,
 )
 from mrlab.stats.cointegration import Direction
+from mrlab.strategy.params import BetaRecalibration
 
 ROLLING_Z_WARNING = (
     "Este backtest usa el z MÓVIL (media y desviación de una ventana hacia atrás): es solo una "
@@ -147,6 +166,21 @@ TUNING_OTHER_PAIR_NOTE = (
 )
 TUNING_EDITED_SAME = " y después se editaron a mano"
 TUNING_EDITED_OTHER = ", y después se editaron a mano"
+
+#: Recalibración de β (H18): la formación, ilustrativa, usa siempre el β fijo.
+TRAIN_FIXED_BETA_NOTE = (
+    "Formación con el β fijo de formación: la recalibración de β (ventanas de {window} "
+    "observaciones, cada {every}) se aplica solo en la validación y la prueba."
+)
+#: Resumen de un segmento recalibrado (sección C.2): validez de los tramos y rebalanceos.
+RECALIBRATION_NOTE = (
+    "{segment} con β recalibrado (ventanas de {window} observaciones, cada {every}): {summary}. "
+    "Rebalanceos de β: {n_rebalances} (comisión + slippage: {costs})."
+)
+RECALIBRATION_WITH_ROLLING_Z = (
+    "La recalibración de β no se puede combinar con el z móvil: el z por tramos ya define la "
+    "escala de cada tramo. Usa el z fijo («zscore_mode» = «fijo») o desactiva la recalibración."
+)
 
 #: Orden de las series en ``RunConfig.series`` y en ``RunResult.series``.
 SERIES_ROLES = ("a", "b", "exec_a", "exec_b")
@@ -281,21 +315,59 @@ def backtest_input(
     )
 
 
+def analysis_recalibration(
+    analysis: PairAnalysis, params: BetaRecalibration, *, end: date | None = None
+) -> RecalibrationPath:
+    """Tramos de la recalibración de β de un par analizado (sección C.2, H18 y H32).
+
+    Usa las series de ANÁLISIS alineadas (las del spread), la dirección elegida en la formación
+    (E3) y su tipo de spread; la malla se ancla en el último día de formación. Solo se leen las
+    fechas ≤ ``end`` (por defecto, el final de la validación, o el de la formación si no hay
+    validación): para simular la prueba hay que pedirlo con ``end = split.test_end``.
+
+    Pensada para pares con permiso para operar (``strategy_allowed``), que es el requisito de la
+    recalibración (H18); no vuelve a decidir la evidencia ni la validez del OU del par."""
+    assert analysis.aligned is not None and analysis.split is not None
+    assert analysis.hedge is not None and analysis.calendar is not None
+    split = analysis.split
+    last = end or split.validation_end or split.train_end
+    prices = analysis.aligned.prices.loc[: pd.Timestamp(last)]
+    y_leg, x_leg = ("a", "b") if analysis.chosen_direction == Direction.A_ON_B else ("b", "a")
+    spread_type = analysis.hedge.spread_type
+    f_y = transform(prices[y_leg], spread_type)
+    f_x = transform(prices[x_leg], spread_type)
+    return recalibration_path(
+        f_y,
+        f_x,
+        anchor_idx=int(prices.index.get_loc(pd.Timestamp(split.train_end))),
+        window=params.window,
+        every=params.every,
+        cfg=analysis.config,
+        time_unit=time_unit_label(analysis.calendar),
+    )
+
+
 def segment_input(
     analysis: PairAnalysis,
     z: pd.Series,
     segment: Segment,
     legs: tuple[PriceSeries, PriceSeries],
     origin: DataOrigin,
+    *,
+    recalibration: RecalibrationPath | None = None,
 ) -> BacktestInput | None:
     """Entrada del motor para un segmento de la división del análisis (formación, validación o
     prueba), o None si el segmento no tiene fechas. Es lo que simula ``run_pair``; el ranking y
-    la rejilla de umbrales la usan para la validación sin repetir el análisis."""
+    la rejilla de umbrales la usan para la validación sin repetir el análisis.
+
+    Con ``recalibration`` (de ``analysis_recalibration``), la validación y la prueba usan el z
+    por tramos y la tabla de tramos (β recalibrado, H18); la formación sigue con el β fijo y el
+    ``z`` recibido. Sin ella, la entrada es exactamente la de la fase 3."""
     assert analysis.split is not None and analysis.exec_prices is not None
     prices = segment_slice(analysis.exec_prices, analysis.split, segment)
     if prices.empty:
         return None
-    return backtest_input(
+    inp = backtest_input(
         analysis,
         segment_slice(z, analysis.split, segment),
         prices,
@@ -303,6 +375,44 @@ def segment_input(
         origin,
         segment=segment,
     )
+    if recalibration is None or segment == Segment.TRAIN:
+        return inp
+    index = inp.prices.index
+    return dataclasses.replace(
+        inp, z=recalibration.zscore(index), recalibration=recalibration.input_for(index)
+    )
+
+
+def _money(x: float) -> str:
+    return f"{x:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")
+
+
+def _int(n: int) -> str:
+    return f"{n:,}".replace(",", ".")
+
+
+def recalibration_note(segment: Segment, bt: BacktestResult, params: BetaRecalibration) -> str:
+    """Nota de un backtest recalibrado: tramos válidos, ADF informativo y rebalanceos."""
+    summary = bt.rebalancing
+    assert summary is not None
+    return RECALIBRATION_NOTE.format(
+        segment=_SEGMENT_NAMES[segment].capitalize(),
+        window=_int(params.window),
+        every=_int(params.every),
+        summary=segments_summary(summary.segments, params.window),
+        n_rebalances=_int(summary.n_rebalances),
+        costs=_money(summary.rebalance_costs),
+    )
+
+
+def _recalibration_end(analysis: PairAnalysis, segments: list[Segment]) -> date | None:
+    """Último día que se recalibra: el final del último segmento simulado después de la
+    formación (la prueba solo si se simula)."""
+    split = analysis.split
+    assert split is not None
+    if Segment.TEST in segments and split.test_end is not None:
+        return split.test_end
+    return split.validation_end
 
 
 def _tuning_note(record: ThresholdTuningRecord, config: RunConfig) -> str:
@@ -348,16 +458,12 @@ def _costs_cause(bt: BacktestResult) -> Cause | None:
     m = bt.metrics
     if not (m.gross_pnl > 0 and m.total_costs > m.gross_pnl):
         return None
-
-    def money(x: float) -> str:
-        return f"{x:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")
-
     return Cause(
         code="COSTES_SUPERAN_BRUTO",
         status=None,
         message=(
-            f"En validación, los costes ({money(m.total_costs)}) superan el PnL bruto "
-            f"({money(m.gross_pnl)}): con estos costes la estrategia no conserva nada de lo que "
+            f"En validación, los costes ({_money(m.total_costs)}) superan el PnL bruto "
+            f"({_money(m.gross_pnl)}): con estos costes la estrategia no conserva nada de lo que "
             "gana por el movimiento de precios."
         ),
     )
@@ -453,15 +559,26 @@ def run_pair(config: RunConfig, data: DataService, include_test: bool | None = N
     assert analysis.spread is not None and analysis.zscore is not None
     strategy = final.strategy
     rolling = strategy.zscore_mode == "movil"
+    recal = strategy.beta_recalibration
+    if recal is not None and rolling:  # StrategyParams ya lo impide; defensa en profundidad
+        raise ConfigError(
+            RECALIBRATION_WITH_ROLLING_Z,
+            code="RECALIBRACION_CON_Z_MOVIL",
+            details={"campo": "strategy.beta_recalibration", "zscore_mode": "movil"},
+        )
     z = rolling_zscore(analysis.spread, strategy.rolling_window) if rolling else analysis.zscore
     legs = (loaded.get("exec_a", loaded["a"]), loaded.get("exec_b", loaded["b"]))
     banner = analysis.illustrative_banner
     extra = ([banner] if banner else []) + ([ROLLING_Z_WARNING] if rolling else []) + result.notes
     late: list[Cause] = []  # razones de descarte que solo se conocen al simular
     segments = [Segment.TRAIN, Segment.VALIDATION] + ([Segment.TEST] if run_test else [])
+    path: RecalibrationPath | None = None
     for segment in segments:
         try:
-            inp = segment_input(analysis, z, segment, legs, origin)
+            if recal is not None and path is None and segment != Segment.TRAIN:
+                end = _recalibration_end(analysis, segments)
+                path = analysis_recalibration(analysis, recal, end=end)
+            inp = segment_input(analysis, z, segment, legs, origin, recalibration=path)
             if inp is None:
                 continue
             bt = run_backtest(inp, strategy, final.costs)
@@ -469,7 +586,14 @@ def run_pair(config: RunConfig, data: DataService, include_test: bool | None = N
             late.append(_segment_failure(segment, exc))
             result.segment_errors[segment] = exc.message
             continue
-        bt.warnings = [*extra, *bt.warnings]
+        recal_notes: list[str] = []
+        if recal is not None:
+            recal_notes.append(
+                TRAIN_FIXED_BETA_NOTE.format(window=_int(recal.window), every=_int(recal.every))
+                if segment == Segment.TRAIN
+                else recalibration_note(segment, bt, recal)
+            )
+        bt.warnings = [*extra, *recal_notes, *bt.warnings]
         result.backtests[segment] = bt
 
     validation = result.backtests.get(Segment.VALIDATION)

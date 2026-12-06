@@ -24,6 +24,13 @@ CONTRATO ``report_html(result: RunResult) -> str``:
 Precisiones de la implementación:
 - Los gráficos con fechas terminan al final de la validación salvo que el resultado incluya la
   prueba (decisión F5): el periodo de prueba no se muestra fuera de un estudio.
+- β recalibrado (fase 4, decisiones H18, H24 y H32; sección C.6): solo si algún backtest tiene
+  ``rebalancing``, el informe añade la sección «Recalibración de β» (textos obligatorios de C.5:
+  el spread recalibrado no es un único OU y la potencia del ADF por tramo; resumen de tramos
+  válidos y del ADF informativo; tabla de tramos de cada segmento, con μ, σ_eq, λ y la vida
+  media solo en los tramos válidos; rebalanceos con sus costes), el z por tramos en el gráfico
+  de z, la salida «Recalibración de β» en las reglas y la fila de la recalibración en los
+  parámetros de la estrategia. Con β fijo el HTML es el de la fase 3 (mismos bytes, H24).
 - Todo texto que viene de los datos (símbolos, nombres, notas) se escapa; el JSON de los
   gráficos va en un ``<script type="application/json">`` con «<», «>» y «&» escapados.
 - plotly.js contiene cadenas con URL (espacios de nombres SVG, mapas, enlaces de licencia) que el
@@ -55,7 +62,7 @@ from mrlab.analysis.pair_pipeline import (
     PairStatus,
 )
 from mrlab.analysis.runner import ROLLING_Z_WARNING, RunResult
-from mrlab.backtest.engine import EXECUTION_CONVENTION, BacktestResult
+from mrlab.backtest.engine import EXECUTION_CONVENTION, BacktestResult, RecalibrationSegment
 from mrlab.backtest.metrics import (
     COST_TYPE_KEYS,
     INSUFFICIENT_SAMPLE_WARNING,
@@ -140,6 +147,9 @@ EXIT_LABELS = {
     ExitReason.MAX_TIME: "Tiempo máximo",
     ExitReason.NORMAL: "Salida normal",
     ExitReason.FORCED: "Salida forzada",
+    # Fase 4: solo aparecen con β recalibrado o con el cierre al final de un tramo.
+    ExitReason.RECALIBRATION: "Recalibración de β",
+    ExitReason.END_OF_WINDOW: "Fin de ventana",
 }
 DIRECTION_TEXT = {
     Direction.A_ON_B: "A sobre B",
@@ -867,6 +877,21 @@ def _z_figure(result: RunResult, end: date | None) -> dict[str, Any] | None:
                     "hovertemplate": "z móvil: %{y:,.2f}<extra></extra>",
                 }
             )
+    recalibrated = _export.recalibrated_backtests(result)
+    for segment, bt in recalibrated:  # solo con β recalibrado (validación y prueba)
+        traces.append(
+            {
+                "type": "scatter",
+                "mode": "lines",
+                "name": "z por tramos usado por el backtest (β recalibrado)",
+                "legendgroup": "ztramos",
+                "showlegend": segment == recalibrated[0][0],
+                "x": _dates(bt.daily["date"]),
+                "y": bt.daily["z"].to_numpy(dtype=float),
+                "line": {"color": "#0f766e", "width": 1, "dash": "dot"},
+                "hovertemplate": "z por tramos: %{y:,.2f}<extra></extra>",
+            }
+        )
     x0, x1 = dates[0], dates[-1]
     for value, name, color, dash, group in (
         (params.entry_z, "Entrada", "#dc2626", "dash", "entrada"),
@@ -1648,17 +1673,29 @@ def _strategy_section(result: RunResult, figures: dict[str, Any], currency: str)
     body += _box(EXECUTION_CONVENTION)
     if params.zscore_mode == "movil":
         body += _box(ROLLING_Z_WARNING, "alerta")
+    recalibrated = _export.is_recalibrated(result)
+    if recalibrated:
+        body += _box(
+            "Con β recalibrado (validación y prueba) hay además la salida «Recalibración de β»: "
+            "si un tramo no es válido (0 < b̂ < 1 no se cumple) se cierra la posición y no se "
+            "abren otras mientras dure; su prioridad está por debajo de los stops y por encima "
+            "del tiempo máximo y de la salida normal. Ver la sección «Recalibración de β»."
+        )
     if not an.strategy_allowed:
         body += _box(_blocked_reason(an), "bloqueo")
         return _section("estrategia", "Estrategia y backtest", body)
     if an.illustrative_banner:
         body += _box(an.illustrative_banner, "ilustrativo")
-    body += _chart_div(
-        "grafico-z",
-        figures,
+    z_caption = (
         "z = (X − μ)/σ_eq con μ y σ_eq fijos de formación. Las marcas están en la fecha de la "
-        "señal; la orden se ejecuta al cierre de la observación siguiente.",
+        "señal; la orden se ejecuta al cierre de la observación siguiente."
     )
+    if recalibrated:
+        z_caption += (
+            " En los segmentos con β recalibrado, el backtest usa el z por tramos (línea de "
+            "puntos), con los parámetros de cada tramo: las marcas se refieren a ese z."
+        )
+    body += _chart_div("grafico-z", figures, z_caption)
     backtests = _backtests(result)
     for segment, message in result.segment_errors.items():
         body += _box(f"{SEGMENT_LABELS[segment]}: no se pudo simular. {message}", "alerta")
@@ -1697,17 +1734,177 @@ def _strategy_section(result: RunResult, figures: dict[str, Any], currency: str)
         "número.</p>"
     )
     first = backtests[0][1]
-    body += _box(
+    legs_text = (
         f"Piernas: y = {first.leg_y.symbol} (dependiente), x = {first.leg_x.symbol}; "
         f"β = {fmt_sig(first.beta, 6)}. El PnL monetario se calcula con las cantidades y los "
         "precios de cada pierna, nunca como la diferencia del spread logarítmico."
     )
+    if recalibrated:
+        legs_text += (
+            " Ese β es el fijo de formación; en los segmentos recalibrados, β cambia por tramos "
+            "y cada cambio con una posición abierta ajusta la pierna x."
+        )
+    body += _box(legs_text)
     for segment, bt in backtests:
         body += (
             f"<details><summary>Operaciones de {_esc(SEGMENT_LABELS[segment].lower())} "
             f"({fmt_int(len(bt.trades))})</summary>{_trades_table(bt, currency)}</details>"
         )
     return _section("estrategia", "Estrategia y backtest", body)
+
+
+def _segment_rows(segments: Sequence[RecalibrationSegment], plural: str) -> list[list[str]]:
+    """Filas de la tabla de tramos: μ, σ_eq, λ y la vida media SOLO si el tramo es válido."""
+    rows = []
+    for t in segments:
+        valid = t.valid
+        if valid and t.half_life is not None:
+            half_life = f"{fmt_number(t.half_life, 1)} {plural}"
+            if t.half_life_out_of_range:
+                half_life += " (vida media del tramo fuera de rango)"
+        else:
+            half_life = NO_VALUE
+        rows.append(
+            [
+                _esc(fmt_int(t.k)),
+                _esc(f"{fmt_date(t.estimation_start)} a {fmt_date(t.estimation_end)}"),
+                _esc(fmt_date(t.applies_from)),
+                _esc(fmt_sig(t.alpha, 4)),
+                _esc(fmt_sig(t.beta, 4)),
+                _esc("sí" if valid else f"no: {t.reason}" if t.reason else "no"),
+                _esc(fmt_sig(t.b_hat, 4)),
+                _esc(fmt_p(t.adf_pvalue)),
+                _esc(_bool(t.adf_rejects)),
+                _esc(fmt_sig(t.mu, 4) if valid else NO_VALUE),
+                _esc(fmt_sig(t.sigma_eq, 4) if valid else NO_VALUE),
+                _esc(fmt_sig(t.lam, 4) if valid else NO_VALUE),
+                _esc(half_life),
+            ]
+        )
+    return rows
+
+
+def _rebalance_rows(bt: BacktestResult, currency: str) -> list[list[str]]:
+    rows = []
+    for event in bt.events:
+        if event.kind != "rebalanceo_beta":
+            continue
+        d = event.details
+        rows.append(
+            [
+                _esc(fmt_int(d.get("trade_id"))),
+                _esc(fmt_int(d.get("tramo"))),
+                _esc(fmt_date(event.date)),
+                _esc(f"{fmt_sig(d.get('beta_anterior'), 4)} → {fmt_sig(d.get('beta_nuevo'), 4)}"),
+                _esc(fmt_number(d.get("delta_q_x"), 4)),
+                _esc(_money(d.get("comision"), currency)),
+                _esc(_money(d.get("slippage"), currency)),
+            ]
+        )
+    return rows
+
+
+def _recalibration_section(result: RunResult, currency: str) -> str:
+    """Sección «Recalibración de β» (solo con β recalibrado; vacía con β fijo)."""
+    recalibrated = _export.recalibrated_backtests(result)
+    if not recalibrated:
+        return ""
+    params = _export.recalibration_params(result)
+    explanation, power = _export.recalibration_texts(result)
+    calendar = result.analysis.calendar or CalendarType.EXCHANGE
+    plural = _plural(time_unit_label(calendar))
+    body = ""
+    if params is not None:
+        body += (
+            f"<p>Cada {_esc(fmt_int(params.every))} observaciones se vuelven a estimar α, β y el "
+            f"OU del spread con las {_esc(fmt_int(params.window))} observaciones anteriores (solo "
+            "datos ya conocidos: cada tramo se aplica desde el día siguiente a su estimación). "
+            "La formación usa siempre el β fijo de formación; la validación y la prueba, β por "
+            "tramos.</p>"
+        )
+    body += _box(explanation, "alerta")
+    body += _box(power, "alerta")
+    summary_rows = []
+    for segment, bt in recalibrated:
+        summary = bt.rebalancing
+        assert summary is not None
+        summary_rows.append(
+            [
+                _esc(SEGMENT_LABELS[segment]),
+                _esc(_export.recalibration_segment_summary(bt, params)),
+                _esc(fmt_int(summary.n_rebalances)),
+                _esc(_money(summary.rebalance_commission, currency)),
+                _esc(_money(summary.rebalance_slippage, currency)),
+                _esc(_money(summary.rebalance_costs, currency)),
+            ]
+        )
+    body += _table(
+        [
+            "Segmento",
+            "Tramos",
+            "Rebalanceos",
+            "Comisión de los rebalanceos",
+            "Slippage de los rebalanceos",
+            "Coste de los rebalanceos",
+        ],
+        summary_rows,
+        cls="tabla-recalibracion",
+    )
+    body += (
+        '<p class="pequeno">Los costes de los rebalanceos ya están incluidos en los costes de '
+        "las operaciones y en las métricas; aquí solo se desglosan.</p>"
+    )
+    for segment, bt in recalibrated:
+        assert bt.rebalancing is not None
+        label = SEGMENT_LABELS[segment].lower()
+        body += (
+            f"<details><summary>Tramos de {_esc(label)} "
+            f"({fmt_int(len(bt.rebalancing.segments))})</summary>"
+            + _table(
+                [
+                    "k",
+                    "Ventana de estimación",
+                    "Se aplica desde",
+                    "α",
+                    "β",
+                    "Válido (0 &lt; b̂ &lt; 1)",
+                    "b̂",
+                    "p del ADF (informativo)",
+                    "ADF rechaza",
+                    "μ",
+                    "σ_eq",
+                    "λ",
+                    "Vida media",
+                ],
+                _segment_rows(bt.rebalancing.segments, plural),
+                cls="tabla-tramos",
+            )
+            + "</details>"
+        )
+        rebalances = _rebalance_rows(bt, currency)
+        body += (
+            f"<details><summary>Rebalanceos de {_esc(label)} ({fmt_int(len(rebalances))})"
+            "</summary>"
+            + (
+                _table(
+                    [
+                        "Operación",
+                        "Tramo",
+                        "Fecha de ejecución",
+                        "β anterior → nuevo",
+                        "Δ cantidad x",
+                        "Comisión",
+                        "Slippage",
+                    ],
+                    rebalances,
+                    cls="tabla-rebalanceos",
+                )
+                if rebalances
+                else "<p>Sin rebalanceos en este segmento.</p>"
+            )
+            + "</details>"
+        )
+    return _section("recalibracion", "Recalibración de β", body)
 
 
 def _warnings_section(result: RunResult) -> str:
@@ -1803,9 +2000,19 @@ def _config_section(result: RunResult) -> str:
     body += "<h3>Parámetros del análisis</h3>" + _kv_table(
         _params_rows(cfg.analysis, ANALYSIS_LABELS)
     )
-    body += "<h3>Parámetros de la estrategia</h3>" + _kv_table(
-        _params_rows(cfg.strategy, STRATEGY_LABELS)
-    )
+    strategy_rows = _params_rows(cfg.strategy, STRATEGY_LABELS)
+    recal = cfg.strategy.beta_recalibration
+    if recal is not None:  # con β fijo, la tabla de la fase 3 (H24)
+        strategy_rows.append(
+            (
+                "Recalibración de β (validación y prueba)",
+                _esc(
+                    f"ventanas de {fmt_int(recal.window)} observaciones, cada "
+                    f"{fmt_int(recal.every)}"
+                ),
+            )
+        )
+    body += "<h3>Parámetros de la estrategia</h3>" + _kv_table(strategy_rows)
     body += "<h3>Costes</h3>" + _kv_table(_params_rows(cfg.costs, COSTS_LABELS))
     body += _box(_export.price_note(result))
     body += (
@@ -1958,6 +2165,7 @@ def report_html(result: RunResult) -> str:
         ("spread", "Spread: α y β", _spread_section(result, figures)),
         ("ou", "Modelo Ornstein–Uhlenbeck", _ou_section(result)),
         ("estrategia", "Estrategia y backtest", _strategy_section(result, figures, currency)),
+        ("recalibracion", "Recalibración de β", _recalibration_section(result, currency)),
         ("avisos", "Avisos", _warnings_section(result)),
         ("configuracion", "Configuración y reproducibilidad", _config_section(result)),
     ]

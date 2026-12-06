@@ -46,6 +46,22 @@ Precisiones de la implementación:
   ``registro_estudio``).
 - Un segmento que no se pudo simular (``RunResult.segment_errors``) figura en
   SEGMENTOS con su causa.
+
+Fase 4, recalibración de β (decisiones H18, H24 y H32; sección C.6). Solo si algún backtest
+tiene ``rebalancing`` (β recalibrado en validación o prueba):
+- dos archivos más, después de ``pruebas_estadisticas.csv``: ``recalibraciones.csv`` (tabla de
+  tramos de cada segmento recalibrado: fechas de estimación, desde cuándo se aplica, α, β,
+  validez y motivo, b̂, ADF informativo y, solo si el tramo es válido, μ, σ_eq, λ y la vida
+  media) y ``rebalanceos.csv`` (un rebalanceo de β por fila: operación, tramo, fecha de
+  ejecución, β anterior y nuevo, Δ de las cantidades, comisión y slippage);
+- las filas ``rebalanceos_numero`` y ``rebalanceos_costes`` en la sección ``metricas`` de
+  ``pruebas_estadisticas.csv`` de cada segmento recalibrado;
+- en el LEEME, la sección «RECALIBRACIÓN DE β» con los textos obligatorios de C.5 (no es un único
+  OU; potencia del ADF por tramo) y el resumen de tramos y rebalanceos por segmento, y las
+  líneas de los dos archivos nuevos.
+Con β fijo nada de esto se escribe y los bytes del ZIP son los de la fase 3 (H24).
+``diario.csv`` no gana columnas en ningún modo (las columnas diarias ``beta``, ``tramo`` y
+``z_tramo`` van solo en el JSON de la API).
 """
 
 from __future__ import annotations
@@ -71,8 +87,14 @@ from mrlab.backtest.costs import DIVIDENDS_NOTE
 from mrlab.backtest.engine import EXECUTION_CONVENTION, BacktestResult
 from mrlab.data.cache import safe_symbol
 from mrlab.domain.models import PRICE_TYPE_LABELS, PriceType, Segment
+from mrlab.model.recalibration import (
+    RECALIBRATION_EXPLANATION,
+    RECALIBRATION_POWER_NOTE,
+    segments_summary,
+)
 from mrlab.reporting.run_config import run_config_bytes
 from mrlab.stats.integration import UnitRootTest
+from mrlab.strategy.params import BetaRecalibration
 
 SYNTHETIC_PREFIX = "SINTETICO_"
 DATA_TYPE_COLUMN = "tipo_datos"
@@ -87,6 +109,10 @@ README_FILE = "LEEME.txt"
 #: Mismo nombre que ``mrlab.reporting.html_report.REPORT_FILE`` (ese módulo importa este).
 REPORT_FILE = "informe.html"
 FILE_ORDER = (TRADES_FILE, DAILY_FILE, STATS_FILE, REPORT_FILE, CONFIG_FILE, README_FILE)
+#: Archivos del modo con β recalibrado (sección C.6); van después de ``STATS_FILE``.
+RECALIBRATION_FILE = "recalibraciones.csv"
+REBALANCE_FILE = "rebalanceos.csv"
+RECALIBRATION_FILES = (RECALIBRATION_FILE, REBALANCE_FILE)
 
 SEGMENT_ORDER = (Segment.TRAIN, Segment.VALIDATION, Segment.TEST)
 SEGMENT_LABELS = {
@@ -156,6 +182,44 @@ DAILY_HEADERS = {
 }
 
 STATS_COLUMNS = [DATA_TYPE_COLUMN, "seccion", "elemento", "campo", "valor"]
+
+#: Tabla de tramos de la recalibración de β (``recalibraciones.csv``).
+RECALIBRATION_COLUMNS = [
+    DATA_TYPE_COLUMN,
+    "segmento",
+    "tramo",
+    "inicio_estimacion",
+    "fin_estimacion",
+    "aplica_desde",
+    "alfa",
+    "beta",
+    "valido",
+    "motivo",
+    "b_ar1",
+    "p_valor_adf",
+    "adf_rechaza",
+    "mu",
+    "sigma_eq",
+    "lambda",
+    "vida_media",
+    "vida_media_fuera_de_rango",
+]
+#: Un rebalanceo de β por fila (``rebalanceos.csv``), de los eventos «rebalanceo_beta».
+REBALANCE_COLUMNS = [
+    DATA_TYPE_COLUMN,
+    "segmento",
+    "operacion",
+    "tramo",
+    "fecha",
+    "beta_anterior",
+    "beta_nuevo",
+    "delta_cantidad_x",
+    "delta_cantidad_y",
+    "comision",
+    "slippage",
+    "costes",
+    "factor_apalancamiento",
+]
 
 #: «Prueba contaminada: …» según ``RunResult.test_contaminated`` (True / False / None).
 TEST_CONTAMINATED_TEXT = {
@@ -337,6 +401,31 @@ def _backtests(result: RunResult) -> list[tuple[Segment, BacktestResult]]:
     return [(s, result.backtests[s]) for s in SEGMENT_ORDER if s in result.backtests]
 
 
+def recalibrated_backtests(result: RunResult) -> list[tuple[Segment, BacktestResult]]:
+    """Segmentos simulados con β recalibrado (``rebalancing`` no nulo), en orden."""
+    return [(s, bt) for s, bt in _backtests(result) if bt.rebalancing is not None]
+
+
+def is_recalibrated(result: RunResult) -> bool:
+    """¿Algún backtest usa β recalibrado? Solo entonces se escriben los archivos y secciones
+    de la recalibración (con β fijo, los bytes de la fase 3, H24)."""
+    return bool(recalibrated_backtests(result))
+
+
+def file_order(result: RunResult) -> tuple[str, ...]:
+    """Archivos del ZIP en orden: ``FILE_ORDER`` y, con β recalibrado, ``RECALIBRATION_FILES``
+    después de ``STATS_FILE``."""
+    if not is_recalibrated(result):
+        return FILE_ORDER
+    cut = FILE_ORDER.index(STATS_FILE) + 1
+    return FILE_ORDER[:cut] + RECALIBRATION_FILES + FILE_ORDER[cut:]
+
+
+def recalibration_params(result: RunResult) -> BetaRecalibration | None:
+    """Parámetros de la recalibración de la configuración (None con β fijo)."""
+    return result.config.strategy.beta_recalibration
+
+
 # --------------------------------------------------------------------------- CSV
 
 
@@ -394,6 +483,69 @@ def daily_csv(result: RunResult, excel_es: bool = False) -> str:
                 yield [kind, segment, *values]
 
     return _csv(header, rows(), excel_es)
+
+
+def recalibrations_csv(result: RunResult, excel_es: bool = False) -> str:
+    """Tabla de tramos de cada segmento recalibrado (sección C.2). μ, σ_eq, λ y la vida media
+    solo si el tramo es válido (§17)."""
+    kind = data_type(result)
+    rows = []
+    for segment, bt in recalibrated_backtests(result):
+        assert bt.rebalancing is not None
+        for t in bt.rebalancing.segments:
+            rows.append(
+                [
+                    kind,
+                    segment,
+                    t.k,
+                    t.estimation_start,
+                    t.estimation_end,
+                    t.applies_from,
+                    t.alpha,
+                    t.beta,
+                    t.valid,
+                    t.reason,
+                    t.b_hat,
+                    t.adf_pvalue,
+                    t.adf_rejects,
+                    t.mu if t.valid else None,
+                    t.sigma_eq if t.valid else None,
+                    t.lam if t.valid else None,
+                    t.half_life if t.valid else None,
+                    t.half_life_out_of_range if t.valid else None,
+                ]
+            )
+    return _csv(RECALIBRATION_COLUMNS, rows, excel_es)
+
+
+def rebalances_csv(result: RunResult, excel_es: bool = False) -> str:
+    """Un rebalanceo de β por fila (eventos «rebalanceo_beta» de cada segmento recalibrado)."""
+    kind = data_type(result)
+    rows = []
+    for segment, bt in recalibrated_backtests(result):
+        for event in bt.events:
+            if event.kind != "rebalanceo_beta":
+                continue
+            d = event.details
+            commission, slippage = d.get("comision"), d.get("slippage")
+            rows.append(
+                [
+                    kind,
+                    segment,
+                    d.get("trade_id"),
+                    d.get("tramo"),
+                    event.date,
+                    d.get("beta_anterior"),
+                    d.get("beta_nuevo"),
+                    d.get("delta_q_x"),
+                    d.get("delta_q_y"),
+                    commission,
+                    slippage,
+                    None if commission is None or slippage is None else commission + slippage,
+                    d.get("factor_apalancamiento"),
+                ]
+            )
+    return _csv(REBALANCE_COLUMNS, rows, excel_es)
 
 
 def _unit_root_rows(prefix: str, test: UnitRootTest) -> list[tuple[str, Any]]:
@@ -596,6 +748,11 @@ def _stats_rows(result: RunResult) -> list[tuple[str, str, str, Any]]:
         pairs = _model_rows(bt.metrics, exclude=("costs_by_type", "warnings"))
         pairs += [(f"costes_{k}", v) for k, v in bt.metrics.costs_by_type.items()]
         pairs += [("tiempo_maximo_observaciones", bt.max_holding_bars)]
+        if bt.rebalancing is not None:  # solo con β recalibrado (sección C.6)
+            pairs += [
+                ("rebalanceos_numero", bt.rebalancing.n_rebalances),
+                ("rebalanceos_costes", bt.rebalancing.rebalance_costs),
+            ]
         pairs += [(f"aviso_{i}", w) for i, w in enumerate(bt.metrics.warnings, start=1)]
         add("metricas", segment.value, pairs)
     return rows
@@ -648,6 +805,7 @@ def segment_lines(result: RunResult) -> list[str]:
         Segment.VALIDATION: split.n_validation,
         Segment.TEST: split.n_test,
     }
+    recalibrated = is_recalibrated(result)
     lines = []
     for segment in SEGMENT_ORDER:
         start, end = split.bounds(segment)
@@ -665,7 +823,64 @@ def segment_lines(result: RunResult) -> list[str]:
             note = "sin backtest (segmento vacío)"
         if segment == Segment.TRAIN and segment in result.backtests:
             note += "; dentro de muestra, solo ilustrativo"
+        if recalibrated and segment in result.backtests:
+            # Solo con β recalibrado (con β fijo, el texto de la fase 3).
+            bt = result.backtests[segment]
+            note += "; β recalibrado por tramos" if bt.rebalancing else "; β fijo de formación"
         lines.append(f"- {SEGMENT_LABELS[segment]}: {span} — {note}.")
+    return lines
+
+
+def _param_text(value: int | None) -> str:
+    return "—" if value is None else f"{value:,}".replace(",", ".")
+
+
+def recalibration_texts(result: RunResult) -> tuple[str, str]:
+    """Textos obligatorios de la sección C.5 con la ventana y la frecuencia de la configuración:
+    (el spread recalibrado no es un único OU, potencia del ADF por tramo)."""
+    params = recalibration_params(result)
+    every = _param_text(params.every if params else None)
+    window = _param_text(params.window if params else None)
+    return (
+        RECALIBRATION_EXPLANATION.format(every=every),
+        RECALIBRATION_POWER_NOTE.format(window=window),
+    )
+
+
+def recalibration_segment_summary(bt: BacktestResult, params: BetaRecalibration | None) -> str:
+    """«tramos válidos: K_v de K; tramos en los que el ADF rechaza (…): K_r de K»."""
+    assert bt.rebalancing is not None
+    return segments_summary(bt.rebalancing.segments, params.window if params else None)
+
+
+def recalibration_lines(result: RunResult) -> list[str]:
+    """Sección «RECALIBRACIÓN DE β» del LEEME (vacía con β fijo)."""
+    recalibrated = recalibrated_backtests(result)
+    if not recalibrated:
+        return []
+    params = recalibration_params(result)
+    explanation, power = recalibration_texts(result)
+    lines = [
+        "RECALIBRACIÓN DE β",
+        f"- Ventana de estimación: {_param_text(params.window if params else None)} "
+        f"observaciones; se recalibra cada {_param_text(params.every if params else None)} "
+        "observaciones. La formación usa siempre el β fijo de formación; la validación y la "
+        "prueba, β por tramos (cada tramo se estima solo con datos anteriores a su aplicación).",
+        f"- {explanation}",
+        f"- {power}",
+    ]
+    for segment, bt in recalibrated:
+        summary = bt.rebalancing
+        assert summary is not None
+        lines.append(
+            f"- {SEGMENT_LABELS[segment]}: {recalibration_segment_summary(bt, params)}. "
+            f"Rebalanceos de β: {summary.n_rebalances} (comisión "
+            f"{_cell(summary.rebalance_commission, False)}, slippage "
+            f"{_cell(summary.rebalance_slippage, False)}, total "
+            f"{_cell(summary.rebalance_costs, False)}; ya incluidos en los costes de las "
+            "operaciones)."
+        )
+    lines.append("")
     return lines
 
 
@@ -707,7 +922,7 @@ def readme_txt(result: RunResult, excel_es: bool = False) -> str:
     an = result.analysis
     cfg = result.config
     synthetic = result.is_synthetic
-    names = {base: file_name(result, base) for base in FILE_ORDER}
+    names = {base: file_name(result, base) for base in file_order(result)}
     lines: list[str] = [
         "LABORATORIO DE REVERSIÓN A LA MEDIA — EXPORTACIÓN DE UN ANÁLISIS DE PAR",
         "=" * 72,
@@ -751,8 +966,18 @@ def readme_txt(result: RunResult, excel_es: bool = False) -> str:
             f"- x: {bt.leg_x.symbol}",
             f"- β = {_cell(bt.beta, False)}; spread {bt.spread_type.value}. Las columnas "
             "cantidad_y/cantidad_x y precio_y/precio_x del diario se refieren a estas piernas.",
+            *(
+                [
+                    "- Ese β es el fijo de formación. En los segmentos recalibrados, β cambia por "
+                    f"tramos ({names[RECALIBRATION_FILE]}) y cada cambio con una posición abierta "
+                    f"ajusta la pierna x ({names[REBALANCE_FILE]})."
+                ]
+                if is_recalibrated(result)
+                else []
+            ),
             "",
         ]
+    lines += recalibration_lines(result)
     lines += [
         "CONVENCIÓN DE EJECUCIÓN",
         EXECUTION_CONVENTION,
@@ -768,6 +993,19 @@ def readme_txt(result: RunResult, excel_es: bool = False) -> str:
         f"- {names[STATS_FILE]}: pruebas estadísticas en formato largo (sección, elemento, campo, "
         "valor): validación, estado y causas, ADF/KPSS, Engle–Granger con p original y "
         "ajustado, estabilidad por ventanas, hedge ratio, OU, pronósticos y métricas.",
+        *(
+            [
+                f"- {names[RECALIBRATION_FILE]}: tramos de la recalibración de β de cada segmento "
+                "recalibrado: ventana de estimación, desde cuándo se aplica, α, β, validez "
+                "(0 < b̂ < 1) y su motivo, ADF informativo y, solo en los tramos válidos, μ, "
+                "σ_eq, λ y la vida media.",
+                f"- {names[REBALANCE_FILE]}: un rebalanceo de β por fila: operación, tramo, fecha "
+                "de ejecución, β anterior y nuevo, cambio de las cantidades, comisión y "
+                "slippage.",
+            ]
+            if is_recalibrated(result)
+            else []
+        ),
         f"- {names[REPORT_FILE]}: informe autocontenido para abrir en el navegador (funciona sin "
         "internet): estado del par y por qué se descartaría, fichas de las series, pruebas, OU, "
         "gráficos interactivos, métricas con su explicación y configuración.",
@@ -816,7 +1054,11 @@ def export_files(result: RunResult, excel_es: bool = False) -> dict[str, bytes]:
         CONFIG_FILE: run_config_bytes(result.config),
         README_FILE: readme_txt(result, excel_es).encode("utf-8"),
     }
-    return {file_name(result, base): contents[base] for base in FILE_ORDER}
+    order = file_order(result)
+    if RECALIBRATION_FILE in order:  # solo con β recalibrado (sección C.6)
+        contents[RECALIBRATION_FILE] = recalibrations_csv(result, excel_es).encode("utf-8")
+        contents[REBALANCE_FILE] = rebalances_csv(result, excel_es).encode("utf-8")
+    return {file_name(result, base): contents[base] for base in order}
 
 
 def export_run(result: RunResult, out_dir: Path | str, excel_es: bool = False) -> list[Path]:
