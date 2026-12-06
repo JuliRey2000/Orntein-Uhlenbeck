@@ -353,3 +353,428 @@ export function estadisticasOperaciones(pnls: readonly number[]) {
 export function errorEstandarSharpe(anios: number): number {
   return 1 / Math.sqrt(anios);
 }
+
+// ======================================================================= FASE 4
+// Ranking de un universo, avance por ventanas, recalibración de β y rejilla de umbrales
+// (MATEMATICAS §5.6, §10.1–10.2, §13.3, §15.4 y §16.4).
+
+// ------------------------------------------------------ 5.5 y 5.6 familia del universo
+
+/** c(m) = Σ_{k=1..m} 1/k, el factor de Benjamini–Yekutieli (sección 5.5). */
+export function armonico(m: number): number {
+  let c = 0;
+  for (let k = 1; k <= m; k += 1) c += 1 / k;
+  return c;
+}
+
+/**
+ * p ajustados de Benjamini–Yekutieli en el orden ORIGINAL de la lista:
+ * p̃_(i) = min_{k ≥ i} min(1, c(m)·m·p_(k)/k) (sección 5.5).
+ */
+export function benjaminiYekutieli(pvalues: readonly number[]): number[] {
+  const m = pvalues.length;
+  const c = armonico(m);
+  const orden = pvalues.map((p, i) => ({ p, i })).sort((x, y) => x.p - y.p || x.i - y.i);
+  const ajustados = new Array<number>(m).fill(1);
+  let minimo = 1;
+  for (let idx = m - 1; idx >= 0; idx -= 1) {
+    const { p, i } = orden[idx]!;
+    minimo = Math.min(minimo, Math.min(1, (c * m * p) / (idx + 1)));
+    ajustados[i] = minimo;
+  }
+  return ajustados;
+}
+
+/** p ajustados de BH en el orden ORIGINAL de la lista. */
+export function ajustadosBH(pvalues: readonly number[]): number[] {
+  const ajustados = new Array<number>(pvalues.length).fill(1);
+  for (const f of benjaminiHochberg(pvalues)) ajustados[f.original] = f.ajustado;
+  return ajustados;
+}
+
+/** Las dos direcciones de un par: [p(A sobre B), p(B sobre A)]. */
+export type PDireccionesPar = readonly [number, number];
+
+/**
+ * El mismo par corregido solo (m = 2) y dentro de una familia con otras `nNulas` pruebas de
+ * p = 1, «pruebas sin ninguna señal» (sección 5.6): con p = 1 el resultado no depende del azar.
+ */
+export function familiaUniverso(par: PDireccionesPar, nNulas: number, alfa = 0.05) {
+  const familia = [par[0], par[1], ...new Array<number>(nNulas).fill(1)];
+  const m = familia.length;
+  const soloBH = ajustadosBH(par);
+  const familiaBH = ajustadosBH(familia);
+  const familiaBY = benjaminiYekutieli(familia);
+  // La dirección elegida es la de menor p original.
+  const elegida = par[0] <= par[1] ? 0 : 1;
+  return {
+    m,
+    soloPar: { ajustados: [soloBH[0]!, soloBH[1]!] as const, evidencia: soloBH[elegida]! <= alfa },
+    enFamilia: {
+      ajustados: [familiaBH[0]!, familiaBH[1]!] as const,
+      evidencia: familiaBH[elegida]! <= alfa,
+    },
+    enFamiliaBY: {
+      ajustados: [familiaBY[0]!, familiaBY[1]!] as const,
+      c: armonico(m),
+      evidencia: familiaBY[elegida]! <= alfa,
+    },
+  };
+}
+
+/** Ejemplo de la sección 5.6: p = (0,001; 0,02) solo y junto a 130 pruebas con p = 1. */
+export const P_EJEMPLO_FAMILIA: PDireccionesPar = [0.001, 0.02];
+export const NULAS_EJEMPLO_FAMILIA = 130;
+
+/** Ejemplo con BY de la sección 5.6: p = (0,0001; 0,0003) junto a 174 pruebas con p = 1. */
+export const P_EJEMPLO_BY: PDireccionesPar = [0.0001, 0.0003];
+export const NULAS_EJEMPLO_BY = 174;
+
+/** Umbral del menor p con m pruebas: α/m con BH y α/(m·c(m)) con BY (sección 5.6). */
+export function umbralMenorP(m: number, alfa = 0.05) {
+  return { bh: alfa / m, by: alfa / (m * armonico(m)) };
+}
+
+/**
+ * Universo SINTÉTICO SINT-UNI con semilla 7 (sección 5.6 y DECISIONS): 14 series, 91 pares,
+ * m = 182, 14 pruebas y 7 pares con p ajustado ≤ 0,05, y 5 pares ✅, todos verdaderos
+ * (también con BY). Datos SIMULADOS: no son precios históricos.
+ */
+export const UNIVERSO_SINTETICO_SEMILLA_7 = {
+  series: 14,
+  pares: 91,
+  m: 182,
+  pruebasRechazadas: 14,
+  paresConPAjustadoBajo: 7,
+  clasificados: 5,
+  verdaderos: 5,
+  falsos: 0,
+} as const;
+
+// ---------------------------------------------------------------- puntaje R1 (H5)
+
+/** Componentes del puntaje del ranking, en el orden en que se suman. */
+export const COMPONENTES_R1 = [
+  'cointegracion',
+  'estabilidad',
+  'vida_media',
+  'calidad_ou',
+  'costes',
+  'validacion',
+] as const;
+
+export type ComponenteR1 = (typeof COMPONENTES_R1)[number];
+
+/** Pesos por defecto del puntaje compuesto (decisión R1); suman 1. */
+export const PESOS_R1: Readonly<Record<ComponenteR1, number>> = Object.freeze({
+  cointegracion: 0.25,
+  estabilidad: 0.2,
+  vida_media: 0.15,
+  calidad_ou: 0.15,
+  costes: 0.1,
+  validacion: 0.15,
+});
+
+/** Puntaje = Σ wᵢ·sᵢ (cambiar los pesos solo reordena; nunca entra el PnL ni la prueba). */
+export function puntajeR1(
+  s: Readonly<Record<ComponenteR1, number>>,
+  w: Readonly<Record<ComponenteR1, number>> = PESOS_R1,
+): number {
+  return COMPONENTES_R1.reduce((suma, k) => suma + w[k] * s[k], 0);
+}
+
+/** Ejemplo del ranking (primera fila del ranking SINTÉTICO de prueba): puntaje ≈ 0,885. */
+export const S_EJEMPLO_R1: Readonly<Record<ComponenteR1, number>> = Object.freeze({
+  cointegracion: 1,
+  estabilidad: 1,
+  vida_media: 1,
+  calidad_ou: 0.885,
+  costes: 0.787,
+  validacion: 0.492,
+});
+
+/** s_vida_media: 1 en [5, 63]; (h−1)/4 en [1, 5]; (126−h)/63 en [63, 126]; 0 fuera. */
+export function componenteVidaMedia(h: number): number {
+  if (!(h >= 1 && h <= 126)) return 0;
+  if (h < 5) return (h - 1) / 4;
+  if (h <= 63) return 1;
+  return (126 - h) / 63;
+}
+
+/** s_cointegracion = clip(1 − p_aj/0,10, 0, 1) con el p ajustado del UNIVERSO. */
+export function componenteCointegracion(pAjustado: number): number {
+  return Math.min(1, Math.max(0, 1 - pAjustado / 0.1));
+}
+
+// ------------------------------------------ 15.4 coste ida y vuelta en unidades del spread
+
+export interface CosteIdaVuelta {
+  /** Comisión por orden, en pb. */
+  comisionPb: number;
+  /** Slippage de la pierna y (dependiente), en pb. */
+  slippageYPb: number;
+  /** Slippage de la pierna x, en pb. */
+  slippageXPb: number;
+  beta: number;
+  spread: 'log' | 'precio';
+  /** Últimos precios de formación (solo con spread en precios). */
+  pY?: number;
+  pX?: number;
+}
+
+/**
+ * C_X: coste de una operación completa (entrada y salida de las dos piernas) en unidades del
+ * spread (sección 15.4). Log: 2·[(c + s_y) + |β|·(c + s_x)]; precios: 2·[(c + s_y)·P_y +
+ * |β|·(c + s_x)·P_x]. Sin préstamo ni financiación (dependen de la duración).
+ */
+export function costeIdaVuelta(p: CosteIdaVuelta): number {
+  const c = p.comisionPb / 10_000;
+  const sy = p.slippageYPb / 10_000;
+  const sx = p.slippageXPb / 10_000;
+  const b = Math.abs(p.beta);
+  if (p.spread === 'log') return 2 * (c + sy + b * (c + sx));
+  return 2 * ((c + sy) * (p.pY ?? 1) + b * (c + sx) * (p.pX ?? 1));
+}
+
+/** s_costes = clip(1 − C_X/((z_e − z_s)·σ_eq), 0, 1); sin σ_eq válida, 0. */
+export function puntajeCostes(
+  cx: number,
+  sigmaEqSpread: number | null,
+  zEntrada = 2,
+  zSalida = 0.5,
+) {
+  if (sigmaEqSpread === null || !(sigmaEqSpread > 0)) {
+    return { recorrido: null, cociente: null, s: 0 };
+  }
+  const recorrido = (zEntrada - zSalida) * sigmaEqSpread;
+  const cociente = cx / recorrido;
+  return { recorrido, cociente, s: Math.min(1, Math.max(0, 1 - cociente)) };
+}
+
+// ------------------------------------------------- 13.3 aritmética del avance por ventanas
+
+/** Tamaños fijos del avance por ventanas (decisiones H13 y H14): E = 504, V = 126, paso = V. */
+export const ESTIMACION_AVANCE = 504;
+export const EVALUACION_AVANCE = 126;
+
+export interface VentanaAvance {
+  k: number;
+  /** Posiciones [inicio, fin) de la ventana de estimación dentro del rango. */
+  estimacion: readonly [number, number];
+  /** Posiciones [inicio, fin) del tramo de evaluación. */
+  evaluacion: readonly [number, number];
+}
+
+/**
+ * Ventanas del avance anclado al final (sección 13.3): n_ventanas = floor((n − E)/V) y las
+ * r = (n − E) mod V observaciones más antiguas no se usan. null si n < E + V.
+ */
+export function ventanasAvance(n: number, E = ESTIMACION_AVANCE, V = EVALUACION_AVANCE) {
+  if (n < E + V) return null;
+  const nVentanas = Math.floor((n - E) / V);
+  const r = (n - E) % V;
+  const ventanas: VentanaAvance[] = [];
+  for (let k = 1; k <= nVentanas; k += 1) {
+    const inicio = r + (k - 1) * V;
+    ventanas.push({ k, estimacion: [inicio, inicio + E], evaluacion: [inicio + E, r + k * V + E] });
+  }
+  return { nVentanas, r, evaluadas: nVentanas * V, ventanas };
+}
+
+/** Filas de la tabla de la sección 13.3. */
+export const N_EJEMPLO_AVANCE = [629, 630, 1200, 1500, 2320] as const;
+
+/**
+ * Fracción de réplicas que pasan O7 completo con un OU verdadero de λ = 0,05 (vida media
+ * 13,9 días) según las observaciones de la ventana (sección 13.3, semilla 20261206, 300
+ * réplicas, datos SIMULADOS). 504 es una ventana del avance; 900, la formación de 1.500
+ * observaciones con 60/20/20.
+ */
+export const POTENCIA_VENTANAS_AVANCE: readonly { obs: number; o7: number }[] = [
+  { obs: 252, o7: 0.33 },
+  { obs: 504, o7: 0.82 },
+  { obs: 900, o7: 1.0 },
+];
+
+/**
+ * Métricas del agregado del avance (sección 13.3, decisión H30): cada ventana opera con el
+ * capital inicial C₀ fijo, así que la curva es aditiva y los rendimientos se miden sobre C₀.
+ * `pnl[0]` es el punto de partida (no cuenta como rendimiento).
+ */
+export function metricasAgregado(capitalInicial: number, pnl: readonly number[], periodos = 252) {
+  const curva: number[] = [];
+  let acumulado = capitalInicial;
+  for (const x of pnl) {
+    acumulado += x;
+    curva.push(acumulado);
+  }
+  const r = pnl.slice(1).map((x) => x / capitalInicial);
+  const media = r.reduce((s, x) => s + x, 0) / r.length;
+  const desv = Math.sqrt(r.reduce((s, x) => s + (x - media) ** 2, 0) / (r.length - 1));
+  let maximo = -Infinity;
+  let peor = 0;
+  for (const e of curva) {
+    maximo = Math.max(maximo, e);
+    peor = Math.min(peor, e - maximo);
+  }
+  const total = pnl.reduce((s, x) => s + x, 0);
+  return {
+    rendimientos: r,
+    curva,
+    retornoTotal: total / capitalInicial,
+    retornoAnualizado: media * periodos,
+    volatilidad: desv * Math.sqrt(periodos),
+    sharpe: (media / desv) * Math.sqrt(periodos),
+    media,
+    desviacion: desv,
+    drawdownMaximo: peor,
+    drawdownMaximoRelativo: peor / capitalInicial,
+  };
+}
+
+/** Ejemplo de la sección 13.3: C₀ = 10.000 y PnL neto diario 0, 20, −35, 30, −15 y 10. */
+export const PNL_EJEMPLO_AGREGADO = [0, 20, -35, 30, -15, 10] as const;
+
+// ----------------------------------------------- 10.1 y 10.2 recalibración de β
+
+/**
+ * Lo que añade al spread con β fijo un cambio de β de ΔΒ cuando x se mueve un `movimiento`
+ * (fracción): ΔΒ·ln(1 + movimiento), y en desviaciones estacionarias (sección 10.1).
+ */
+export function derivaBetaFijo(deltaBeta: number, movimiento: number, sigmaEqSpread: number) {
+  const anadido = deltaBeta * Math.log(1 + movimiento);
+  return { anadido, sigmas: anadido / sigmaEqSpread };
+}
+
+/** Pierna x tras un rebalanceo: q_x* = −β_k·q_y·P_y/P_x (log) o −β_k·q_y (precios). */
+export function rebalanceoPiernaX(
+  beta: number,
+  qY: number,
+  spread: 'log' | 'precio',
+  pY = 1,
+  pX = 1,
+): number {
+  return spread === 'log' ? (-beta * qY * pY) / pX : -beta * qY;
+}
+
+export interface FilaPotenciaTramo {
+  /** λ verdadero del OU (0: sin reversión, una relación rota). */
+  lam: number;
+  /** ln 2/λ en días (null sin reversión). */
+  vidaMedia: number | null;
+  /** Observaciones de la ventana del tramo. */
+  ventana: number;
+  /** Fracción válida con O7 completo (el ADF del residuo rechaza, N = 2). */
+  o7: number;
+  /** Fracción válida con la regla de los tramos: 0 < b̂ < 1 (H32). */
+  valida: number;
+  /** 0 < b̂ < 1 y vida media en [1, 126]. */
+  validaVidaMedia: number;
+}
+
+/**
+ * Potencia de un tramo de la recalibración (MATEMATICAS §10.2; tabla de la sección C.2 del
+ * diseño de la fase 4). La genera `backend/scripts/potencia_tramos.py` (semilla 20261206, 300
+ * réplicas por fila, datos SIMULADOS): x paseo aleatorio con deriva 0,0002 y volatilidad 0,01;
+ * y = x + u, con u un OU discreto. Son constantes: no se recalculan en el navegador.
+ */
+export const POTENCIA_TRAMOS: readonly FilaPotenciaTramo[] = [
+  { lam: 0.05, vidaMedia: LN2 / 0.05, ventana: 252, o7: 0.33, valida: 1, validaVidaMedia: 1 },
+  { lam: 0.05, vidaMedia: LN2 / 0.05, ventana: 504, o7: 0.82, valida: 1, validaVidaMedia: 1 },
+  { lam: 0.1, vidaMedia: LN2 / 0.1, ventana: 252, o7: 0.84, valida: 1, validaVidaMedia: 1 },
+  { lam: 0.1, vidaMedia: LN2 / 0.1, ventana: 504, o7: 0.99, valida: 1, validaVidaMedia: 1 },
+  { lam: 0.25, vidaMedia: LN2 / 0.25, ventana: 252, o7: 0.99, valida: 1, validaVidaMedia: 1 },
+  { lam: 0.25, vidaMedia: LN2 / 0.25, ventana: 504, o7: 1, valida: 1, validaVidaMedia: 1 },
+  { lam: 0, vidaMedia: null, ventana: 252, o7: 0.07, valida: 0.99, validaVidaMedia: 0.95 },
+  { lam: 0, vidaMedia: null, ventana: 504, o7: 0.04, valida: 0.99, validaVidaMedia: 0.9 },
+];
+
+/** Parámetros por defecto de la recalibración: ventana 252 y cada 21 sesiones. */
+export const VENTANA_RECALIBRACION = 252;
+export const FRECUENCIA_RECALIBRACION = 21;
+
+// ------------------------------------------------ 16.4 sesgo de selección: E[máx de K]
+
+/** Densidad de la normal estándar. */
+function densidadNormal(x: number): number {
+  return Math.exp(-0.5 * x * x) / Math.sqrt(2 * Math.PI);
+}
+
+const LIMITE_MALLA = 12;
+const PASO_MALLA = 0.001;
+let mallaNormal: { x: Float64Array; densidad: Float64Array; acumulada: Float64Array } | null = null;
+
+/** Malla de [−12, 12] con φ y Φ (Φ por Simpson en cada intervalo: error despreciable). */
+function malla() {
+  if (mallaNormal) return mallaNormal;
+  const n = Math.round((2 * LIMITE_MALLA) / PASO_MALLA);
+  const x = new Float64Array(n + 1);
+  const densidad = new Float64Array(n + 1);
+  const acumulada = new Float64Array(n + 1);
+  for (let i = 0; i <= n; i += 1) {
+    x[i] = -LIMITE_MALLA + i * PASO_MALLA;
+    densidad[i] = densidadNormal(x[i]!);
+    if (i > 0) {
+      const medio = densidadNormal(x[i]! - PASO_MALLA / 2);
+      acumulada[i] =
+        acumulada[i - 1]! + (PASO_MALLA / 6) * (densidad[i - 1]! + 4 * medio + densidad[i]!);
+    }
+  }
+  mallaNormal = { x, densidad, acumulada };
+  return mallaNormal;
+}
+
+/**
+ * E[máx de K normales estándar] = ∫ x·K·φ(x)·Φ(x)^(K−1) dx (sección 16.4), por integración
+ * numérica (Simpson compuesto en [−12, 12] con paso 0,001). K = 20 → 1,8675.
+ */
+export function maximoEsperadoNormales(K: number): number {
+  if (!(K >= 1)) return Number.NaN;
+  // Con un solo intento no hay selección: la media de una normal estándar es 0 exacto.
+  if (K === 1) return 0;
+  const { x, densidad, acumulada } = malla();
+  const n = x.length - 1;
+  let suma = 0;
+  for (let i = 0; i <= n; i += 1) {
+    const f = x[i]! * K * densidad[i]! * Math.min(1, acumulada[i]!) ** (K - 1);
+    const peso = i === 0 || i === n ? 1 : i % 2 === 1 ? 4 : 2;
+    suma += peso * f;
+  }
+  return (PASO_MALLA / 3) * suma;
+}
+
+/** K de la tabla de la sección 16.4. */
+export const K_EJEMPLO_MAXIMO = [1, 2, 5, 10, 20, 25, 91, 192, 435] as const;
+
+/**
+ * Error estándar del Sharpe anualizado de una validación de n observaciones con P por año:
+ * SE = 1/√(n/P) (secciones 16.3 y 16.4).
+ */
+export function errorEstandarSharpeValidacion(n: number, periodos = 252): number {
+  return 1 / Math.sqrt(n / periodos);
+}
+
+/** Máximo esperado por azar de K Sharpe sin señal: E[máx de K normales] × SE. */
+export function maximoPorAzar(K: number, nValidacion: number, periodos = 252) {
+  const se = errorEstandarSharpeValidacion(nValidacion, periodos);
+  const emax = maximoEsperadoNormales(K);
+  return { se, emax, maximo: emax * se, anios: nValidacion / periodos };
+}
+
+/** Valores por defecto de la rejilla de umbrales (5 entradas × 4 salidas, stop actual). */
+export const ENTRADAS_REJILLA = [1.5, 1.75, 2, 2.25, 2.5] as const;
+export const SALIDAS_REJILLA = [0, 0.25, 0.5, 0.75] as const;
+/** Tamaño máximo de la rejilla: 8 entradas × 6 salidas × 4 stops. */
+export const MAXIMO_REJILLA = { entradas: 8, salidas: 6, stops: 4 } as const;
+
+/** Combinaciones de la rejilla y cuántas cumplen salida < entrada < stop (las que cuentan en K). */
+export function combinacionesRejilla(
+  entradas: readonly number[],
+  salidas: readonly number[],
+  stops: readonly number[],
+) {
+  let coherentes = 0;
+  for (const e of entradas)
+    for (const s of salidas) for (const st of stops) if (s < e && e < st) coherentes += 1;
+  return { total: entradas.length * salidas.length * stops.length, coherentes };
+}

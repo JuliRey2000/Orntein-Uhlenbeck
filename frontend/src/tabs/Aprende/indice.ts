@@ -51,6 +51,26 @@ export const SECCIONES_APRENDE = [
     resumen: 'Qué mide cada una y cuánto error tiene.',
   },
   {
+    id: 'aprende-ranking',
+    titulo: 'Familia del universo y ranking',
+    resumen: 'Por qué el p de un par cambia cuando se buscó entre muchos.',
+  },
+  {
+    id: 'aprende-avance',
+    titulo: 'Avance por ventanas (walk-forward)',
+    resumen: 'Estimar, evaluar fuera de muestra y avanzar, sin tocar la prueba.',
+  },
+  {
+    id: 'aprende-beta',
+    titulo: 'Recalibración de β por tramos',
+    resumen: 'Un OU por tramo, rebalanceos y poca potencia en cada tramo.',
+  },
+  {
+    id: 'aprende-rejilla',
+    titulo: 'Rejilla de umbrales y sesgo de selección',
+    resumen: 'El mayor de K intentos sale alto aunque ninguno tenga ventaja real.',
+  },
+  {
     id: 'aprende-no-aplica',
     titulo: 'Cuándo NO aplica',
     resumen: 'Situaciones en que el método no tiene sentido.',

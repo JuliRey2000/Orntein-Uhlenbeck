@@ -7,7 +7,7 @@ import { labStore } from '@/store';
 import Aprende from './index';
 import { SECCIONES_APRENDE } from './indice';
 
-function glosarioPrueba(): GlossaryOut {
+function glosarioPrueba(terms: GlossaryOut['terms'] = {}): GlossaryOut {
   return {
     disclaimer: 'Herramienta educativa.',
     concepts: { cointegracion: 'Texto de prueba sobre cointegración.' },
@@ -21,7 +21,7 @@ function glosarioPrueba(): GlossaryOut {
     dividends_note: 'Los precios ajustados ya incluyen dividendos.',
     yahoo_notice: 'Aviso de Yahoo.',
     synthetic_note: 'Nota de datos sintéticos.',
-    terms: {},
+    terms,
   };
 }
 
@@ -31,14 +31,14 @@ beforeEach(() => {
 });
 
 describe('Aprende', () => {
-  it('índice con los 12 temas; un botón lleva el foco al tema sin cambiar el hash', async () => {
+  it('índice con los 16 temas; un botón lleva el foco al tema sin cambiar el hash', async () => {
     const usuario = userEvent.setup();
     window.location.hash = '#aprende';
     render(<Aprende />);
     const indice = screen.getByTestId('indice-aprende');
     const botones = within(indice).getAllByRole('button');
     expect(botones).toHaveLength(SECCIONES_APRENDE.length);
-    expect(botones).toHaveLength(12);
+    expect(botones).toHaveLength(16);
     for (const s of SECCIONES_APRENDE) {
       expect(document.getElementById(s.id)).not.toBeNull();
     }
@@ -119,5 +119,157 @@ describe('Aprende', () => {
     expect(
       screen.getByText('Explicación de prueba de la FDR.', { selector: 'p' }),
     ).toBeInTheDocument();
+  });
+
+  it('temas de la fase 4: intuición → fórmula → ejemplo, tras «Métricas» y antes de «Cuándo NO aplica»', () => {
+    render(<Aprende />);
+    const ids = SECCIONES_APRENDE.map((s) => s.id);
+    expect(ids.slice(9, 16)).toEqual([
+      'aprende-metricas',
+      'aprende-ranking',
+      'aprende-avance',
+      'aprende-beta',
+      'aprende-rejilla',
+      'aprende-no-aplica',
+      'aprende-glosario',
+    ]);
+    for (const id of ['aprende-ranking', 'aprende-avance', 'aprende-beta', 'aprende-rejilla']) {
+      const seccion = screen.getByTestId(id);
+      expect(within(seccion).getAllByText('Intuición').length).toBeGreaterThan(0);
+      expect(within(seccion).getAllByText('Fórmula').length).toBeGreaterThan(0);
+      expect(within(seccion).getAllByText(/^Ejemplo numérico/).length).toBeGreaterThan(0);
+      expect(seccion.querySelectorAll('.katex').length).toBeGreaterThan(0);
+      // Sin lenguaje promocional (§17).
+      expect(seccion.textContent).not.toMatch(
+        /rentable|oportunidad|ganador|valor justo|óptimo|mejor par|garantizad|recomendado/i,
+      );
+    }
+    expect(
+      screen.getByRole('heading', { name: 'Tema 12: Avance por ventanas (walk-forward)' }),
+    ).toBeInTheDocument();
+  });
+
+  it('familia del universo: 0,002 frente a 0,132, BY y el universo SINTÉTICO sin prometer la FDR', () => {
+    render(<Aprende />);
+    const ranking = screen.getByTestId('aprende-ranking');
+    const familia = within(ranking).getByRole('table', { name: 'Familia del universo con BH' });
+    const filas = within(familia).getAllByRole('row');
+    expect(filas[1]).toHaveTextContent('0,002 ; 0,02');
+    expect(filas[1]).toHaveTextContent('Evidencia');
+    expect(filas[2]).toHaveTextContent('m = 132');
+    expect(filas[2]).toHaveTextContent('0,132 ; 1');
+    expect(filas[2]).toHaveTextContent('Evidencia insuficiente');
+    expect(ranking).toHaveTextContent('0,7212');
+    expect(ranking).toHaveTextContent('c(132) = 5,4638');
+    expect(ranking).toHaveTextContent('BH por sí solo no lo garantiza en un universo');
+    expect(ranking).toHaveTextContent('5 pares ✅: 5 cointegrados por construcción y 0 falsos');
+    expect(within(ranking).getAllByText('SINTÉTICO').length).toBeGreaterThan(0);
+    // Puntaje R1 y costes de ida y vuelta (0,91 y 0,47).
+    expect(ranking).toHaveTextContent('≈ 0,885');
+    const costes = within(ranking).getByRole('table', {
+      name: 'Coste de ida y vuelta frente al recorrido',
+    });
+    const fc = within(costes).getAllByRole('row');
+    expect(fc[1]).toHaveTextContent('0,91');
+    expect(fc[2]).toHaveTextContent('0,47');
+    expect(fc[5]).toHaveTextContent('0,87');
+  });
+
+  it('avance por ventanas: aritmética, potencia y agregado sin llamar «prueba» a los tramos', () => {
+    render(<Aprende />);
+    const avance = screen.getByTestId('aprende-avance');
+    const tabla = within(avance).getByRole('table', {
+      name: 'Ventanas según las observaciones del rango',
+    });
+    const filas = within(tabla).getAllByRole('row');
+    expect(filas[1]).toHaveTextContent('VENTANAS_INSUFICIENTES');
+    expect(filas[3]).toHaveTextContent(/1\.200\s*5\s*66\s*630/);
+    expect(filas[5]).toHaveTextContent(/2\.320\s*14\s*52\s*1\.764/);
+    expect(avance).toHaveTextContent('[66, 570)');
+    expect(avance).toHaveTextContent('[1.074, 1.200)');
+    expect(avance).toHaveTextContent('ventana de estimación');
+    expect(avance).toHaveTextContent('tramo de evaluación');
+    expect(avance.textContent).not.toMatch(/tramos? de prueba|ventanas? de prueba/i);
+    const agregado = within(avance).getByRole('table', { name: 'Agregado con capital fijo' });
+    expect(agregado).toHaveTextContent('5,04 %');
+    expect(agregado).toHaveTextContent('4,22 %');
+    expect(agregado).toHaveTextContent('1,19');
+    expect(agregado).toHaveTextContent('-35 (-0,35 % de C₀)');
+    expect(
+      within(avance).getByRole('table', { name: 'Fracción de réplicas que pasan O7 completo' }),
+    ).toHaveTextContent('0,82');
+  });
+
+  it('recalibración de β: textos obligatorios y la tabla POTENCIA_TRAMOS', () => {
+    render(<Aprende />);
+    const beta = screen.getByTestId('aprende-beta');
+    expect(within(beta).getByTestId('aprende-beta-texto')).toHaveTextContent(
+      'no es un único proceso OU de parámetros constantes',
+    );
+    expect(within(beta).getByTestId('aprende-beta-potencia')).toHaveTextContent(
+      'un tramo válido no prueba que la relación siga viva',
+    );
+    const tabla = within(beta).getByRole('table', {
+      name: 'Fracción de tramos válidos según la regla',
+    });
+    const filas = within(tabla).getAllByRole('row');
+    expect(filas).toHaveLength(9);
+    expect(filas[1]).toHaveTextContent(/0,05\s*13,9 d\s*252\s*0,33\s*1,00\s*1,00/);
+    expect(filas[7]).toHaveTextContent(/sin reversión\s*252\s*0,07\s*0,99\s*0,95/);
+    expect(beta).toHaveTextContent('unas 4,26 σ_eq');
+    expect(beta).toHaveTextContent('unas 2,18 σ_eq');
+  });
+
+  it('rejilla: K = 20, E[máx de 20 normales] = 1,8675 y el máximo por azar', () => {
+    render(<Aprende />);
+    const rejilla = screen.getByTestId('aprende-rejilla');
+    const tabla = within(rejilla).getByRole('table', { name: 'E[máx de K normales estándar]' });
+    expect(within(tabla).getAllByRole('row')).toHaveLength(10);
+    expect(tabla).toHaveTextContent('1,8675');
+    expect(tabla).toHaveTextContent('2,9941');
+    expect(rejilla).toHaveTextContent('K = 5 × 4 = 20');
+    expect(rejilla).toHaveTextContent('≈ 1,71');
+    expect(rejilla).toHaveTextContent('≈ 2,27');
+    expect(rejilla).toHaveTextContent('SE = 1/√(300/252) = 0,9165');
+  });
+
+  it('glosario: conceptos de la fase 4 con enlaces construidos desde «related»', async () => {
+    const usuario = userEvent.setup();
+    labStore.setState({
+      glosario: glosarioPrueba({
+        avance_por_ventanas: {
+          term: 'Avance por ventanas',
+          definition: 'Definición del avance.',
+          related: ['walk_forward', 'no_existe'],
+        },
+        walk_forward: {
+          term: 'Walk-forward',
+          definition: 'Nombre en inglés del avance por ventanas.',
+          related: ['avance_por_ventanas'],
+        },
+      }),
+    });
+    render(<Aprende />);
+    const terminos = screen.getByTestId('glosario-terminos');
+    const avance = within(terminos).getByTestId('termino-avance_por_ventanas');
+    expect(avance).toHaveTextContent('Definición del avance.');
+    // Solo se enlazan los ids que existen en «terms».
+    expect(within(avance).getAllByRole('button')).toHaveLength(1);
+    await usuario.click(
+      within(avance).getByRole('button', { name: 'Ir al concepto «Walk-forward»' }),
+    );
+    expect(document.activeElement?.id).toBe('glosario-termino-walk_forward');
+    const wf = within(terminos).getByTestId('termino-walk_forward');
+    await usuario.click(
+      within(wf).getByRole('button', { name: 'Ir al concepto «Avance por ventanas»' }),
+    );
+    expect(document.activeElement?.id).toBe('glosario-termino-avance_por_ventanas');
+  });
+
+  it('glosario sin conceptos de la fase 4: no muestra la tarjeta', () => {
+    labStore.setState({ glosario: glosarioPrueba() });
+    render(<Aprende />);
+    expect(screen.getByTestId('glosario')).toBeInTheDocument();
+    expect(screen.queryByTestId('glosario-terminos')).not.toBeInTheDocument();
   });
 });

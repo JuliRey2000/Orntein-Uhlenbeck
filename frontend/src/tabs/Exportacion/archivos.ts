@@ -3,7 +3,7 @@
  * nombres con el prefijo SINTETICO_, resumen de una configuración fijada y tamaños.
  * Sin React: se prueba con Vitest.
  */
-import type { BacktestOut, BacktestSegmentOut, RunConfig, SampleSplit } from '@/api';
+import type { BacktestOut, BacktestSegmentOut, JobSummaryOut, RunConfig, SampleSplit } from '@/api';
 import { configSintetica, nombreArchivo } from '@/lib/archivos';
 import { formatEntero, formatNumber } from '@/lib/format';
 
@@ -207,4 +207,180 @@ export function tramosDivision(split: SampleSplit): TramoDivision[] {
       seExporta: false,
     },
   ];
+}
+
+// ------------------------------------------------------------------------------- fase 4
+
+/** Resultado de la fase 4 que produce el archivo. */
+export type OrigenFase4 = 'ranking' | 'avance' | 'recalibracion' | 'rejilla';
+
+export interface DescripcionArchivoFase4 extends DescripcionArchivo {
+  origen: OrigenFase4;
+}
+
+/** Nombre de cada resultado de la fase 4 y la pestaña donde se calcula. */
+export const ETIQUETAS_ORIGEN_FASE4: Readonly<Record<OrigenFase4, string>> = {
+  ranking: 'Ranking del universo (3. Cointegración)',
+  avance: 'Avance por ventanas (6. Backtest y riesgo)',
+  recalibracion: 'ZIP del par con β recalibrado (5. Estrategia)',
+  rejilla: 'Rejilla de umbrales (5. Estrategia)',
+};
+
+/**
+ * Archivos de los resultados de la fase 4 (secciones A.7, B.6 y C.6), en el orden en que la API
+ * los escribe. Arreglo APARTE de `ARCHIVOS_EXPORTACION`: el ZIP de un par sigue teniendo los
+ * mismos seis archivos (con β fijo, los mismos bytes que en la fase 3).
+ */
+export const ARCHIVOS_FASE4: readonly DescripcionArchivoFase4[] = [
+  {
+    origen: 'ranking',
+    base: 'LEEME.txt',
+    contenido:
+      'Qué es el ranking, el aviso educativo, la familia del universo y su m, los pesos usados y si los datos son históricos o SINTÉTICOS.',
+    detalle:
+      'Recuerda que el orden nunca es por PnL y que el ranking no usa la prueba. Si los pesos aplicados no son los del cálculo, lo dice.',
+  },
+  {
+    origen: 'ranking',
+    base: 'ranking.csv',
+    contenido:
+      'Una fila por par clasificado: puesto, par, estado, componentes s₁…s₆ y pesos w₁…w₆, puntaje, p original y ajustado (del universo y del par), vida media, β, σ_eq, Sharpe y operaciones de validación.',
+    detalle:
+      'El Sharpe de validación es solo ilustrativo: elegir el mayor entre muchos pares sobreajusta a la validación. La columna de la prueba solo dice el estado del registro de estudios, nunca métricas.',
+  },
+  {
+    origen: 'ranking',
+    base: 'descartes.csv',
+    contenido:
+      'Pares descartados: estado, causas (código y texto), p-value, fracción de ventanas de estabilidad fallidas y cambio de signo de β.',
+    detalle: 'Sin vida media: un par descartado no tiene un OU válido con el que operar.',
+  },
+  {
+    origen: 'ranking',
+    base: 'familia_fdr.csv',
+    contenido:
+      'Las 2K pruebas de la familia del universo (dos direcciones por par) en orden canónico: par, dirección, p original, p ajustado y si se rechaza.',
+    detalle:
+      'Es la familia con la que se ajustan los p-values (Benjamini–Hochberg, o Benjamini–Yekutieli si se eligió).',
+  },
+  {
+    origen: 'ranking',
+    base: 'no_evaluados.csv',
+    contenido:
+      'Pares que no se evaluaron y por qué: la prueba reservada por un estudio (PERIODO_DE_PRUEBA_RESERVADO) o una serie sin cargar.',
+    detalle: 'No entran en la familia: no se probaron.',
+  },
+  {
+    origen: 'ranking',
+    base: 'ranking_config.json',
+    contenido:
+      'Configuración del ranking: series ordenadas y fijadas a su instantánea, división común, parámetros y pesos, con su hash (ranking_hash) y la versión del código.',
+    detalle:
+      'El servidor guarda los últimos rankings en memoria. Si uno ya no está, el ZIP no se puede pedir: el ranking se vuelve a calcular enviando este archivo a POST /api/universe/rank/replay, con las mismas instantáneas de la caché local.',
+  },
+  {
+    origen: 'avance',
+    base: 'LEEME.txt',
+    contenido:
+      'Qué es el avance por ventanas, el aviso educativo, el par, E = 504 y V = 126 (fijos), el número de ventanas y el resumen del agregado.',
+    detalle:
+      'Recuerda que las ventanas recorren solo formación y validación: el periodo de prueba sigue reservado para un estudio.',
+  },
+  {
+    origen: 'avance',
+    base: 'ventanas.csv',
+    contenido:
+      'Una fila por ventana: fechas de la ventana de estimación y del tramo de evaluación, dirección (dependiente e independiente), estado y causas, si opera y por qué, α, β, OU y PnL.',
+    detalle:
+      'λ, μ, σ_eq y la vida media de una ventana solo se escriben si su OU es válido; una ventana sin operar dice por qué.',
+  },
+  {
+    origen: 'avance',
+    base: 'diario.csv',
+    contenido:
+      'Serie diaria agregada de los tramos de evaluación, con las columnas de diario.csv más ventana, dependiente e independiente.',
+    detalle:
+      'Cada tramo opera con el capital inicial fijo: los rendimientos del agregado se miden sobre ese capital, sin capitalizar.',
+  },
+  {
+    origen: 'avance',
+    base: 'operaciones.csv',
+    contenido:
+      'Operaciones de todos los tramos de evaluación, con la ventana, el dependiente y el independiente; numeración global.',
+    detalle: 'Una posición abierta al final de un tramo se cierra con el motivo «fin de ventana».',
+  },
+  {
+    origen: 'avance',
+    base: 'avance_config.json',
+    contenido:
+      'La configuración base (run_config.json con su config_hash) más E = 504 y V = 126 como dato informativo.',
+    detalle:
+      'Se puede cargar en «Reproducir» como un run_config.json: la clave del avance se ignora y el hash se verifica igual.',
+  },
+  {
+    origen: 'recalibracion',
+    base: 'recalibraciones.csv',
+    contenido:
+      'Solo con β recalibrado: un tramo por fila y segmento (fechas de estimación, desde cuándo se aplica, α_k, β_k, validez y motivo, b̂, el ADF del tramo y, solo si el tramo es válido, μ, σ_eq, λ y la vida media).',
+    detalle:
+      'El ADF del tramo se informa pero no decide (poca potencia con 252 observaciones). Cada tramo tiene su propio OU: la serie completa no es un único proceso OU. Con β fijo este archivo no existe y el ZIP del par no cambia.',
+  },
+  {
+    origen: 'recalibracion',
+    base: 'rebalanceos.csv',
+    contenido:
+      'Solo con β recalibrado: un rebalanceo por fila (segmento, operación, tramo, fecha, β anterior y nuevo, Δ de las cantidades, comisión, slippage y costes).',
+    detalle:
+      'Los costes de rebalanceo se cuentan aparte, para comparar β fijo y recalibrado sin mezclarlos con los de entrada y salida.',
+  },
+  {
+    origen: 'rejilla',
+    base: 'run_config.json',
+    contenido:
+      'La rejilla no tiene ZIP propio: si se usaron unos umbrales de la rejilla, run_config.json (y la configuración de un estudio o de un ranking) lleva su procedencia en la clave threshold_tuning (par, K, celda elegida y si se editaron a mano).',
+    detalle:
+      'Es un registro, no un parámetro: no forma parte del hash. «Restaurar los umbrales por defecto» en 5. Estrategia la borra.',
+  },
+] as const;
+
+/** Trabajos de ranking terminados, del más reciente al más antiguo (los que se pueden exportar). */
+export function rankingsExportables(trabajos: readonly JobSummaryOut[]): JobSummaryOut[] {
+  const fin = (t: JobSummaryOut) => t.finished_at ?? t.created_at;
+  return trabajos
+    .filter((t) => t.kind === 'ranking' && t.status === 'completado')
+    .sort((a, b) => (fin(a) < fin(b) ? 1 : fin(a) > fin(b) ? -1 : 0));
+}
+
+/** Observaciones de la ventana de estimación (E) y del tramo de evaluación (V), fijas (H13). */
+export const ESTIMACION_AVANCE = 504;
+export const EVALUACION_AVANCE = 126;
+
+/**
+ * Por qué no se puede exportar el avance por ventanas de una configuración (lista vacía si se
+ * puede): las mismas comprobaciones previas que hace la API (B.1, B.6).
+ */
+export function motivosSinAvance(config: RunConfig): string[] {
+  const motivos: string[] = [];
+  if (config.strategy?.beta_recalibration != null) {
+    motivos.push(
+      'La estrategia usa β recalibrado: el avance ya re-estima α y β en cada ventana (RECALIBRACION_NO_DISPONIBLE_EN_AVANCE). Vuelve a β fijo en 5. Estrategia y analiza de nuevo.',
+    );
+  }
+  const minimo = config.analysis?.min_train_obs ?? 0;
+  const estabilidad = config.analysis?.stability_window ?? 0;
+  if (minimo > ESTIMACION_AVANCE || estabilidad > ESTIMACION_AVANCE) {
+    motivos.push(
+      `El mínimo de formación (${formatEntero(minimo)}) o la ventana de estabilidad (${formatEntero(estabilidad)}) superan las ${formatEntero(ESTIMACION_AVANCE)} observaciones de cada ventana de estimación (CONFIGURACION_ANALISIS_INVALIDA).`,
+    );
+  }
+  const split = config.frozen_split;
+  if (split) {
+    const n = split.n_train + split.n_validation;
+    if (n < ESTIMACION_AVANCE + EVALUACION_AVANCE) {
+      motivos.push(
+        `Formación + validación tienen ${formatEntero(n)} observaciones, menos de las ${formatEntero(ESTIMACION_AVANCE + EVALUACION_AVANCE)} necesarias (VENTANAS_INSUFICIENTES).`,
+      );
+    }
+  }
+  return motivos;
 }

@@ -8,8 +8,10 @@ import {
   Dato,
   Tarjeta,
 } from '@/components';
+import type { GlossaryTermOut } from '@/api';
 import { ESTADOS_PAR, ORDEN_ESTADOS } from '@/lib/estados';
 
+import { irASeccion } from '../indice';
 import { SeccionAprende } from '../SeccionAprende';
 import { useGlosario } from '../useGlosario';
 
@@ -25,6 +27,57 @@ function sinPrefijo(texto: string, nombre: string): string {
   if (!texto.toLowerCase().startsWith(prefijo.toLowerCase())) return texto;
   const resto = texto.slice(prefijo.length).trimStart();
   return resto.charAt(0).toUpperCase() + resto.slice(1);
+}
+
+/** Id del elemento de un concepto de `terms` (destino de sus enlaces «Relacionados»). */
+const idTermino = (id: string) => `glosario-termino-${id}`;
+
+/**
+ * Conceptos de la fase 4 (`glosario.terms`: ranking, avance por ventanas, recalibración de β y
+ * rejilla), en el orden de la API. Los enlaces «Relacionados» se construyen desde `related`
+ * (solo con ids presentes en `terms`) y son botones: llevan el foco al concepto sin tocar el hash
+ * de la URL, que selecciona la pestaña.
+ */
+function TerminosFase4({ terminos }: { terminos: Readonly<Record<string, GlossaryTermOut>> }) {
+  const entradas = Object.entries(terminos);
+  if (entradas.length === 0) return null;
+  return (
+    <Tarjeta titulo="Ranking, avance por ventanas, recalibración de β y rejilla">
+      <dl className="space-y-3 text-sm" data-testid="glosario-terminos">
+        {entradas.map(([id, t]) => {
+          const relacionados = t.related.filter((r) => r !== id && terminos[r] !== undefined);
+          return (
+            <div
+              key={id}
+              id={idTermino(id)}
+              tabIndex={-1}
+              data-testid={`termino-${id}`}
+              className="scroll-mt-4 rounded-md p-1 focus-visible:outline-2 focus-visible:outline-acento"
+            >
+              <dt className="font-semibold">{t.term}</dt>
+              <dd className="text-tinta-suave">{t.definition}</dd>
+              {relacionados.length > 0 && (
+                <dd className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+                  <span className="text-tinta-suave">Relacionados:</span>
+                  {relacionados.map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      className="rounded border border-borde px-1.5 py-0.5 text-acento underline hover:bg-acento-suave"
+                      aria-label={`Ir al concepto «${terminos[r]!.term}»`}
+                      onClick={() => irASeccion(idTermino(r))}
+                    >
+                      {terminos[r]!.term}
+                    </button>
+                  ))}
+                </dd>
+              )}
+            </div>
+          );
+        })}
+      </dl>
+    </Tarjeta>
+  );
 }
 
 /** Glosario de la API (GET /api/glossary): estados, conceptos, etiquetas y avisos. */
@@ -110,6 +163,7 @@ export function Glosario() {
               </dl>
             </Tarjeta>
           </div>
+          <TerminosFase4 terminos={glosario.terms ?? {}} />
           <Tarjeta titulo="Etiquetas">
             <ListaDatos>
               {Object.entries(glosario.integration_labels).map(([clave, texto]) => (

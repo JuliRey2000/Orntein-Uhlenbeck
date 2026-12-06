@@ -1,6 +1,8 @@
 /**
  * Pestaña «9. Aprende»: recorrido teórico del laboratorio, de los rendimientos a los límites
- * del método. Cada tema sigue el orden intuición → fórmula (KaTeX) → ejemplo numérico; los
+ * del método. Los temas 11 a 14 (fase 4) amplían el recorrido: familia del universo y ranking,
+ * avance por ventanas (walk-forward), recalibración de β y rejilla de umbrales con su sesgo de
+ * selección; van tras «Métricas» para no renumerar los diez primeros. Cada tema sigue el orden intuición → fórmula (KaTeX) → ejemplo numérico; los
  * números se calculan en ejemplos.ts (y se prueban contra docs/MATEMATICAS.md). Los textos
  * del laboratorio (estados, conceptos, métricas, avisos) vienen de GET /api/glossary.
  *
@@ -9,7 +11,10 @@
 import { Tarjeta } from '@/components';
 
 import { SECCIONES_APRENDE, irASeccion } from './indice';
+import { AjusteUmbrales } from './secciones/AjusteUmbrales';
+import { AvanceVentanas } from './secciones/AvanceVentanas';
 import { BacktestSinFuturo } from './secciones/BacktestSinFuturo';
+import { BetaRecalibrado } from './secciones/BetaRecalibrado';
 import { CuandoNoAplica } from './secciones/CuandoNoAplica';
 import { EngleGranger } from './secciones/EngleGranger';
 import { Fundamentos } from './secciones/Fundamentos';
@@ -19,6 +24,7 @@ import { PnLCostes } from './secciones/PnLCostes';
 import { ProcesoOU } from './secciones/ProcesoOU';
 import { PruebasMultiples } from './secciones/PruebasMultiples';
 import { RaicesUnitarias } from './secciones/RaicesUnitarias';
+import { RankingUniverso } from './secciones/RankingUniverso';
 import { SpreadHedge } from './secciones/SpreadHedge';
 import { ZScoreReglas } from './secciones/ZScoreReglas';
 
@@ -64,6 +70,10 @@ export default function Aprende() {
       <BacktestSinFuturo />
       <PnLCostes />
       <Metricas />
+      <RankingUniverso />
+      <AvanceVentanas />
+      <BetaRecalibrado />
+      <AjusteUmbrales />
       <CuandoNoAplica />
       <Glosario />
 

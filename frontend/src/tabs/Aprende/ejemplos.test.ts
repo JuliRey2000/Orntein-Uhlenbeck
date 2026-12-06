@@ -1,38 +1,74 @@
 import { describe, expect, it } from 'vitest';
 
+import fixtureRanking from '@/tabs/Cointegracion/fixtures/ranking.json';
+import { PESOS_POR_DEFECTO } from '@/tabs/Cointegracion/puntaje';
+
 import {
+  ajustadosBH,
+  armonico,
   benjaminiHochberg,
+  benjaminiYekutieli,
   coberturaBetaLog,
+  combinacionesRejilla,
   comparacionCorrecciones,
+  componenteCointegracion,
+  COMPONENTES_R1,
+  componenteVidaMedia,
   correlacionCointegradoBaja,
   costeDiasNaturales,
+  costeIdaVuelta,
   costeTransaccion,
+  derivaBetaFijo,
   desviacionAcumulada,
   desviacionDiariaSpread,
   dimensionarLog,
   division,
   drawdown,
+  ENTRADAS_REJILLA,
   errorEstandarSharpe,
+  errorEstandarSharpeValidacion,
   estadisticasOperaciones,
   eulerFrenteExacta,
   fallidasParaInestable,
+  familiaUniverso,
+  K_EJEMPLO_MAXIMO,
   leerPValues,
+  MAXIMO_REJILLA,
+  maximoEsperadoNormales,
+  maximoPorAzar,
+  metricasAgregado,
   minimoComunes,
   movimientoBruto,
   nEfectivo,
+  NULAS_EJEMPLO_BY,
+  NULAS_EJEMPLO_FAMILIA,
   numeroVentanas,
   ouDesdeAR1,
   P_EJEMPLO_BH,
+  P_EJEMPLO_BY,
+  P_EJEMPLO_FAMILIA,
   paresUniverso,
+  PESOS_R1,
+  PNL_EJEMPLO_AGREGADO,
   pnlFrenteSpread,
+  POTENCIA_TRAMOS,
+  POTENCIA_VENTANAS_AVANCE,
+  puntajeCostes,
+  puntajeR1,
+  rebalanceoPiernaX,
   rendimientosLog,
   rendimientosSimples,
   retornoAnualizado,
+  S_EJEMPLO_R1,
+  SALIDAS_REJILLA,
   sharpe,
   sigmaEq,
   tablaCondicional,
   tiempoCaminoMedio,
   tiempoMaximo,
+  umbralMenorP,
+  UNIVERSO_SINTETICO_SEMILLA_7,
+  ventanasAvance,
   vidaMedia,
   zRestandoDosVeces,
 } from './ejemplos';
@@ -221,5 +257,226 @@ describe('ejemplos de Aprende frente a MATEMATICAS.md', () => {
     });
     expect(estadisticasOperaciones([100]).factorBeneficio).toBeNull();
     expect(errorEstandarSharpe(2)).toBeCloseTo(0.71, 2);
+  });
+});
+
+/**
+ * Fase 4: los números nuevos de Aprende frente a docs/MATEMATICAS.md (§5.6, §10.1–10.2, §13.3,
+ * §15.4 y §16.4), con su redondeo (G69).
+ */
+describe('ejemplos de la fase 4 frente a MATEMATICAS.md', () => {
+  const r4 = (x: number) => Number(x.toFixed(4));
+
+  it('familia del universo: 0,002 frente a 0,132 con 130 pruebas de p = 1 (sección 5.6)', () => {
+    const f = familiaUniverso(P_EJEMPLO_FAMILIA, NULAS_EJEMPLO_FAMILIA);
+    expect(f.m).toBe(132);
+    expect(f.soloPar.ajustados.map(r4)).toEqual([0.002, 0.02]);
+    expect(f.soloPar.evidencia).toBe(true);
+    expect(f.enFamilia.ajustados.map(r4)).toEqual([0.132, 1]);
+    expect(f.enFamilia.evidencia).toBe(false);
+    // Con BY, la misma familia de 132 pruebas da 0,7212 (c(132) = 5,4638).
+    expect(r4(f.enFamiliaBY.c)).toBe(5.4638);
+    expect(r4(f.enFamiliaBY.ajustados[0])).toBe(0.7212);
+  });
+
+  it('BY con m = 176 (88 pares) y valores de referencia de c(m) (secciones 5.5 y 5.6)', () => {
+    expect(r4(armonico(176))).toBe(5.7505);
+    expect(r4(armonico(182))).toBe(5.784);
+    expect(r4(armonico(870))).toBe(7.3463);
+    expect(armonico(2)).toBe(1.5);
+    const familia = [
+      P_EJEMPLO_BY[0],
+      P_EJEMPLO_BY[1],
+      ...new Array<number>(NULAS_EJEMPLO_BY).fill(1),
+    ];
+    expect(familia).toHaveLength(176);
+    const bh = ajustadosBH(familia);
+    const by = benjaminiYekutieli(familia);
+    expect(r4(bh[0]!)).toBe(0.0176);
+    expect(r4(bh[1]!)).toBe(0.0264);
+    expect(r4(by[0]!)).toBe(0.1012);
+    expect(r4(by[1]!)).toBe(0.1518);
+    const u = umbralMenorP(176);
+    expect(Number(u.bh.toFixed(6))).toBe(0.000284);
+    expect(Number(u.by.toFixed(7))).toBe(0.0000494);
+    const f = familiaUniverso(P_EJEMPLO_BY, NULAS_EJEMPLO_BY);
+    expect(f.enFamilia.evidencia).toBe(true);
+    expect(f.enFamiliaBY.evidencia).toBe(false);
+  });
+
+  it('BY coincide con BH multiplicado por c(m) y acota en 1', () => {
+    const ps = [0.01, 0.04, 0.03, 0.2];
+    const bh = ajustadosBH(ps);
+    const by = benjaminiYekutieli(ps);
+    ps.forEach((_, i) => expect(by[i]).toBeCloseTo(Math.min(1, bh[i]! * armonico(4)), 12));
+    expect(Math.max(...benjaminiYekutieli([0.5, 0.9, 0.99]))).toBeLessThanOrEqual(1);
+  });
+
+  it('universo SINTÉTICO con semilla 7: 5 pares ✅ verdaderos y 0 falsos (sección 5.6)', () => {
+    expect(UNIVERSO_SINTETICO_SEMILLA_7).toMatchObject({
+      series: 14,
+      pares: 91,
+      m: 182,
+      pruebasRechazadas: 14,
+      paresConPAjustadoBajo: 7,
+      clasificados: 5,
+      verdaderos: 5,
+      falsos: 0,
+    });
+    expect(UNIVERSO_SINTETICO_SEMILLA_7.m).toBe(2 * UNIVERSO_SINTETICO_SEMILLA_7.pares);
+  });
+
+  it('puntaje R1: los pesos son los del ranking y reproducen el puntaje del servidor', () => {
+    expect(PESOS_R1).toEqual(PESOS_POR_DEFECTO);
+    expect(COMPONENTES_R1.reduce((s, k) => s + PESOS_R1[k], 0)).toBeCloseTo(1, 12);
+    expect(Number(puntajeR1(S_EJEMPLO_R1).toFixed(3))).toBe(0.885);
+    const fila = fixtureRanking.resultado.rows[0]!;
+    const s = Object.fromEntries(
+      COMPONENTES_R1.map((k) => [k, fila.components[k].value]),
+    ) as Record<(typeof COMPONENTES_R1)[number], number>;
+    expect(Math.abs(puntajeR1(s) - fila.score)).toBeLessThan(1e-12);
+    expect(componenteVidaMedia(14)).toBe(1);
+    expect(componenteVidaMedia(3)).toBe(0.5);
+    expect(componenteVidaMedia(94.5)).toBe(0.5);
+    expect(componenteVidaMedia(200)).toBe(0);
+    expect(componenteCointegracion(0.05)).toBe(0.5);
+    expect(componenteCointegracion(0.2)).toBe(0);
+  });
+
+  it('coste ida y vuelta en unidades del spread: 0,91 y 0,47 (sección 15.4)', () => {
+    const acciones = {
+      comisionPb: 5,
+      slippageYPb: 5,
+      slippageXPb: 5,
+      beta: 1,
+      spread: 'log',
+    } as const;
+    const cx = costeIdaVuelta(acciones);
+    expect(cx).toBeCloseTo(0.004, 12);
+    const ancho = puntajeCostes(cx, 0.03);
+    expect(ancho.recorrido).toBeCloseTo(0.045, 12);
+    expect(Number(ancho.cociente!.toFixed(3))).toBe(0.089);
+    expect(Number(ancho.s.toFixed(2))).toBe(0.91);
+    const estrecho = puntajeCostes(cx, 0.005);
+    expect(estrecho.recorrido).toBeCloseTo(0.0075, 12);
+    expect(Number(estrecho.cociente!.toFixed(3))).toBe(0.533);
+    expect(Number(estrecho.s.toFixed(2))).toBe(0.47);
+    expect(costeIdaVuelta({ ...acciones, slippageYPb: 10, slippageXPb: 10 })).toBeCloseTo(
+      0.006,
+      12,
+    );
+    expect(costeIdaVuelta({ ...acciones, beta: 1.5 })).toBeCloseTo(0.005, 12);
+    const precios = costeIdaVuelta({ ...acciones, beta: 1.2, spread: 'precio', pY: 50, pX: 40 });
+    expect(precios).toBeCloseTo(0.196, 12);
+    const p = puntajeCostes(precios, 1);
+    expect(Number(p.cociente!.toFixed(3))).toBe(0.131);
+    expect(Number(p.s.toFixed(2))).toBe(0.87);
+    expect(puntajeCostes(cx, null).s).toBe(0);
+  });
+
+  it('aritmética de las ventanas del avance (sección 13.3)', () => {
+    expect(ventanasAvance(629)).toBeNull();
+    const filas = [630, 1200, 1500, 2320].map((n) => {
+      const v = ventanasAvance(n)!;
+      return [n, v.nVentanas, v.r, v.evaluadas];
+    });
+    expect(filas).toEqual([
+      [630, 1, 0, 126],
+      [1200, 5, 66, 630],
+      [1500, 7, 114, 882],
+      [2320, 14, 52, 1764],
+    ]);
+    const v = ventanasAvance(1200)!;
+    expect(v.ventanas[0]).toEqual({ k: 1, estimacion: [66, 570], evaluacion: [570, 696] });
+    expect(v.ventanas[4]).toEqual({ k: 5, estimacion: [570, 1074], evaluacion: [1074, 1200] });
+    // Ancladas al final: el último tramo termina en la última observación.
+    expect(ventanasAvance(2320)!.ventanas.at(-1)!.evaluacion[1]).toBe(2320);
+  });
+
+  it('potencia con 504 observaciones (sección 13.3)', () => {
+    expect(POTENCIA_VENTANAS_AVANCE).toEqual([
+      { obs: 252, o7: 0.33 },
+      { obs: 504, o7: 0.82 },
+      { obs: 900, o7: 1 },
+    ]);
+  });
+
+  it('métricas del agregado con capital fijo (sección 13.3)', () => {
+    const m = metricasAgregado(10_000, PNL_EJEMPLO_AGREGADO);
+    expect(m.rendimientos.map((x) => Number(x.toFixed(4)))).toEqual([
+      0.002, -0.0035, 0.003, -0.0015, 0.001,
+    ]);
+    expect(m.curva).toEqual([10_000, 10_020, 9_985, 10_015, 10_000, 10_010]);
+    expect(m.retornoTotal).toBeCloseTo(0.001, 12);
+    expect(m.media).toBeCloseTo(0.0002, 12);
+    expect(Number(m.retornoAnualizado.toFixed(4))).toBe(0.0504);
+    expect(Number(m.desviacion.toFixed(7))).toBe(0.0026599);
+    expect(Number(m.volatilidad.toFixed(4))).toBe(0.0422);
+    expect(Number(m.sharpe.toFixed(2))).toBe(1.19);
+    expect(m.drawdownMaximo).toBe(-35);
+    expect(m.drawdownMaximoRelativo).toBeCloseTo(-0.0035, 12);
+  });
+
+  it('spread recalibrado: el ejemplo SINT-RUP (sección 10.1)', () => {
+    const se = sigmaEq(0.1, 0.004);
+    expect(Number(se.toFixed(4))).toBe(0.0089);
+    const diez = derivaBetaFijo(0.4, 0.1, se);
+    expect(Number(diez.anadido.toFixed(4))).toBe(0.0381);
+    expect(Number(diez.sigmas.toFixed(2))).toBe(4.26);
+    const cinco = derivaBetaFijo(0.4, 0.05, se);
+    expect(Number(cinco.anadido.toFixed(4))).toBe(0.0195);
+    expect(Number(cinco.sigmas.toFixed(2))).toBe(2.18);
+    expect(rebalanceoPiernaX(1.4, 100, 'log', 50, 40)).toBeCloseTo(-175, 10);
+    expect(rebalanceoPiernaX(1.4, 100, 'precio')).toBeCloseTo(-140, 10);
+  });
+
+  it('potencia de un tramo: la tabla de la sección 10.2 (POTENCIA_TRAMOS)', () => {
+    expect(
+      POTENCIA_TRAMOS.map((f) => [
+        f.lam,
+        f.vidaMedia === null ? null : Number(f.vidaMedia.toFixed(1)),
+        f.ventana,
+        f.o7,
+        f.valida,
+        f.validaVidaMedia,
+      ]),
+    ).toEqual([
+      [0.05, 13.9, 252, 0.33, 1, 1],
+      [0.05, 13.9, 504, 0.82, 1, 1],
+      [0.1, 6.9, 252, 0.84, 1, 1],
+      [0.1, 6.9, 504, 0.99, 1, 1],
+      [0.25, 2.8, 252, 0.99, 1, 1],
+      [0.25, 2.8, 504, 1, 1, 1],
+      [0, null, 252, 0.07, 0.99, 0.95],
+      [0, null, 504, 0.04, 0.99, 0.9],
+    ]);
+  });
+
+  it('E[máx de K normales]: K = 20 → 1,8675 y la tabla de la sección 16.4', () => {
+    expect(K_EJEMPLO_MAXIMO.map((K) => r4(maximoEsperadoNormales(K)))).toEqual([
+      0, 0.5642, 1.163, 1.5388, 1.8675, 1.9653, 2.4737, 2.7325, 2.9941,
+    ]);
+    // K = 2: 1/√π exacto.
+    expect(maximoEsperadoNormales(2)).toBeCloseTo(1 / Math.sqrt(Math.PI), 9);
+  });
+
+  it('error estándar del Sharpe y máximo por azar (sección 16.4)', () => {
+    expect(r4(errorEstandarSharpeValidacion(300))).toBe(0.9165);
+    expect(r4(errorEstandarSharpeValidacion(504))).toBe(0.7071);
+    expect(r4(errorEstandarSharpeValidacion(300, 365))).toBe(1.103);
+    expect(Number(maximoPorAzar(20, 300).maximo.toFixed(2))).toBe(1.71);
+    expect(Number(maximoPorAzar(20, 504).maximo.toFixed(2))).toBe(1.32);
+    expect(Number(maximoPorAzar(91, 300).maximo.toFixed(2))).toBe(2.27);
+    expect(Number(maximoPorAzar(20, 300).anios.toFixed(2))).toBe(1.19);
+  });
+
+  it('combinaciones de la rejilla: K = 5 × 4 = 20 por defecto y 192 como máximo', () => {
+    expect(combinacionesRejilla(ENTRADAS_REJILLA, SALIDAS_REJILLA, [3.5])).toEqual({
+      total: 20,
+      coherentes: 20,
+    });
+    expect(MAXIMO_REJILLA.entradas * MAXIMO_REJILLA.salidas * MAXIMO_REJILLA.stops).toBe(192);
+    // Solo cuentan en K las que cumplen salida < entrada < stop.
+    expect(combinacionesRejilla([1, 2], [0.5, 1.5], [1.8, 3])).toEqual({ total: 8, coherentes: 4 });
   });
 });

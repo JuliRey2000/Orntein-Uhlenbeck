@@ -24,9 +24,9 @@ test('índice, fórmulas, calculadoras y glosario', async ({ page, baseURL }) =>
   const v = vigilarPagina(page, baseURL!);
   await abrirPestana(page, 'aprende');
 
-  // Índice: 12 temas; el botón lleva el foco al tema sin cambiar la pestaña ni el hash.
+  // Índice: 16 temas; el botón lleva el foco al tema sin cambiar la pestaña ni el hash.
   const indice = page.getByTestId('indice-aprende');
-  await expect(indice.getByRole('button')).toHaveCount(12);
+  await expect(indice.getByRole('button')).toHaveCount(16);
   await indice.getByRole('button', { name: /^6\. El proceso de Ornstein/ }).click();
   const ou = page.getByTestId('aprende-ou');
   await expect(ou).toBeFocused();

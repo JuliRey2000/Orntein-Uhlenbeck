@@ -6,6 +6,8 @@
  *   run_config.json para reproducir.
  * - Qué contiene cada archivo y cómo se distinguen los datos sintéticos (prefijo SINTETICO_).
  * - ZIP e informe de los estudios guardados (`GET /api/studies/{id}/export|report`).
+ * - Resultados de la fase 4: ZIP de los rankings que el servidor aún guarda, ZIP del avance por
+ *   ventanas de la configuración fijada, procedencia de la rejilla y `ARCHIVOS_FASE4`.
  * - Reproducir un run_config.json subido (`POST /api/runs/replay` y `/replay/json`), solo con
  *   la caché local.
  *
@@ -19,6 +21,7 @@ import { ContenidoArchivos } from './ContenidoArchivos';
 import { EstudiosExportables } from './EstudiosExportables';
 import { ExportarAnalisis } from './ExportarAnalisis';
 import { Reproducir } from './Reproducir';
+import { ResultadosFase4 } from './ResultadosFase4';
 
 export default function Exportacion() {
   const configFijada = useLab((s) => s.configFijada);
@@ -46,6 +49,14 @@ export default function Exportacion() {
         descripcion="Un estudio congela la configuración y es el único sitio donde se ejecuta la prueba. Su ZIP y su informe la incluyen solo si ya se ejecutó."
       >
         <EstudiosExportables />
+      </Seccion>
+
+      <Seccion
+        id="exportacion-fase4"
+        titulo="Resultados de ranking, avance y rejilla"
+        descripcion="El ranking del universo y el avance por ventanas tienen su propio ZIP, con el mismo formato que el de un par; la rejilla de umbrales no, porque su procedencia viaja en run_config.json. Ninguno usa la prueba."
+      >
+        <ResultadosFase4 />
       </Seccion>
 
       <Seccion
