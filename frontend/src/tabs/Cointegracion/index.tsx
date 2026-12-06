@@ -6,7 +6,8 @@
  * las dos direcciones (dirección elegida e indicada), el p-value original y el ajustado
  * por pruebas múltiples lado a lado, la estabilidad por ventanas y el estado del par con
  * todas sus causas. Los parámetros del análisis se pueden cambiar con su explicación. El
- * ranking de un universo llega en la fase 4: aquí solo se explica, sin datos inventados.
+ * ranking de un universo (de 2 a 30 series) se calcula en segundo plano en su sección y
+ * cada fila se puede abrir aquí con la familia del universo («Analizar este par»).
  */
 import { IndiceSecciones } from '@/components';
 import { selectAnalisisPar, selectEsSintetico, selectParCompleto, useLab } from '@/store';

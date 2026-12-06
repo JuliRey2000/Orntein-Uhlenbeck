@@ -1,83 +1,688 @@
 /**
- * Sección «Ranking del universo» (sección 12 y decisión R1): explica cómo será el ranking
- * de la fase 4 (FDR sobre todos los pares, puntaje con pesos visibles, nunca por PnL) sin
- * mostrar datos inventados.
+ * Sección «Ranking del universo» (sección 12, decisión R1, diseño A y F.3).
+ *
+ * 1. Elige el universo (`ElegirUniverso`): de 2 a 30 series, con su proxy ejecutable si hace falta.
+ * 2. Calcula el ranking: estimación de la duración (confirmación por encima de 120 s), trabajo en
+ *    segundo plano con progreso y cancelación (`useTrabajo`), o reproducción desde
+ *    ranking_config.json.
+ * 3. Resultado: familia del universo (m = 2K), pesos editables, tabla en el orden del puntaje
+ *    (nunca por PnL ni por la prueba), descartes con sus causas, no evaluados y exportación ZIP.
+ *    «Analizar este par» abre la fila en esta pestaña con su configuración (`configDeFila`).
+ *
+ * El resultado vive en el estado local de la sección (G50): no va al store.
  */
-import { Aviso, Formula, Seccion, TablaDatos } from '@/components';
-import { formatEntero, formatNumber } from '@/lib/format';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { COMPONENTES_PUNTAJE } from './textos';
+import {
+  api,
+  guardarDescarga,
+  resultadoRanking,
+  useTrabajo,
+  type DiscardedRow,
+  type RankingResult,
+  type RankingRow,
+  type SyntheticUniverseOut,
+} from '@/api';
+import {
+  Aviso,
+  BarraProgreso,
+  Boton,
+  CampoTexto,
+  Casilla,
+  DialogoConfirmacion,
+  ErrorReservado,
+  Formula,
+  InfoTooltip,
+  MensajeError,
+  Seccion,
+  SelectorArchivo,
+  TablaDatos,
+} from '@/components';
+import { desplazarASeccion } from '@/lib/desplazar';
+import { formatDuracion } from '@/lib/duracion';
+import { tituloCausa } from '@/lib/estados';
+import { formatDias, formatEntero, formatRangoFechas } from '@/lib/format';
+import { useAccion } from '@/lib/useAccion';
+import { analisisEfectivo, labStore, selectEtiquetaPar, useLab, useShallow } from '@/store';
 
-type Componente = (typeof COMPONENTES_PUNTAJE)[number];
+import { CabeceraFamilia } from './CabeceraFamilia';
+import { EditorPesos } from './EditorPesos';
+import { ElegirUniverso } from './ElegirUniverso';
+import {
+  PESOS_POR_DEFECTO,
+  configDeFila,
+  enFamilia,
+  familiaDeFila,
+  ordenarFilas,
+  pesosCompletos,
+  pesosIguales,
+  type Pesos,
+} from './puntaje';
+import { TablaDescartes } from './TablaDescartes';
+import { TablaRanking } from './TablaRanking';
+import { AYUDAS_RANKING } from './textos';
+import { peticionRanking, textoSinProxy, useUniverso } from './universo';
+
+type FilaRanking = RankingRow | DiscardedRow;
+
+function esClasificada(fila: FilaRanking): fila is RankingRow {
+  return 'rank' in fila;
+}
+
+/** «yahoo:KO|yahoo:PEP» → «KO / PEP». */
+function parDeClave(clave: string): string {
+  return clave
+    .split('|')
+    .map((s) => s.slice(s.indexOf(':') + 1))
+    .join(' / ');
+}
+
+/** Comparación del resultado con la verdad del generador del universo SINTÉTICO. */
+function VerdadGenerador({
+  resultado,
+  universo,
+}: {
+  resultado: RankingResult;
+  universo: SyntheticUniverseOut;
+}) {
+  const clave = (x: string, y: string) => [x.toUpperCase(), y.toUpperCase()].sort().join('|');
+  const verdaderos = new Set(universo.true_pairs.map((p) => clave(p.symbol_a, p.symbol_b)));
+  const clasificados = new Map(resultado.rows.map((r) => [clave(r.a, r.b), r]));
+  const descartados = new Map(resultado.discarded.map((d) => [clave(d.a, d.b), d]));
+  const aciertos = universo.true_pairs.filter((p) =>
+    clasificados.has(clave(p.symbol_a, p.symbol_b)),
+  );
+  const falsos = resultado.rows.filter((r) => !verdaderos.has(clave(r.a, r.b)));
+  return (
+    <details className="text-sm" data-testid="verdad-generador">
+      <summary className="cursor-pointer font-semibold">
+        Comparar con la verdad del generador (SINTÉTICO)
+      </summary>
+      <div className="mt-2 space-y-2">
+        <p>
+          El generador construyó {formatEntero(universo.true_pairs.length)} pares cointegrados; de
+          ellos, {formatEntero(aciertos.length)} salen ✅ en este ranking. Hay{' '}
+          {formatEntero(falsos.length)} pares ✅ que no están cointegrados por construcción
+          (descubrimientos falsos en esta muestra). Solo con datos SINTÉTICOS se puede hacer esta
+          comparación: con precios reales la verdad no se conoce.
+        </p>
+        <TablaDatos
+          titulo="Pares cointegrados por construcción"
+          densa
+          filas={universo.true_pairs}
+          claveFila={(p) => clave(p.symbol_a, p.symbol_b)}
+          columnas={[
+            { clave: 'par', titulo: 'Par', valor: (p) => `${p.symbol_a} / ${p.symbol_b}` },
+            { clave: 'grupo', titulo: 'Grupo', valor: (p) => p.group },
+            {
+              clave: 'vida',
+              titulo: 'Vida media real',
+              numerica: true,
+              valor: (p) => formatDias(p.half_life),
+            },
+            {
+              clave: 'ranking',
+              titulo: 'En el ranking',
+              valor: (p) => {
+                const k = clave(p.symbol_a, p.symbol_b);
+                const r = clasificados.get(k);
+                if (r) return `✅ puesto ${formatEntero(r.rank)}`;
+                const d = descartados.get(k);
+                return d ? `descartado: ${d.status_label}` : 'no evaluado';
+              },
+            },
+          ]}
+        />
+      </div>
+    </details>
+  );
+}
 
 export function Ranking() {
+  const universo = useUniverso();
+  const ranking = useTrabajo();
+  const [pesos, setPesos] = useState<Pesos>({ ...PESOS_POR_DEFECTO });
+  const [verdad, setVerdad] = useState<SyntheticUniverseOut | null>(null);
+  const [confirmarLargo, setConfirmarLargo] = useState(false);
+  const [archivo, setArchivo] = useState<File | null>(null);
+  const [filaPendiente, setFilaPendiente] = useState<FilaRanking | null>(null);
+  const [abierta, setAbierta] = useState<{ n: number; texto: string } | null>(null);
+  const [filaEstudio, setFilaEstudio] = useState<RankingRow | null>(null);
+  const [nombreEstudio, setNombreEstudio] = useState('');
+  const [estudioCreado, setEstudioCreado] = useState<string | null>(null);
+  const [excelEs, setExcelEs] = useState(false);
+  const [ultimaDescarga, setUltimaDescarga] = useState<string | null>(null);
+  const refResultado = useRef<HTMLHeadingElement>(null);
+  const refCancelado = useRef<HTMLParagraphElement>(null);
+
+  const { config, registroUmbrales, hayPar, etiquetaPar } = useLab(
+    useShallow((s) => ({
+      config: s.config,
+      registroUmbrales: s.registroUmbrales,
+      hayPar: s.par.a !== null || s.par.b !== null,
+      etiquetaPar: selectEtiquetaPar(s),
+    })),
+  );
+  const analisis = analisisEfectivo(config.analysis);
+  const { resumen } = universo;
+
+  const resultado = ranking.fase === 'completado' ? resultadoRanking(ranking.trabajo) : null;
+  const jobId = ranking.trabajo?.id ?? null;
+  const delCalculo = useMemo(
+    () => (resultado ? pesosCompletos(resultado.weights) : null),
+    [resultado],
+  );
+  const distintos = delCalculo !== null && !pesosIguales(pesos, delCalculo);
+  const filas = useMemo(
+    () => (resultado ? ordenarFilas(resultado.rows, pesos) : []),
+    [resultado, pesos],
+  );
+
+  const zip = useAccion((signal, id: string, w: Pesos | null, excel: boolean) =>
+    api.exportarRanking(id, { weights: w, excelEs: excel }, { signal }),
+  );
+  const estudio = useAccion((signal, fila: RankingRow, nombre: string, r: RankingResult) =>
+    api.crearEstudio(configDeFila(r, fila), nombre, { signal }),
+  );
+
+  // Foco (F.5): al resumen del resultado al terminar y al mensaje al cancelar.
+  useEffect(() => {
+    if (ranking.fase === 'completado') refResultado.current?.focus();
+    if (ranking.fase === 'cancelado') refCancelado.current?.focus();
+  }, [ranking.fase]);
+
+  // Tras «Analizar este par»: desplazamiento a «Analizar el par» y foco en su encabezado (G101).
+  // Va en un efecto para ejecutarse después de que el diálogo devuelva el foco al cerrarse.
+  useEffect(() => {
+    if (!abierta) return;
+    desplazarYEnfocar('coint-analizar');
+  }, [abierta]);
+
+  // ------------------------------------------------------------------ lanzar
+  const bloqueo =
+    (analisis.split.validation ?? 0) <= 0
+      ? 'El ranking puntúa la validación: con una validación del 0 % no hay nada que puntuar. Cambia la división del análisis (formación, validación y prueba) en «Parámetros del análisis».'
+      : null;
+  const puedeCalcular = resumen.errores.length === 0 && bloqueo === null && !ranking.enCurso;
+
+  const lanzar = () => {
+    setConfirmarLargo(false);
+    const s = labStore.getState();
+    const peticion = peticionRanking(resumen.series, s.config, s.registroUmbrales, pesos);
+    void ranking.iniciar((signal) => api.rankingUniverso(peticion, { signal }));
+  };
+
+  const calcular = () => {
+    if (!puedeCalcular) return;
+    if (resumen.estimacion?.pideConfirmacion) setConfirmarLargo(true);
+    else lanzar();
+  };
+
+  const reproducir = () => {
+    if (!archivo || ranking.enCurso) return;
+    void ranking.iniciar((signal) => api.reproducirRanking(archivo, { signal }));
+  };
+
+  // ------------------------------------------------------- analizar una fila
+  const abrirFila = (fila: FilaRanking) => {
+    if (!resultado) return;
+    const cfg = configDeFila(resultado, fila);
+    const s = labStore.getState();
+    s.aplicarRunConfig(cfg);
+    void labStore.getState().analizar();
+    setFilaPendiente(null);
+    const familia = cfg.analysis?.fdr_family;
+    const fuera =
+      !enFamilia(fila) && 'family_exclusion' in fila && fila.family_exclusion
+        ? ` Este par quedó fuera de la familia del ranking (${tituloCausa(fila.family_exclusion.code).toLowerCase()}): se analiza con su familia propia (m = 2).`
+        : '';
+    const texto =
+      `Se abrió ${fila.a} / ${fila.b} en «Analizar el par» con la división común del ranking` +
+      (familia
+        ? ` y la familia del universo (m = ${formatEntero(familia.pvalues.length)}).`
+        : '.') +
+      fuera;
+    setAbierta((a) => ({ n: (a?.n ?? 0) + 1, texto }));
+  };
+
+  const pedirAnalizar = (fila: FilaRanking) => {
+    if (hayPar) setFilaPendiente(fila);
+    else abrirFila(fila);
+  };
+
+  // -------------------------------------------------------------- estudios
+  const pedirEstudio = (fila: RankingRow) => {
+    setEstudioCreado(null);
+    estudio.limpiarError();
+    setNombreEstudio(
+      `Ranking ${(resultado?.config.ranking_hash ?? '').slice(0, 8)} · ${fila.a} / ${fila.b}`,
+    );
+    setFilaEstudio(fila);
+  };
+
+  const crearEstudio = async () => {
+    if (!filaEstudio || !resultado) return;
+    const creado = await estudio.ejecutar(filaEstudio, nombreEstudio.trim(), resultado);
+    setFilaEstudio(null);
+    if (creado) {
+      setEstudioCreado(creado.study.name);
+      void labStore.getState().cargarEstudios();
+    }
+  };
+
+  // ------------------------------------------------------------- exportar
+  const descargar = async () => {
+    if (!jobId || !resultado) return;
+    const d = await zip.ejecutar(jobId, distintos ? pesos : null, excelEs);
+    if (d) {
+      guardarDescarga(d);
+      setUltimaDescarga(d.nombre);
+    }
+  };
+
+  const errorTrabajo = ranking.error;
+  const serieTardia =
+    errorTrabajo?.code === 'UNIVERSO_SIN_HISTORIAL_COMUN' &&
+    typeof errorTrabajo.details['serie_mas_tardia'] === 'string'
+      ? errorTrabajo.details['serie_mas_tardia']
+      : null;
+  const serieTardiaMarcada =
+    serieTardia !== null &&
+    resumen.marcadas.some((c) => c.ref.symbol.toUpperCase() === serieTardia.toUpperCase());
+
+  const pendienteFamilia =
+    filaPendiente && resultado ? familiaDeFila(resultado, filaPendiente) : null;
+
   return (
     <Seccion
       id="coint-ranking"
       titulo="Ranking del universo"
+      ayuda={AYUDAS_RANKING.universo}
       descripcion={
-        <p>
-          Comparar muchos pares a la vez exige más cuidado que analizar uno: con 30 activos hay{' '}
-          {formatEntero(435)} pares y {formatEntero(870)} direcciones, y con un umbral del 5 %
-          aparecerían unos {formatEntero(43)} «descubrimientos» por puro azar aunque ningún par
-          estuviera cointegrado.
-        </p>
-      }
-    >
-      <Aviso tono="info" titulo="Disponible en la fase 4">
-        <p data-testid="ranking-fase-4">
-          Esta versión analiza un par cada vez. El ranking de un universo de activos llega en la
-          fase 4 del proyecto; hasta entonces no se muestra ninguna tabla de pares ordenados (no hay
-          datos que ordenar).
-        </p>
-      </Aviso>
-      <div className="grid gap-4 lg:grid-cols-2 *:min-w-0">
-        <div className="space-y-2 text-sm">
-          <p className="font-semibold">Cómo funcionará</p>
-          <ul className="list-disc space-y-1 pl-5">
-            <li>
-              <strong>Corrección sobre todo el universo:</strong> Benjamini–Hochberg sobre todos los
-              pares × 2 direcciones evaluados (m = 2 × número de pares), no solo sobre las dos
-              direcciones de un par.
-            </li>
-            <li>
-              <strong>Puntaje compuesto con pesos visibles:</strong> cada componente se lleva a una
-              escala de 0 a 1 y se suma con su peso.
-            </li>
-            <li>
-              <strong>Nunca se ordena por PnL retrospectivo:</strong> el resultado de la estrategia
-              entra solo a través de la validación; el de la prueba va en una columna aparte y no
-              cuenta en el puntaje.
-            </li>
-            <li>
-              <strong>Descartados aparte:</strong> los pares que no son ✅ o cuyo OU no es válido
-              van a una tabla de descartados con sus causas, en lugar de ocupar puestos del ranking.
-            </li>
-            <li>Se calculará en segundo plano, con barra de progreso (hasta 30 activos).</li>
-          </ul>
+        <>
+          <p>
+            <strong>Intuición.</strong> Comparar muchos pares a la vez exige más cuidado que
+            analizar uno: con 30 activos hay {formatEntero(435)} pares y {formatEntero(870)}{' '}
+            direcciones, y con un umbral del 5 % aparecerían unos {formatEntero(43)}{' '}
+            «descubrimientos» por puro azar aunque ningún par estuviera cointegrado. Por eso el
+            ranking corrige los p-values sobre TODO el universo (m = 2 × pares) y ordena con un
+            puntaje de pesos visibles, nunca por el PnL.
+          </p>
           <Formula
             bloque
             tex={String.raw`\text{puntaje} = \sum_i w_i\, s_i,\qquad s_i \in [0, 1],\qquad \sum_i w_i = 1`}
             etiqueta="El puntaje es la suma de cada peso w i por su puntaje s i, con s entre cero y uno y pesos que suman uno."
           />
+          <p>
+            <strong>Ejemplo.</strong> Con s = (1; 1; 1; 0,885; 0,787; 0,492) y los pesos por defecto
+            (0,25; 0,20; 0,15; 0,15; 0,10; 0,15), el puntaje es 0,25 + 0,20 + 0,15 + 0,133 + 0,079 +
+            0,074 ≈ 0,885. Solo entran en la tabla los pares ✅ con OU válido; el resto va a
+            «descartados» con sus causas.
+          </p>
+        </>
+      }
+    >
+      <ElegirUniverso
+        universo={universo}
+        deshabilitado={ranking.enCurso}
+        onUniversoSintetico={setVerdad}
+      />
+
+      <div className="space-y-3" data-testid="calcular-ranking-paso">
+        <h4 className="text-base font-bold">2. Calcula el ranking</h4>
+        {resumen.estimacion ? (
+          <p className="text-sm" data-testid="estimacion-ranking">
+            Duración estimada: <strong>{formatDuracion(resumen.estimacion.segundos)}</strong> (
+            {resumen.estimacion.texto}, con unas {formatEntero(resumen.estimacion.nObs)} fechas
+            comunes).
+          </p>
+        ) : (
+          resumen.n >= 2 && (
+            <p className="text-sm text-tinta-suave" data-testid="estimacion-ranking">
+              Duración estimada: no se puede calcular (falta la cobertura de alguna serie).
+            </p>
+          )
+        )}
+        {config.analysis.direction && (
+          <p className="text-sm text-tinta-suave" data-testid="nota-direccion">
+            La dirección fijada en los parámetros del análisis no se usa en el ranking: en cada par
+            se elige la de menor p-value.
+          </p>
+        )}
+        {registroUmbrales && (
+          <p className="text-sm text-tinta-suave" data-testid="umbrales-de-rejilla">
+            Los umbrales de «5. Estrategia» salen de la rejilla de validación del par{' '}
+            {parDeClave(registroUmbrales.pair_key)}
+            {registroUmbrales.edited_after ? ' (editados después)' : ''}: el ranking guarda esa
+            procedencia y simula la validación de todos los pares con ellos.
+          </p>
+        )}
+        {resumen.sinProxy.length > 0 && (
+          <Aviso tono="advertencia" titulo="Series sin instrumento ejecutable">
+            <p data-testid="aviso-sin-proxy">{textoSinProxy(resumen.sinProxy)}</p>
+          </Aviso>
+        )}
+        {bloqueo && (
+          <p className="text-sm text-bloqueo" data-testid="bloqueo-ranking">
+            {bloqueo}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <Boton
+            variante="primario"
+            onClick={calcular}
+            disabled={!puedeCalcular && !ranking.enCurso}
+            cargando={ranking.enCurso}
+            data-testid="calcular-ranking"
+          >
+            Calcular el ranking
+          </Boton>
+          {ranking.enCurso && (
+            <Boton variante="peligro" onClick={ranking.cancelar} data-testid="cancelar-ranking">
+              Cancelar el ranking
+            </Boton>
+          )}
         </div>
-        <TablaDatos<Componente>
-          titulo="Componentes y pesos por defecto (decisión R1)"
-          densa
-          filas={COMPONENTES_PUNTAJE}
-          claveFila={(c) => c.clave}
-          columnas={[
-            { clave: 'componente', titulo: 'Componente', valor: (c) => c.componente },
-            {
-              clave: 'peso',
-              titulo: 'Peso',
-              numerica: true,
-              valor: (c) => formatNumber(c.peso, 2),
-            },
-            { clave: 'puntaje', titulo: 'Puntaje de 0 a 1', valor: (c) => c.puntaje },
-          ]}
-        />
+        {ranking.enCurso && (
+          <div aria-live="polite" data-testid="progreso-ranking">
+            <BarraProgreso
+              valor={ranking.progreso}
+              texto={ranking.trabajo?.message || 'En cola: esperando a un trabajador de cálculo…'}
+            />
+          </div>
+        )}
+        {ranking.fase === 'cancelado' && (
+          <p
+            ref={refCancelado}
+            tabIndex={-1}
+            role="status"
+            className="text-sm font-semibold"
+            data-testid="ranking-cancelado"
+          >
+            Ranking cancelado: no se muestra ningún resultado parcial.
+          </p>
+        )}
+        {ranking.fase === 'error' && (
+          <div className="space-y-2">
+            <MensajeError
+              error={errorTrabajo}
+              titulo="No se pudo calcular el ranking"
+              onCerrar={ranking.reiniciar}
+            />
+            {serieTardia && serieTardiaMarcada && (
+              <Boton
+                onClick={() => {
+                  universo.desmarcarSimbolo(serieTardia);
+                  ranking.reiniciar();
+                }}
+                data-testid="quitar-serie-tardia"
+              >
+                Quitar {serieTardia} del universo
+              </Boton>
+            )}
+          </div>
+        )}
+
+        <details className="text-sm" data-testid="reproducir-ranking">
+          <summary className="cursor-pointer font-semibold">
+            Reproducir un ranking desde su ranking_config.json
+          </summary>
+          <div className="mt-2 space-y-2">
+            <p className="text-tinta-suave">
+              El ZIP de un ranking incluye ranking_config.json: con él se vuelve a calcular con las
+              mismas series (instantáneas fijadas), la misma división y los mismos pesos. Si el
+              archivo se editó, el hash no coincide y la API lo rechaza.
+            </p>
+            <SelectorArchivo
+              etiqueta="ranking_config.json"
+              archivo={archivo}
+              onElegir={setArchivo}
+              accept=".json,application/json"
+              testId="archivo-ranking-config"
+            />
+            <Boton
+              onClick={reproducir}
+              disabled={!archivo || ranking.enCurso}
+              data-testid="reproducir-ranking-boton"
+            >
+              Reproducir el ranking
+            </Boton>
+          </div>
+        </details>
       </div>
+
+      {resultado && (
+        <div className="space-y-4" data-testid="resultado-ranking">
+          <h4 ref={refResultado} tabIndex={-1} className="text-base font-bold">
+            3. Resultado: {formatEntero(resultado.rows.length)}{' '}
+            {resultado.rows.length === 1 ? 'par clasificado' : 'pares clasificados'} (✅) de{' '}
+            {formatEntero(resultado.n_pairs)} evaluados
+          </h4>
+          <CabeceraFamilia resultado={resultado} />
+          {delCalculo && (
+            <EditorPesos
+              key={jobId ?? ''}
+              aplicados={pesos}
+              delCalculo={delCalculo}
+              onAplicar={setPesos}
+            />
+          )}
+          {abierta && (
+            <p role="status" className="text-sm" data-testid="fila-abierta">
+              {abierta.texto}
+            </p>
+          )}
+          {estudioCreado && (
+            <p role="status" className="text-sm" data-testid="estudio-creado">
+              Estudio «{estudioCreado}» creado con la división común del ranking: su prueba queda
+              reservada. Ejecútala (una sola vez) en «6. Backtest y riesgo».
+            </p>
+          )}
+          <ErrorReservado error={estudio.error} sujeto="Este estudio" />
+          <MensajeError
+            error={estudio.error}
+            titulo="No se pudo crear el estudio"
+            onCerrar={estudio.limpiarError}
+          />
+          {resultado.rows.length > 0 ? (
+            <TablaRanking
+              resultado={resultado}
+              filas={filas}
+              pesos={pesos}
+              onAnalizar={pedirAnalizar}
+              onCrearEstudio={pedirEstudio}
+            />
+          ) : (
+            <p className="text-sm" data-testid="ranking-sin-clasificados">
+              Ningún par del universo es ✅ con OU válido: no hay puestos. Mira los descartes y sus
+              causas.
+            </p>
+          )}
+          <TablaDescartes resultado={resultado} onAnalizar={pedirAnalizar} />
+          {resultado.not_evaluated.length > 0 && (
+            <TablaDatos
+              titulo={
+                <span className="inline-flex items-center gap-1">
+                  Pares no evaluados
+                  <InfoTooltip texto={AYUDAS_RANKING.noEvaluados} etiqueta="Ayuda: no evaluados" />
+                </span>
+              }
+              densa
+              filas={resultado.not_evaluated}
+              claveFila={(n) => n.pair_key}
+              columnas={[
+                { clave: 'par', titulo: 'Par', valor: (n) => `${n.a} / ${n.b}` },
+                {
+                  clave: 'motivo',
+                  titulo: 'Motivo',
+                  valor: (n) => (
+                    <span>
+                      <strong>{tituloCausa(n.code)}</strong>. {n.message}
+                    </span>
+                  ),
+                },
+                { clave: 'estudio', titulo: 'Estudio', valor: (n) => n.study_id ?? '—' },
+              ]}
+            />
+          )}
+          {resultado.series_not_loaded.length > 0 && (
+            <TablaDatos
+              titulo={
+                <span className="inline-flex items-center gap-1">
+                  Series que no se pudieron cargar
+                  <InfoTooltip
+                    texto={AYUDAS_RANKING.seriesNoCargadas}
+                    etiqueta="Ayuda: series no cargadas"
+                  />
+                </span>
+              }
+              densa
+              filas={resultado.series_not_loaded}
+              claveFila={(s) => `${s.provider}:${s.symbol}`}
+              columnas={[
+                {
+                  clave: 'serie',
+                  titulo: 'Serie',
+                  valor: (s) => `${s.symbol}${s.exec_symbol ? ` (opera ${s.exec_symbol})` : ''}`,
+                },
+                { clave: 'error', titulo: 'Error', valor: (s) => s.error.message },
+              ]}
+            />
+          )}
+          <div className="space-y-2 rounded-lg border border-borde bg-superficie p-3">
+            <h5 className="text-sm font-bold">Exportar</h5>
+            <p className="text-sm text-tinta-suave">
+              ZIP con LEEME.txt, ranking.csv, descartes.csv, familia_fdr.csv, no_evaluados.csv y
+              ranking_config.json (para reproducirlo).
+              {distintos && ' Se exportará con los pesos aplicados (reordenado; el LEEME lo dice).'}
+            </p>
+            <Casilla
+              etiqueta="CSV para Excel en español (separador «;» y coma decimal)"
+              marcada={excelEs}
+              onCambio={setExcelEs}
+            />
+            <Boton
+              onClick={() => void descargar()}
+              cargando={zip.cargando}
+              data-testid="descargar-ranking"
+            >
+              Descargar ranking (ZIP)
+            </Boton>
+            {ultimaDescarga && (
+              <p role="status" className="text-sm" data-testid="descarga-ranking">
+                Descargado: {ultimaDescarga}
+              </p>
+            )}
+            <MensajeError
+              error={zip.error}
+              titulo="No se pudo exportar el ranking"
+              onCerrar={zip.limpiarError}
+            />
+          </div>
+          {resultado.synthetic && verdad && (
+            <VerdadGenerador resultado={resultado} universo={verdad} />
+          )}
+        </div>
+      )}
+
+      {confirmarLargo && resumen.estimacion && (
+        <DialogoConfirmacion
+          titulo={`El ranking tardará unos ${formatDuracion(resumen.estimacion.segundos)}`}
+          textoConfirmar="Calcular igualmente"
+          textoCancelar="Volver"
+          onConfirmar={lanzar}
+          onCancelar={() => setConfirmarLargo(false)}
+          testId="confirmar-ranking-largo"
+        >
+          <p data-testid="duracion-confirmacion">
+            Estimación: {resumen.estimacion.texto} ({formatEntero(resumen.pares)} pares con unas{' '}
+            {formatEntero(resumen.estimacion.nObs)} fechas comunes).
+          </p>
+          <p>
+            Mientras dura ocupa uno de los 2 trabajadores de cálculo (otro análisis o backtest puede
+            tener que esperar). Puedes cancelarlo en cualquier momento.
+          </p>
+          <p>
+            Para acortarlo: reduce el número de series (los pares crecen con el cuadrado: 30 series
+            son {formatEntero(435)} pares y 20 son {formatEntero(190)}) o usa series con un rango de
+            fechas más corto.
+          </p>
+        </DialogoConfirmacion>
+      )}
+
+      {filaPendiente && resultado && (
+        <DialogoConfirmacion
+          titulo="¿Sustituir el par actual?"
+          textoConfirmar={`Analizar ${filaPendiente.a} / ${filaPendiente.b}`}
+          onConfirmar={() => abrirFila(filaPendiente)}
+          onCancelar={() => setFilaPendiente(null)}
+          testId="confirmar-analizar-fila"
+        >
+          <p>
+            El par actual ({etiquetaPar}) y sus resultados se sustituirán por{' '}
+            <strong>
+              {filaPendiente.a} / {filaPendiente.b}
+            </strong>{' '}
+            con la configuración del ranking:
+          </p>
+          <ul className="list-disc space-y-1 pl-5">
+            <li>
+              la división común del universo (formación hasta {resultado.split.train_end},
+              validación de{' '}
+              {formatRangoFechas(resultado.split.validation_start, resultado.split.validation_end)}
+              );
+            </li>
+            <li>
+              {pendienteFamilia
+                ? `la familia del universo (m = ${formatEntero(pendienteFamilia.pvalues.length)}): su estado será el mismo que en el ranking;`
+                : 'su familia propia (m = 2): el par está fuera de la familia del ranking;'}
+            </li>
+            {esClasificada(filaPendiente) && filaPendiente.config_parts.selection_record ? (
+              <li>
+                el registro de selección (puesto{' '}
+                {formatEntero(filaPendiente.config_parts.selection_record.rank)} de{' '}
+                {formatEntero(filaPendiente.config_parts.selection_record.n_pairs)} pares en el
+                ranking calculado): su validación ya se usó para elegirlo, así que es optimista.
+              </li>
+            ) : (
+              <li>sin registro de selección: este par no se eligió con su validación.</li>
+            )}
+          </ul>
+        </DialogoConfirmacion>
+      )}
+
+      {filaEstudio && resultado && (
+        <DialogoConfirmacion
+          titulo={`Crear un estudio con ${filaEstudio.a} / ${filaEstudio.b}`}
+          textoConfirmar="Crear el estudio"
+          cargando={estudio.cargando}
+          onConfirmar={() => void crearEstudio()}
+          onCancelar={() => setFilaEstudio(null)}
+          testId="crear-estudio-fila"
+        >
+          <p>
+            El estudio congela la división común del ranking y reserva el periodo de prueba (
+            {formatRangoFechas(resultado.split.test_start, resultado.split.universe_end)}), que solo
+            se ejecutará una vez dentro del estudio. Guarda también la familia del universo y el
+            registro de selección.
+          </p>
+          <CampoTexto
+            etiqueta="Nombre del estudio"
+            valor={nombreEstudio}
+            onCambio={setNombreEstudio}
+            maxLength={120}
+          />
+        </DialogoConfirmacion>
+      )}
     </Seccion>
   );
+}
+
+/** Desplaza hasta una sección y pone el foco en su encabezado (tabindex −1 si no lo tenía). */
+function desplazarYEnfocar(id: string): void {
+  desplazarASeccion(id);
+  const encabezado = document.getElementById(id)?.querySelector<HTMLElement>('h3');
+  if (!encabezado) return;
+  if (!encabezado.hasAttribute('tabindex')) encabezado.setAttribute('tabindex', '-1');
+  encabezado.focus();
 }

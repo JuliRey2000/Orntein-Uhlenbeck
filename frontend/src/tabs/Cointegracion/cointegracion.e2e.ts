@@ -42,12 +42,12 @@ function p4(x: number): string {
   return x < 0.001 ? '< 0,001' : x.toFixed(4).replace('.', ',');
 }
 
-test('sin par: estado vacío y ranking explicado sin datos', async ({ page, baseURL }) => {
+test('sin par: estado vacío y ranking del universo sin datos', async ({ page, baseURL }) => {
   const v = vigilarPagina(page, baseURL!);
   await abrirPestana(page, 'cointegracion');
   const vacio = page.getByTestId('estado-vacio');
   await expect(vacio).toContainText('Primero elige un par en Universo y datos');
-  await expect(page.getByTestId('ranking-fase-4')).toBeVisible();
+  await expect(page.getByTestId('elegir-universo')).toBeVisible();
   await expect(page.getByTestId('boton-analizar')).toHaveCount(0);
   await capturar(page, 'cointegracion-vacio-1280.png');
   await vacio.getByRole('button', { name: 'Ir a 1. Universo y datos' }).click();
@@ -84,7 +84,7 @@ test('par cointegrado: pruebas, nuevo análisis sin la prueba y cambio de parám
   expect(pAj).toBeDefined();
   await expect(pm).toContainText(p4(pAj!));
   await expect(page.getByTestId('ventanas-fallidas')).toContainText(/\d+ de \d+/);
-  await expect(page.getByTestId('ranking-fase-4')).toBeVisible();
+  await expect(page.getByTestId('elegir-universo')).toBeVisible();
   // Gráficos: estadístico frente a valores críticos, p-value y β por ventana.
   await expect(page.locator('#coint-engle-granger [data-testid="grafico"]')).toHaveCount(1);
   await expect(page.locator('#coint-estabilidad [data-testid="grafico"]')).toHaveCount(2);

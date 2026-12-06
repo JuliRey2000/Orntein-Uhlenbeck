@@ -48,17 +48,24 @@ beforeEach(() => {
 });
 
 describe('Cointegración y ranking', () => {
-  it('sin par: estado vacío que lleva a Universo y el ranking explicado sin datos', () => {
+  it('sin par: estado vacío que lleva a Universo y el ranking del universo sin datos', () => {
     const analizar = vi.spyOn(api, 'analizar');
+    const cache = vi.spyOn(api, 'cache');
+    const sintetico = vi.spyOn(api, 'universoSintetico');
     render(<Cointegracion />);
     expect(screen.getByTestId('estado-vacio')).toHaveTextContent(
       'Primero elige un par en Universo y datos…',
     );
     expect(screen.queryByTestId('boton-analizar')).not.toBeInTheDocument();
-    const ranking = screen.getByTestId('ranking-fase-4');
-    expect(ranking).toHaveTextContent('fase 4');
-    // Nunca filas inventadas: la única tabla es la de los pesos del puntaje.
-    expect(screen.queryByText(/PnL/)).toBeInTheDocument();
+    // El ranking se puede preparar sin par, pero no pide nada a la API ni inventa filas.
+    expect(screen.getByTestId('elegir-universo')).toBeInTheDocument();
+    expect(screen.getByTestId('contador-universo')).toHaveTextContent(
+      '0 series · 0 pares · m como máximo = 2 × 0 = 0',
+    );
+    expect(screen.queryByTestId('tabla-ranking')).not.toBeInTheDocument();
+    expect(screen.getByText(/nunca por el\s+PnL/)).toBeInTheDocument();
+    expect(cache).not.toHaveBeenCalled();
+    expect(sintetico).not.toHaveBeenCalled();
     expect(analizar).not.toHaveBeenCalled();
   });
 

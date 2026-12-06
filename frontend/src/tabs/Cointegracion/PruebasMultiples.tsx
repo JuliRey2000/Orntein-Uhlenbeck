@@ -3,9 +3,18 @@
  * Benjamini–Yekutieli), lado a lado y con explicación (decisiones E4 y A8).
  */
 import type { PairAnalysisOut } from '@/api';
-import { Dato, EtiquetaSintetico, Formula, ListaDatos, Seccion, TablaDatos } from '@/components';
+import {
+  Aviso,
+  Boton,
+  Dato,
+  EtiquetaSintetico,
+  Formula,
+  ListaDatos,
+  Seccion,
+  TablaDatos,
+} from '@/components';
 import { formatEntero, formatNumber, formatPValue } from '@/lib/format';
-import { useLab } from '@/store';
+import { selectFamiliaRanking, useLab } from '@/store';
 
 import { AYUDAS } from './textos';
 import { filasPValores, nombreMetodoFdr, type FilaPValores } from './utilidades';
@@ -18,6 +27,11 @@ export function PruebasMultiples({
   sintetico: boolean;
 }) {
   const explicacionFdr = useLab((s) => s.glosario?.fdr_explanation);
+  // Procedencia del ranking (H9, H28): la familia del universo y el registro de selección.
+  const familia = useLab(selectFamiliaRanking);
+  const registro = useLab((s) => s.registroSeleccion);
+  const avisoAnalisis = useLab((s) => s.avisoAnalisis);
+  const setAnalisis = useLab((s) => s.setAnalisis);
   const decision = analisis.eg_decision;
   const filas = filasPValores(analisis);
   const alfa = decision?.alpha_level ?? 0.05;
@@ -52,6 +66,37 @@ export function PruebasMultiples({
       }
       acciones={sintetico ? <EtiquetaSintetico /> : undefined}
     >
+      {familia && (
+        <Aviso tono="info" titulo="Familia del ranking">
+          <p data-testid="familia-ranking">
+            Familia del ranking: m = {formatEntero(familia.pvalues.length)} (ranking{' '}
+            {familia.ranking_hash.slice(0, 8)}…). El estado de este par usa la misma corrección que
+            en el ranking del universo. Al cambiar la configuración del análisis, el par vuelve a m
+            = 2.
+          </p>
+          {registro && (
+            <p className="mt-1" data-testid="registro-seleccion">
+              Este par se eligió en un ranking de {formatEntero(registro.n_pairs)} pares (puesto{' '}
+              {formatEntero(registro.rank)}): su validación ya se usó para elegirlo, así que es
+              optimista. Solo la prueba de un estudio es una medida honesta.
+            </p>
+          )}
+          <div className="mt-2">
+            <Boton
+              tamano="sm"
+              onClick={() => setAnalisis({ fdr_family: undefined })}
+              data-testid="volver-m2"
+            >
+              Volver a m = 2 (familia propia)
+            </Boton>
+          </div>
+        </Aviso>
+      )}
+      {!familia && avisoAnalisis && (
+        <Aviso tono="advertencia">
+          <p data-testid="aviso-analisis">{avisoAnalisis}</p>
+        </Aviso>
+      )}
       {!decision || filas.length === 0 ? (
         <p className="text-sm text-tinta-suave" data-testid="fdr-no-disponible">
           No hay p-values que corregir: el análisis se detuvo antes de Engle–Granger.
@@ -124,9 +169,9 @@ export function PruebasMultiples({
             ]}
           />
           <p className="text-sm text-tinta-suave">
-            Solo cuenta la fila elegida: la evidencia se decide con su p ajustado. En un ranking de
-            muchos pares (fase 4) la familia serán todos los pares × 2 direcciones, y la corrección
-            será mucho más exigente.
+            Solo cuenta la fila elegida: la evidencia se decide con su p ajustado. En el ranking del
+            universo (sección «Ranking del universo») la familia son todos los pares × 2 direcciones
+            (m = 2K), y la corrección suele ser mucho más exigente.
           </p>
         </>
       )}
