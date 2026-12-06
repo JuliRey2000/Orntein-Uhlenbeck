@@ -905,12 +905,12 @@ export interface components {
             win_rate: number | null;
             /**
              * Avg Win
-             * @description PnL neto medio de las operaciones ganadoras.
+             * @description PnL neto medio de las operaciones cerradas con resultado positivo.
              */
             avg_win: number | null;
             /**
              * Avg Loss
-             * @description PnL neto medio de las operaciones perdedoras (valor negativo).
+             * @description PnL neto medio de las operaciones cerradas con resultado negativo (valor negativo).
              */
             avg_loss: number | null;
             /**
