@@ -30,7 +30,7 @@ Resultado (``ThresholdGridRun``):
   entre las celdas con ≥ 10 operaciones cerradas; desempate determinista por la menor distancia
   ``|Δentrada| + |Δsalida| + |Δstop|`` a los umbrales actuales y después por el orden de la
   rejilla; los Sharpe se comparan tal cual (sin redondeo); ``None`` si ninguna celda llega a 10;
-- ``sharpe_se = 1/√(años de validación)`` (MATEMATICAS §16.3; años = observaciones de la
+- ``sharpe_se = 1/√(años de validación)`` (MATEMATICAS §16.4; años = observaciones de la
   validación / periodos por año) y ``expected_max_null = expected_max_normal(K)·sharpe_se``;
 - ``tuning_record``: el registro de procedencia (H20, H33) sin la celda elegida, que la aplica
   el usuario (``ThresholdTuningTemplate.record(celda)`` da el ``ThresholdTuningRecord``);
@@ -363,7 +363,7 @@ def expected_max_normal(k: int) -> float:
 
 
 def sharpe_standard_error(n_observations: int, periods_per_year: int) -> float | None:
-    """Error estándar aproximado del Sharpe anualizado: 1/√años (MATEMATICAS §16.3), con
+    """Error estándar aproximado del Sharpe anualizado: 1/√años (MATEMATICAS §16.4), con
     años = observaciones / periodos por año. None sin observaciones."""
     if n_observations <= 0 or periods_per_year <= 0:
         return None

@@ -1,7 +1,7 @@
 """Potencia del ADF por tramo frente a la regla 0 < b̂ < 1 de la recalibración de β (H32).
 
 Regenera, con semilla fija, la tabla de la sección C.2 del diseño de la fase 4: la que citan
-MATEMATICAS §10.x y la constante ``POTENCIA_TRAMOS`` de Aprende. Para cada caso (λ verdadero,
+MATEMATICAS §10.2 y la constante ``POTENCIA_TRAMOS`` de Aprende. Para cada caso (λ verdadero,
 σ del OU) y cada ventana W se simulan ``replicas`` pares log con x paseo aleatorio e
 y = x + u, con u un OU discreto (b = e^{−λ}); en cada réplica se estima la MCO de y sobre x en la
 ventana y se ajusta el OU del residuo con el ``fit_ou`` del laboratorio

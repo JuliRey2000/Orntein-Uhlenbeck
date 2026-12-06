@@ -7208,7 +7208,7 @@ export interface components {
             min_trades?: number;
             /**
              * Sharpe Se
-             * @description Error estándar aproximado del Sharpe anualizado: 1/√(años de validación) (MATEMATICAS §16.3).
+             * @description Error estándar aproximado del Sharpe anualizado: 1/√(años de validación) (MATEMATICAS §16.4).
              */
             sharpe_se?: number | null;
             /**

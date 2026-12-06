@@ -2039,7 +2039,7 @@ class ThresholdGridResult(EducationalOut):
         None,
         description=(
             "Error estándar aproximado del Sharpe anualizado: 1/√(años de validación) "
-            "(MATEMATICAS §16.3)."
+            "(MATEMATICAS §16.4)."
         ),
     )
     expected_max_k: float | None = Field(
