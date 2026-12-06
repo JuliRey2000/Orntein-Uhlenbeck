@@ -1,0 +1,240 @@
+"""Familia de la corrección del ranking (decisiones H1, H2 y H35), clasificación (H4) y división
+común del universo (H3), con análisis simulados: la parte pura de ``build_family``."""
+
+from __future__ import annotations
+
+import math
+from types import SimpleNamespace
+
+import numpy as np
+import pandas as pd
+import pytest
+from conftest import make_series
+from ranking_support import small_universe
+from statsmodels.stats.multitest import multipletests
+
+from mrlab.analysis import ranking
+from mrlab.analysis.pair_pipeline import AnalysisConfig, PairStatus, analyze_pair
+from mrlab.analysis.ranking import (
+    UniverseCutDates,
+    build_family,
+    classify,
+    family_exclusion_reason,
+    universe_cut_dates,
+)
+from mrlab.backtest.split import SplitConfig
+from mrlab.domain.errors import ConfigError, DataError
+from mrlab.stats.cointegration import DIRECTION_ORDER
+from mrlab.stats.multitest import family_order
+
+AB, BA = DIRECTION_ORDER
+
+
+def fake_analysis(
+    p_ab: float,
+    p_ba: float,
+    *,
+    stat_ab: float = -4.0,
+    stat_ba: float = -4.0,
+    status: PairStatus = PairStatus.INSUFFICIENT_EVIDENCE,
+    allowed: bool = True,
+    eg: bool = True,
+):
+    """Análisis mínimo con los campos que lee la familia."""
+    results = {
+        AB: SimpleNamespace(statistic=stat_ab, pvalue=p_ab, dependent="A", independent="B"),
+        BA: SimpleNamespace(statistic=stat_ba, pvalue=p_ba, dependent="B", independent="A"),
+    }
+    chosen = AB if p_ab <= p_ba else BA
+    return SimpleNamespace(
+        eg=results if eg else {},
+        eg_decision=SimpleNamespace(direction=chosen) if eg else None,
+        chosen_direction=chosen if eg else None,
+        causes=[SimpleNamespace(code="DATOS_INSUFICIENTES")] if not eg else [],
+        status=status,
+        strategy_allowed=allowed,
+    )
+
+
+@pytest.fixture
+def families(monkeypatch):
+    """Sustituye ``apply_evidence_family`` y guarda la familia que recibe cada par."""
+    received: list[list[float]] = []
+
+    def fake_apply(an, family):
+        received.append(list(family))
+        return SimpleNamespace(chosen_direction=an.chosen_direction, family=list(family))
+
+    monkeypatch.setattr(ranking, "apply_evidence_family", fake_apply)
+    return received
+
+
+# --------------------------------------------------------------------------- familia
+
+
+@pytest.mark.parametrize(("method", "sm_method"), [("bh", "fdr_bh"), ("by", "fdr_by")])
+def test_ajuste_igual_a_statsmodels_en_orden_canonico(families, method, sm_method):
+    """Obligatoria (unidad): el ajuste de la familia plana es el de ``multipletests``."""
+    rng = np.random.default_rng(3)
+    p = rng.uniform(0, 1, size=(12, 2)) ** 3
+    analyses = [fake_analysis(a, b) for a, b in p]
+    cfg = AnalysisConfig(fdr_method=method)
+    fam = build_family(analyses, cfg)
+    flat = [float(x) for pair in p for x in pair]
+    assert fam.flat == flat and len(fam.flat) == 2 * len(analyses)
+    expected = multipletests(flat, alpha=cfg.fdr_q, method=sm_method)[1]
+    np.testing.assert_allclose(fam.adjusted, expected, rtol=0, atol=1e-15)
+    # Cada par recibe la familia completa con sus dos p-values delante (orden de H2).
+    pvalues = [tuple(x) for x in p]
+    assert families == [family_order(pvalues, own=k) for k in range(len(analyses))]
+
+
+def test_ejemplo_de_matematicas_5_6(families):
+    """(0,001; 0,02) solo: p ajustado 0,002 (m = 2). Con 130 p-values = 1: 0,132 (m = 132)."""
+    alone = build_family([fake_analysis(0.001, 0.02)], AnalysisConfig())
+    assert alone.adjusted[0] == pytest.approx(0.002, abs=1e-15)
+    crowd = [fake_analysis(0.001, 0.02)] + [fake_analysis(1.0, 1.0) for _ in range(65)]
+    fam = build_family(crowd, AnalysisConfig())
+    assert len(fam.flat) == 132
+    assert fam.adjusted[0] == pytest.approx(0.132, abs=1e-15)
+
+
+def test_exclusiones_con_su_motivo(families):
+    analyses = [
+        fake_analysis(0.01, 0.02),  # 0: entra
+        fake_analysis(0.0, 0.0, eg=False),  # 1: ⛔ sin Engle–Granger
+        fake_analysis(0.0, 0.0, stat_ab=-math.inf, stat_ba=-math.inf),  # 2: colineal
+        fake_analysis(math.nan, 0.5),  # 3: p no calculable
+        fake_analysis(0.2, 1.5),  # 4: p fuera de [0, 1]
+        fake_analysis(0.2, 0.3, stat_ba=math.nan),  # 5: estadístico no finito
+        None,  # 6: el cálculo falló (H35)
+        fake_analysis(
+            0.03, 0.04, status=PairStatus.INSUFFICIENT_DATA, allowed=False
+        ),  # 7: ⛔ con EG
+    ]
+    failures = {6: ("CALCULO_NO_POSIBLE", "No se pudo completar el análisis (forzado).")}
+    fam = build_family(analyses, AnalysisConfig(), failures=failures)
+    assert fam.members == [0, 7]
+    assert len(fam.flat) == 4  # m = 2 × (pares de la familia)
+    codes = {i: code for i, (code, _) in fam.excluded.items()}
+    assert codes == {
+        1: "SIN_ENGLE_GRANGER",
+        2: "SERIES_COLINEALES",
+        3: "P_NO_CALCULABLE",
+        4: "P_NO_CALCULABLE",
+        5: "P_NO_CALCULABLE",
+        6: "CALCULO_NO_POSIBLE",
+    }
+    assert fam.excluded[3][1] == (
+        "Engle–Granger no dio un p válido para este par; no entra en la corrección."
+    )
+    assert "DATOS_INSUFICIENTES" in fam.excluded[1][1]
+    assert fam.excluded[6][1] == "No se pudo completar el análisis (forzado)."
+    assert set(fam.redecided) == {0, 7}
+
+
+def test_fallo_sin_motivo_explicito(families):
+    fam = build_family([None, fake_analysis(0.01, 0.02)], AnalysisConfig())
+    code, message = fam.excluded[0]
+    assert code == "CALCULO_NO_POSIBLE"
+    assert "el cálculo numérico falló en este par" in message
+
+
+def test_familia_vacia(families):
+    fam = build_family([None, fake_analysis(0.0, 0.0, eg=False)], AnalysisConfig())
+    assert fam.members == [] and fam.flat == [] and len(fam.adjusted) == 0
+
+
+def test_exclusiones_con_analisis_reales():
+    u = small_universe()
+    ko = u["KO"]
+    eur = make_series(
+        ko.data["close"].to_numpy() * 1.1, symbol="EURX", currency="EUR", start="2016-01-04"
+    )
+    doble = make_series(ko.data["close"].to_numpy() * 2, symbol="KO2", start="2016-01-04")
+    assert family_exclusion_reason(analyze_pair(ko, u["PEP"])) is None
+    code, message = family_exclusion_reason(analyze_pair(ko, eur))
+    assert code == "SIN_ENGLE_GRANGER" and "MONEDA_DISTINTA" in message
+    code, message = family_exclusion_reason(analyze_pair(ko, doble))
+    assert code == "SERIES_COLINEALES" and "−∞" in message
+
+
+# --------------------------------------------------------------------------- clasificación
+
+
+def test_clasificacion():
+    ok = fake_analysis(0.001, 0.5, status=PairStatus.EVIDENCE)
+    assert classify(ok, in_family=True) == "clasificado"
+    assert classify(ok, in_family=False) == "descartado"
+    bloqueado = fake_analysis(0.001, 0.5, status=PairStatus.EVIDENCE, allowed=False)
+    assert classify(bloqueado, in_family=True) == "descartado"
+    for status in (
+        PairStatus.INSUFFICIENT_EVIDENCE,
+        PairStatus.DOUBTFUL_ASSUMPTIONS,
+        PairStatus.UNSTABLE,
+        PairStatus.INSUFFICIENT_DATA,
+    ):
+        assert classify(fake_analysis(0.001, 0.5, status=status), in_family=True) == "descartado"
+
+
+# --------------------------------------------------------------------------- división común
+
+
+def _idx(start: str, n: int) -> pd.DatetimeIndex:
+    return pd.bdate_range(start, periods=n)
+
+
+def test_division_comun_sobre_la_interseccion():
+    dated = [("AAA", _idx("2016-01-04", 1200)), ("BBB", _idx("2016-03-01", 1100))]
+    cut = universe_cut_dates(dated, SplitConfig(), 500)
+    common = dated[0][1].intersection(dated[1][1])
+    assert cut.index.equals(common)
+    assert cut.cut_dates.universe_start == common[0].date()
+    assert cut.cut_dates.universe_end == common[-1].date()
+    n = len(common)
+    assert cut.split.n_train == math.floor(0.6 * n)
+    assert cut.cut_dates.train_end == common[cut.split.n_train - 1].date()
+
+
+def test_historial_comun_insuficiente_nombra_la_serie_mas_tardia():
+    dated = [
+        ("AAA", _idx("2016-01-04", 1200)),
+        ("TARDE", _idx("2019-01-01", 600)),
+        ("XXX (ejecutable de BBB)", _idx("2016-01-04", 1300)),
+    ]
+    with pytest.raises(DataError) as err:
+        universe_cut_dates(dated, SplitConfig(), 500)
+    exc = err.value
+    assert exc.code == "UNIVERSO_SIN_HISTORIAL_COMUN"
+    assert "«TARDE»" in exc.message and "834" in exc.message
+    assert exc.details["serie_mas_tardia"] == "TARDE"
+    assert exc.details["serie_mas_corta"] == "TARDE"
+    assert exc.details["minimo_fechas"] == 834
+
+
+def test_division_congelada():
+    dated = [("AAA", _idx("2016-01-04", 1000)), ("BBB", _idx("2016-01-04", 1000))]
+    cut = universe_cut_dates(dated, SplitConfig(), 500)
+    again = universe_cut_dates(dated, SplitConfig(), 500, frozen=cut.cut_dates)
+    assert again.split == cut.split
+    moved = cut.cut_dates.model_copy(update={"universe_start": cut.cut_dates.train_end})
+    with pytest.raises(ConfigError) as err:
+        universe_cut_dates(dated, SplitConfig(), 500, frozen=moved)
+    assert err.value.code == "DIVISION_INCOHERENTE"
+    sabado = UniverseCutDates(
+        universe_start=cut.cut_dates.universe_start,
+        train_end=pd.Timestamp("2018-04-21").date(),
+        validation_end=cut.cut_dates.validation_end,
+        universe_end=cut.cut_dates.universe_end,
+    )
+    with pytest.raises(ConfigError) as err:
+        universe_cut_dates(dated, SplitConfig(), 500, frozen=sabado)
+    assert "train_end" in err.value.message
+
+
+def test_division_sin_prueba():
+    """Sin prueba (test = 0) la validación es todo lo que queda tras la formación."""
+    dated = [("AAA", _idx("2016-01-04", 1000)), ("BBB", _idx("2016-01-04", 1000))]
+    cut = universe_cut_dates(dated, SplitConfig(train=0.7, validation=0.3, test=0.0), 500)
+    assert cut.split.n_test == 0 and cut.split.n_validation == 300
+    assert cut.cut_dates.validation_end == cut.cut_dates.universe_end
