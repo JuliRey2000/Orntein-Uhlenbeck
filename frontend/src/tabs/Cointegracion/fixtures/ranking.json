@@ -1,0 +1,1622 @@
+{
+  "descripcion": "Resultado REDUCIDO de un ranking (2 clasificadas, 1 descartada dentro de la familia y 1 fuera de ella) con todas las pruebas de la familia, y el RunConfig que row_run_config (backend) construye para cada fila con la familia: configDeFila debe reproducirlo. Datos SINTÉTICOS (universo de demostración, semilla 7, más 2 × SINT-UNI-02, colineal). Generado por backend/scripts/gen_fixture_ranking.py; no editar a mano.",
+  "resultado": {
+    "kind": "ranking",
+    "disclaimer": "Herramienta educativa. No constituye asesoría de inversión. Resultados históricos y simulados no garantizan resultados futuros.",
+    "synthetic": true,
+    "config": {
+      "schema_version": 1,
+      "series": [
+        {
+          "ref": {
+            "provider": "synthetic",
+            "symbol": "SINT-UNI-01",
+            "snapshot_id": "fixture_SINT-UNI-01",
+            "start": "2018-01-01",
+            "end": "2023-12-31"
+          },
+          "exec": null
+        },
+        {
+          "ref": {
+            "provider": "synthetic",
+            "symbol": "SINT-UNI-02",
+            "snapshot_id": "fixture_SINT-UNI-02",
+            "start": "2018-01-01",
+            "end": "2023-12-31"
+          },
+          "exec": null
+        },
+        {
+          "ref": {
+            "provider": "synthetic",
+            "symbol": "SINT-UNI-02X",
+            "snapshot_id": "fixture_SINT-UNI-02X",
+            "start": "2018-01-01",
+            "end": "2023-12-31"
+          },
+          "exec": null
+        },
+        {
+          "ref": {
+            "provider": "synthetic",
+            "symbol": "SINT-UNI-06",
+            "snapshot_id": "fixture_SINT-UNI-06",
+            "start": "2018-01-01",
+            "end": "2023-12-31"
+          },
+          "exec": null
+        },
+        {
+          "ref": {
+            "provider": "synthetic",
+            "symbol": "SINT-UNI-08",
+            "snapshot_id": "fixture_SINT-UNI-08",
+            "start": "2018-01-01",
+            "end": "2023-12-31"
+          },
+          "exec": null
+        }
+      ],
+      "analysis": {
+        "spread_type": "log",
+        "alpha_level": 0.05,
+        "fdr_q": 0.05,
+        "fdr_method": "bh",
+        "maxlag": 12,
+        "direction": null,
+        "split": {
+          "train": 0.6,
+          "validation": 0.2,
+          "test": 0.2
+        },
+        "min_train_obs": 500,
+        "stability_window": 252,
+        "stability_step": 63,
+        "max_fail_frac": 0.4,
+        "half_life_max": 126.0,
+        "half_life_min": 1.0,
+        "correlation_filter": false,
+        "correlation_min": 0.5,
+        "forecast_horizons": [1, 5, 20],
+        "forecast_level": 0.95,
+        "fdr_family": null
+      },
+      "strategy": {
+        "entry_z": 2.0,
+        "exit_z": 0.5,
+        "stop_z": 3.5,
+        "stop_loss_pct": 0.05,
+        "max_holding_mult": 3.0,
+        "max_holding_min": 5,
+        "max_holding_override": null,
+        "cooldown_bars": 5,
+        "rearm": true,
+        "initial_capital": 10000.0,
+        "gross_exposure_target": 1.0,
+        "max_leverage": 2.0,
+        "allow_short": true,
+        "integer_units": false,
+        "zscore_mode": "fijo",
+        "rolling_window": 63,
+        "beta_recalibration": null
+      },
+      "costs": {
+        "commission_bps": 5.0,
+        "slippage_bps_equity": 5.0,
+        "slippage_bps_crypto": 10.0,
+        "borrow_rate_annual": 0.03,
+        "financing_rate_annual": 0.05,
+        "day_count": 365
+      },
+      "weights": {
+        "cointegracion": 0.25,
+        "estabilidad": 0.2,
+        "vida_media": 0.15,
+        "calidad_ou": 0.15,
+        "costes": 0.1,
+        "validacion": 0.15
+      },
+      "cut_dates": {
+        "universe_start": "2018-01-01",
+        "train_end": "2021-06-11",
+        "validation_end": "2022-08-05",
+        "universe_end": "2023-09-29"
+      },
+      "data_origin": "SINTETICO",
+      "code_version": "fixture-ranking",
+      "series_meta": [
+        {
+          "asset": {
+            "symbol": "SINT-UNI-01",
+            "name": "SINTÉTICO — universo de demostración, serie 01",
+            "asset_class": "accion",
+            "currency": "USD",
+            "provider": "synthetic",
+            "exchange": null,
+            "timezone": null,
+            "origin": "SINTETICO",
+            "executable": true,
+            "suggested_proxy": null,
+            "notes": ["Datos SINTÉTICOS generados por el laboratorio: no son precios históricos."]
+          },
+          "price_type": "sintetico",
+          "interval": "1d",
+          "snapshot_id": "fixture_SINT-UNI-01",
+          "retrieved_at": null,
+          "requested_start": "2018-01-01",
+          "requested_end": "2023-12-31",
+          "coverage_start": "2018-01-01",
+          "coverage_end": "2023-09-29",
+          "n_obs": 1500,
+          "source_note": "SINTÉTICO — universo de demostración de 14 series, semilla 7; 1.500 sesiones desde el 2018-01-01. Serie 01 de 14. Cada log-precio es ln 50 + carga · tendencia + X: las series de un mismo grupo comparten una tendencia (paseo aleatorio con deriva 0,0002 y volatilidad 0,01) y cada una tiene su propio proceso OU exacto X; hay además dos paseos con rendimientos correlacionados (ρ = 0,9) y dos paseos independientes. El número de la serie no revela su grupo: la verdad del generador (qué pares están cointegrados, con λ y β reales) se consulta aparte, después del ranking.",
+          "seed": 7
+        },
+        {
+          "asset": {
+            "symbol": "SINT-UNI-02",
+            "name": "SINTÉTICO — universo de demostración, serie 02",
+            "asset_class": "accion",
+            "currency": "USD",
+            "provider": "synthetic",
+            "exchange": null,
+            "timezone": null,
+            "origin": "SINTETICO",
+            "executable": true,
+            "suggested_proxy": null,
+            "notes": ["Datos SINTÉTICOS generados por el laboratorio: no son precios históricos."]
+          },
+          "price_type": "sintetico",
+          "interval": "1d",
+          "snapshot_id": "fixture_SINT-UNI-02",
+          "retrieved_at": null,
+          "requested_start": "2018-01-01",
+          "requested_end": "2023-12-31",
+          "coverage_start": "2018-01-01",
+          "coverage_end": "2023-09-29",
+          "n_obs": 1500,
+          "source_note": "SINTÉTICO — universo de demostración de 14 series, semilla 7; 1.500 sesiones desde el 2018-01-01. Serie 02 de 14. Cada log-precio es ln 50 + carga · tendencia + X: las series de un mismo grupo comparten una tendencia (paseo aleatorio con deriva 0,0002 y volatilidad 0,01) y cada una tiene su propio proceso OU exacto X; hay además dos paseos con rendimientos correlacionados (ρ = 0,9) y dos paseos independientes. El número de la serie no revela su grupo: la verdad del generador (qué pares están cointegrados, con λ y β reales) se consulta aparte, después del ranking.",
+          "seed": 7
+        },
+        {
+          "asset": {
+            "symbol": "SINT-UNI-02X",
+            "name": "SINTÉTICO — 2 × serie 02 del universo de demostración (colineal con ella)",
+            "asset_class": "accion",
+            "currency": "USD",
+            "provider": "synthetic",
+            "exchange": null,
+            "timezone": null,
+            "origin": "SINTETICO",
+            "executable": true,
+            "suggested_proxy": null,
+            "notes": ["Datos SINTÉTICOS generados por el laboratorio: no son precios históricos."]
+          },
+          "price_type": "sintetico",
+          "interval": "1d",
+          "snapshot_id": "fixture_SINT-UNI-02X",
+          "retrieved_at": null,
+          "requested_start": "2018-01-01",
+          "requested_end": "2023-12-31",
+          "coverage_start": "2018-01-01",
+          "coverage_end": "2023-09-29",
+          "n_obs": 1500,
+          "source_note": "SINTÉTICO — dos veces la serie SINT-UNI-02 del universo de demostración (semilla 7): colineal con ella, para el fixture del ranking.",
+          "seed": 7
+        },
+        {
+          "asset": {
+            "symbol": "SINT-UNI-06",
+            "name": "SINTÉTICO — universo de demostración, serie 06",
+            "asset_class": "accion",
+            "currency": "USD",
+            "provider": "synthetic",
+            "exchange": null,
+            "timezone": null,
+            "origin": "SINTETICO",
+            "executable": true,
+            "suggested_proxy": null,
+            "notes": ["Datos SINTÉTICOS generados por el laboratorio: no son precios históricos."]
+          },
+          "price_type": "sintetico",
+          "interval": "1d",
+          "snapshot_id": "fixture_SINT-UNI-06",
+          "retrieved_at": null,
+          "requested_start": "2018-01-01",
+          "requested_end": "2023-12-31",
+          "coverage_start": "2018-01-01",
+          "coverage_end": "2023-09-29",
+          "n_obs": 1500,
+          "source_note": "SINTÉTICO — universo de demostración de 14 series, semilla 7; 1.500 sesiones desde el 2018-01-01. Serie 06 de 14. Cada log-precio es ln 50 + carga · tendencia + X: las series de un mismo grupo comparten una tendencia (paseo aleatorio con deriva 0,0002 y volatilidad 0,01) y cada una tiene su propio proceso OU exacto X; hay además dos paseos con rendimientos correlacionados (ρ = 0,9) y dos paseos independientes. El número de la serie no revela su grupo: la verdad del generador (qué pares están cointegrados, con λ y β reales) se consulta aparte, después del ranking.",
+          "seed": 7
+        },
+        {
+          "asset": {
+            "symbol": "SINT-UNI-08",
+            "name": "SINTÉTICO — universo de demostración, serie 08",
+            "asset_class": "accion",
+            "currency": "USD",
+            "provider": "synthetic",
+            "exchange": null,
+            "timezone": null,
+            "origin": "SINTETICO",
+            "executable": true,
+            "suggested_proxy": null,
+            "notes": ["Datos SINTÉTICOS generados por el laboratorio: no son precios históricos."]
+          },
+          "price_type": "sintetico",
+          "interval": "1d",
+          "snapshot_id": "fixture_SINT-UNI-08",
+          "retrieved_at": null,
+          "requested_start": "2018-01-01",
+          "requested_end": "2023-12-31",
+          "coverage_start": "2018-01-01",
+          "coverage_end": "2023-09-29",
+          "n_obs": 1500,
+          "source_note": "SINTÉTICO — universo de demostración de 14 series, semilla 7; 1.500 sesiones desde el 2018-01-01. Serie 08 de 14. Cada log-precio es ln 50 + carga · tendencia + X: las series de un mismo grupo comparten una tendencia (paseo aleatorio con deriva 0,0002 y volatilidad 0,01) y cada una tiene su propio proceso OU exacto X; hay además dos paseos con rendimientos correlacionados (ρ = 0,9) y dos paseos independientes. El número de la serie no revela su grupo: la verdad del generador (qué pares están cointegrados, con λ y β reales) se consulta aparte, después del ranking.",
+          "seed": 7
+        }
+      ],
+      "threshold_tuning": null,
+      "ranking_hash": "8fb31f3a09d4c589940b229bcaed6ef428ccfedcbb37cf17277a33d6d6bf8752"
+    },
+    "weights": {
+      "cointegracion": 0.25,
+      "estabilidad": 0.2,
+      "vida_media": 0.15,
+      "calidad_ou": 0.15,
+      "costes": 0.1,
+      "validacion": 0.15
+    },
+    "split": {
+      "universe_start": "2018-01-01",
+      "universe_end": "2023-09-29",
+      "n_universe": 1500,
+      "train_end": "2021-06-11",
+      "validation_start": "2021-06-14",
+      "validation_end": "2022-08-05",
+      "test_start": "2022-08-08",
+      "n_train": 900,
+      "n_validation": 300,
+      "n_test": 300
+    },
+    "n_pairs": 10,
+    "family": {
+      "method": "bh",
+      "method_label": "Benjamini–Hochberg",
+      "q": 0.05,
+      "alpha_level": 0.05,
+      "m": 18,
+      "n_pairs": 9,
+      "n_rejected": 10,
+      "n_pairs_rejected": 5,
+      "excluded": [
+        {
+          "a": "SINT-UNI-02",
+          "b": "SINT-UNI-02X",
+          "pair_key": "synthetic:SINT-UNI-02|synthetic:SINT-UNI-02X",
+          "code": "SERIES_COLINEALES",
+          "message": "Engle–Granger da un estadístico −∞ (series colineales): un p = 0 por colinealidad no es una prueba, así que el par no entra en la corrección (no desplaza a las demás pruebas)."
+        }
+      ],
+      "reserved_after": [],
+      "summary": "Benjamini–Hochberg, m = 2 × 9 = 18 pruebas (9 pares con Engle–Granger en las dos direcciones). Fuera de la familia: 1 de los 10 pares (1 colineal). Rechazos con p ajustado ≤ 5 %: 10 pruebas (5 pares)."
+    },
+    "family_tests": [
+      {
+        "a": "SINT-UNI-01",
+        "b": "SINT-UNI-02",
+        "pair_key": "synthetic:SINT-UNI-01|synthetic:SINT-UNI-02",
+        "direction": "a_sobre_b",
+        "dependent": "SINT-UNI-01",
+        "independent": "SINT-UNI-02",
+        "p_raw": 0.32686737956769313,
+        "p_adjusted": 0.4262799634349351,
+        "rejected": false
+      },
+      {
+        "a": "SINT-UNI-01",
+        "b": "SINT-UNI-02",
+        "pair_key": "synthetic:SINT-UNI-01|synthetic:SINT-UNI-02",
+        "direction": "b_sobre_a",
+        "dependent": "SINT-UNI-02",
+        "independent": "SINT-UNI-01",
+        "p_raw": 0.48110959939617526,
+        "p_adjusted": 0.503288478473549,
+        "rejected": false
+      },
+      {
+        "a": "SINT-UNI-01",
+        "b": "SINT-UNI-02X",
+        "pair_key": "synthetic:SINT-UNI-01|synthetic:SINT-UNI-02X",
+        "direction": "a_sobre_b",
+        "dependent": "SINT-UNI-01",
+        "independent": "SINT-UNI-02X",
+        "p_raw": 0.32686737956783457,
+        "p_adjusted": 0.4262799634349351,
+        "rejected": false
+      },
+      {
+        "a": "SINT-UNI-01",
+        "b": "SINT-UNI-02X",
+        "pair_key": "synthetic:SINT-UNI-01|synthetic:SINT-UNI-02X",
+        "direction": "b_sobre_a",
+        "dependent": "SINT-UNI-02X",
+        "independent": "SINT-UNI-01",
+        "p_raw": 0.481109599396652,
+        "p_adjusted": 0.503288478473549,
+        "rejected": false
+      },
+      {
+        "a": "SINT-UNI-01",
+        "b": "SINT-UNI-06",
+        "pair_key": "synthetic:SINT-UNI-01|synthetic:SINT-UNI-06",
+        "direction": "a_sobre_b",
+        "dependent": "SINT-UNI-01",
+        "independent": "SINT-UNI-06",
+        "p_raw": 0.3302010009939658,
+        "p_adjusted": 0.4262799634349351,
+        "rejected": false
+      },
+      {
+        "a": "SINT-UNI-01",
+        "b": "SINT-UNI-06",
+        "pair_key": "synthetic:SINT-UNI-01|synthetic:SINT-UNI-06",
+        "direction": "b_sobre_a",
+        "dependent": "SINT-UNI-06",
+        "independent": "SINT-UNI-01",
+        "p_raw": 0.503288478473549,
+        "p_adjusted": 0.503288478473549,
+        "rejected": false
+      },
+      {
+        "a": "SINT-UNI-01",
+        "b": "SINT-UNI-08",
+        "pair_key": "synthetic:SINT-UNI-01|synthetic:SINT-UNI-08",
+        "direction": "a_sobre_b",
+        "dependent": "SINT-UNI-01",
+        "independent": "SINT-UNI-08",
+        "p_raw": 0.3315510826716162,
+        "p_adjusted": 0.4262799634349351,
+        "rejected": false
+      },
+      {
+        "a": "SINT-UNI-01",
+        "b": "SINT-UNI-08",
+        "pair_key": "synthetic:SINT-UNI-01|synthetic:SINT-UNI-08",
+        "direction": "b_sobre_a",
+        "dependent": "SINT-UNI-08",
+        "independent": "SINT-UNI-01",
+        "p_raw": 0.4587503082901979,
+        "p_adjusted": 0.503288478473549,
+        "rejected": false
+      },
+      {
+        "a": "SINT-UNI-02",
+        "b": "SINT-UNI-06",
+        "pair_key": "synthetic:SINT-UNI-02|synthetic:SINT-UNI-06",
+        "direction": "a_sobre_b",
+        "dependent": "SINT-UNI-02",
+        "independent": "SINT-UNI-06",
+        "p_raw": 6.602067236413801e-10,
+        "p_adjusted": 3.106813282391775e-9,
+        "rejected": true
+      },
+      {
+        "a": "SINT-UNI-02",
+        "b": "SINT-UNI-06",
+        "pair_key": "synthetic:SINT-UNI-02|synthetic:SINT-UNI-06",
+        "direction": "b_sobre_a",
+        "dependent": "SINT-UNI-06",
+        "independent": "SINT-UNI-02",
+        "p_raw": 6.904029516426166e-10,
+        "p_adjusted": 3.106813282391775e-9,
+        "rejected": true
+      },
+      {
+        "a": "SINT-UNI-02",
+        "b": "SINT-UNI-08",
+        "pair_key": "synthetic:SINT-UNI-02|synthetic:SINT-UNI-08",
+        "direction": "a_sobre_b",
+        "dependent": "SINT-UNI-02",
+        "independent": "SINT-UNI-08",
+        "p_raw": 5.290068214592646e-6,
+        "p_adjusted": 9.522122786305325e-6,
+        "rejected": true
+      },
+      {
+        "a": "SINT-UNI-02",
+        "b": "SINT-UNI-08",
+        "pair_key": "synthetic:SINT-UNI-02|synthetic:SINT-UNI-08",
+        "direction": "b_sobre_a",
+        "dependent": "SINT-UNI-08",
+        "independent": "SINT-UNI-02",
+        "p_raw": 4.887051132977097e-6,
+        "p_adjusted": 9.522122786305325e-6,
+        "rejected": true
+      },
+      {
+        "a": "SINT-UNI-02X",
+        "b": "SINT-UNI-06",
+        "pair_key": "synthetic:SINT-UNI-02X|synthetic:SINT-UNI-06",
+        "direction": "a_sobre_b",
+        "dependent": "SINT-UNI-02X",
+        "independent": "SINT-UNI-06",
+        "p_raw": 6.602067236389355e-10,
+        "p_adjusted": 3.106813282391775e-9,
+        "rejected": true
+      },
+      {
+        "a": "SINT-UNI-02X",
+        "b": "SINT-UNI-06",
+        "pair_key": "synthetic:SINT-UNI-02X|synthetic:SINT-UNI-06",
+        "direction": "b_sobre_a",
+        "dependent": "SINT-UNI-06",
+        "independent": "SINT-UNI-02X",
+        "p_raw": 6.90402951642267e-10,
+        "p_adjusted": 3.106813282391775e-9,
+        "rejected": true
+      },
+      {
+        "a": "SINT-UNI-02X",
+        "b": "SINT-UNI-08",
+        "pair_key": "synthetic:SINT-UNI-02X|synthetic:SINT-UNI-08",
+        "direction": "a_sobre_b",
+        "dependent": "SINT-UNI-02X",
+        "independent": "SINT-UNI-08",
+        "p_raw": 5.29006821461407e-6,
+        "p_adjusted": 9.522122786305325e-6,
+        "rejected": true
+      },
+      {
+        "a": "SINT-UNI-02X",
+        "b": "SINT-UNI-08",
+        "pair_key": "synthetic:SINT-UNI-02X|synthetic:SINT-UNI-08",
+        "direction": "b_sobre_a",
+        "dependent": "SINT-UNI-08",
+        "independent": "SINT-UNI-02X",
+        "p_raw": 4.887051132976514e-6,
+        "p_adjusted": 9.522122786305325e-6,
+        "rejected": true
+      },
+      {
+        "a": "SINT-UNI-06",
+        "b": "SINT-UNI-08",
+        "pair_key": "synthetic:SINT-UNI-06|synthetic:SINT-UNI-08",
+        "direction": "a_sobre_b",
+        "dependent": "SINT-UNI-06",
+        "independent": "SINT-UNI-08",
+        "p_raw": 1.1193756009430753e-6,
+        "p_adjusted": 3.358126802829226e-6,
+        "rejected": true
+      },
+      {
+        "a": "SINT-UNI-06",
+        "b": "SINT-UNI-08",
+        "pair_key": "synthetic:SINT-UNI-06|synthetic:SINT-UNI-08",
+        "direction": "b_sobre_a",
+        "dependent": "SINT-UNI-08",
+        "independent": "SINT-UNI-06",
+        "p_raw": 9.518536815170281e-7,
+        "p_adjusted": 3.358126802829226e-6,
+        "rejected": true
+      }
+    ],
+    "rows": [
+      {
+        "rank": 1,
+        "a": "SINT-UNI-02",
+        "b": "SINT-UNI-06",
+        "pair_key": "synthetic:SINT-UNI-02|synthetic:SINT-UNI-06",
+        "dependent": "SINT-UNI-02",
+        "independent": "SINT-UNI-06",
+        "direction": "a_sobre_b",
+        "status": "evidencia",
+        "status_label": "✅ Evidencia de cointegración en la ventana evaluada",
+        "in_family": true,
+        "score": 0.8851803545868097,
+        "components": {
+          "cointegracion": {
+            "value": 0.9999999689318672,
+            "inputs": {
+              "p_ajustado": 3.106813282391775e-9,
+              "referencia": 0.1,
+              "m": 18
+            },
+            "note": "p ajustado del universo < 0,0001 (m = 18): clip(1 − p/0,10) = 1,000."
+          },
+          "estabilidad": {
+            "value": 1.0,
+            "inputs": {
+              "frac_fail": 0.0,
+              "beta_sign_change": false
+            },
+            "note": "0 % de ventanas fallidas: 1 − 0,000 = 1,000."
+          },
+          "vida_media": {
+            "value": 1.0,
+            "inputs": {
+              "vida_media": 6.001037254609129,
+              "unidad": "día de negociación"
+            },
+            "note": "Vida media 6,0 (día de negociación): dentro de [5, 63] → 1,000."
+          },
+          "calidad_ou": {
+            "value": 0.8846683672066928,
+            "inputs": {
+              "ljung_box_p": 0.15060870633770174,
+              "cv_lambda": 0.2306632655866143
+            },
+            "note": "Ljung–Box (rezago 20) p = 0,1506 → 0,500; CV de λ = 0,231 → 0,385. Total 0,885."
+          },
+          "costes": {
+            "value": 0.7873094100047957,
+            "inputs": {
+              "coste_ida_vuelta": 0.002963526217035949,
+              "z_entrada": 2.0,
+              "z_salida": 0.5,
+              "sigma_eq": 0.009289005896947203,
+              "beta": 0.4817631085179743,
+              "tipo_spread": "log",
+              "comision_pb": 5.0,
+              "slippage_y_pb": 5.0,
+              "slippage_x_pb": 5.0,
+              "precio_y": null,
+              "precio_x": null
+            },
+            "note": "Coste ida y vuelta 0,002964 frente a (z_entrada − z_salida)·σ_eq = 1,50 × 0,009289: cociente 0,213 → 0,787. Sin préstamo ni financiación (dependen de la duración)."
+          },
+          "validacion": {
+            "value": 0.4916611084823951,
+            "inputs": {
+              "sharpe": 1.9666444339295803,
+              "operaciones": 6,
+              "minimo_operaciones": 10
+            },
+            "note": "Sharpe de validación 1,97: clip(Sharpe/2) = 0,983; × ½ con 6 operaciones (menos de 10) → 0,492."
+          }
+        },
+        "p_raw": 6.602067236413801e-10,
+        "p_adj_universe": 3.106813282391775e-9,
+        "p_adj_pair": 6.904029516426166e-10,
+        "beta": 0.4817631085179743,
+        "half_life": 6.001037254609129,
+        "time_unit": "día de negociación",
+        "sigma_eq": 0.009289005896947203,
+        "cost_ratio": 0.2126905899952043,
+        "validation": {
+          "sharpe": 1.9666444339295803,
+          "n_trades": 6,
+          "net_pnl": 517.8427041753866,
+          "total_costs": 151.1280609065803,
+          "insufficient_sample": true
+        },
+        "validation_error": null,
+        "illustrative_only": false,
+        "illustrative_reasons": [],
+        "discard_reasons": [],
+        "test_column": {
+          "state": "sin_estudio",
+          "study_id": null,
+          "study_name": null,
+          "test_start": null,
+          "test_end": null,
+          "note": "sin registro de estudios: la prueba sigue sin usar en este ranking"
+        },
+        "synthetic": true,
+        "config_parts": {
+          "pair": {
+            "a": {
+              "provider": "synthetic",
+              "symbol": "SINT-UNI-02",
+              "snapshot_id": "fixture_SINT-UNI-02",
+              "start": "2018-01-01",
+              "end": "2023-09-29"
+            },
+            "b": {
+              "provider": "synthetic",
+              "symbol": "SINT-UNI-06",
+              "snapshot_id": "fixture_SINT-UNI-06",
+              "start": "2018-01-01",
+              "end": "2023-09-29"
+            },
+            "exec_a": null,
+            "exec_b": null
+          },
+          "frozen_split": {
+            "train_start": "2018-01-01",
+            "train_end": "2021-06-11",
+            "validation_start": "2021-06-14",
+            "validation_end": "2022-08-05",
+            "test_start": "2022-08-08",
+            "test_end": "2023-09-29",
+            "n_train": 900,
+            "n_validation": 300,
+            "n_test": 300
+          },
+          "selection_record": {
+            "ranking_hash": "8fb31f3a09d4c589940b229bcaed6ef428ccfedcbb37cf17277a33d6d6bf8752",
+            "n_pairs": 10,
+            "rank": 1
+          }
+        }
+      },
+      {
+        "rank": 2,
+        "a": "SINT-UNI-02X",
+        "b": "SINT-UNI-06",
+        "pair_key": "synthetic:SINT-UNI-02X|synthetic:SINT-UNI-06",
+        "dependent": "SINT-UNI-02X",
+        "independent": "SINT-UNI-06",
+        "direction": "a_sobre_b",
+        "status": "evidencia",
+        "status_label": "✅ Evidencia de cointegración en la ventana evaluada",
+        "in_family": true,
+        "score": 0.8851803545868091,
+        "components": {
+          "cointegracion": {
+            "value": 0.9999999689318672,
+            "inputs": {
+              "p_ajustado": 3.106813282391775e-9,
+              "referencia": 0.1,
+              "m": 18
+            },
+            "note": "p ajustado del universo < 0,0001 (m = 18): clip(1 − p/0,10) = 1,000."
+          },
+          "estabilidad": {
+            "value": 1.0,
+            "inputs": {
+              "frac_fail": 0.0,
+              "beta_sign_change": false
+            },
+            "note": "0 % de ventanas fallidas: 1 − 0,000 = 1,000."
+          },
+          "vida_media": {
+            "value": 1.0,
+            "inputs": {
+              "vida_media": 6.001037254609155,
+              "unidad": "día de negociación"
+            },
+            "note": "Vida media 6,0 (día de negociación): dentro de [5, 63] → 1,000."
+          },
+          "calidad_ou": {
+            "value": 0.8846683672066902,
+            "inputs": {
+              "ljung_box_p": 0.1506087063376533,
+              "cv_lambda": 0.2306632655866198
+            },
+            "note": "Ljung–Box (rezago 20) p = 0,1506 → 0,500; CV de λ = 0,231 → 0,385. Total 0,885."
+          },
+          "costes": {
+            "value": 0.7873094100047964,
+            "inputs": {
+              "coste_ida_vuelta": 0.0029635262170359476,
+              "z_entrada": 2.0,
+              "z_salida": 0.5,
+              "sigma_eq": 0.009289005896947228,
+              "beta": 0.4817631085179739,
+              "tipo_spread": "log",
+              "comision_pb": 5.0,
+              "slippage_y_pb": 5.0,
+              "slippage_x_pb": 5.0,
+              "precio_y": null,
+              "precio_x": null
+            },
+            "note": "Coste ida y vuelta 0,002964 frente a (z_entrada − z_salida)·σ_eq = 1,50 × 0,009289: cociente 0,213 → 0,787. Sin préstamo ni financiación (dependen de la duración)."
+          },
+          "validacion": {
+            "value": 0.49166110848239414,
+            "inputs": {
+              "sharpe": 1.9666444339295766,
+              "operaciones": 6,
+              "minimo_operaciones": 10
+            },
+            "note": "Sharpe de validación 1,97: clip(Sharpe/2) = 0,983; × ½ con 6 operaciones (menos de 10) → 0,492."
+          }
+        },
+        "p_raw": 6.602067236389355e-10,
+        "p_adj_universe": 3.106813282391775e-9,
+        "p_adj_pair": 6.90402951642267e-10,
+        "beta": 0.4817631085179739,
+        "half_life": 6.001037254609155,
+        "time_unit": "día de negociación",
+        "sigma_eq": 0.009289005896947228,
+        "cost_ratio": 0.21269058999520365,
+        "validation": {
+          "sharpe": 1.9666444339295766,
+          "n_trades": 6,
+          "net_pnl": 517.8427041753863,
+          "total_costs": 151.1280609065803,
+          "insufficient_sample": true
+        },
+        "validation_error": null,
+        "illustrative_only": false,
+        "illustrative_reasons": [],
+        "discard_reasons": [],
+        "test_column": {
+          "state": "sin_estudio",
+          "study_id": null,
+          "study_name": null,
+          "test_start": null,
+          "test_end": null,
+          "note": "sin registro de estudios: la prueba sigue sin usar en este ranking"
+        },
+        "synthetic": true,
+        "config_parts": {
+          "pair": {
+            "a": {
+              "provider": "synthetic",
+              "symbol": "SINT-UNI-02X",
+              "snapshot_id": "fixture_SINT-UNI-02X",
+              "start": "2018-01-01",
+              "end": "2023-09-29"
+            },
+            "b": {
+              "provider": "synthetic",
+              "symbol": "SINT-UNI-06",
+              "snapshot_id": "fixture_SINT-UNI-06",
+              "start": "2018-01-01",
+              "end": "2023-09-29"
+            },
+            "exec_a": null,
+            "exec_b": null
+          },
+          "frozen_split": {
+            "train_start": "2018-01-01",
+            "train_end": "2021-06-11",
+            "validation_start": "2021-06-14",
+            "validation_end": "2022-08-05",
+            "test_start": "2022-08-08",
+            "test_end": "2023-09-29",
+            "n_train": 900,
+            "n_validation": 300,
+            "n_test": 300
+          },
+          "selection_record": {
+            "ranking_hash": "8fb31f3a09d4c589940b229bcaed6ef428ccfedcbb37cf17277a33d6d6bf8752",
+            "n_pairs": 10,
+            "rank": 2
+          }
+        }
+      }
+    ],
+    "discarded": [
+      {
+        "a": "SINT-UNI-01",
+        "b": "SINT-UNI-02",
+        "pair_key": "synthetic:SINT-UNI-01|synthetic:SINT-UNI-02",
+        "status": "evidencia_insuficiente",
+        "status_label": "⚠️ Evidencia insuficiente",
+        "causes": [
+          {
+            "code": "EVIDENCIA_INSUFICIENTE",
+            "status": "evidencia_insuficiente",
+            "message": "El p-value ajustado de Engle–Granger en la dirección elegida (SINT-UNI-01 sobre SINT-UNI-02) es 0,4263 > 0,05 (p original 0,3269; corrección de Benjamini–Hochberg sobre m = 18 pruebas): no hay evidencia suficiente de cointegración en la ventana evaluada."
+          },
+          {
+            "code": "VENTANAS_FALLIDAS",
+            "status": "inestable",
+            "message": "En 11 de 11 ventanas de 252 observaciones (100 %) el p-value de Engle–Granger superó el nivel 0,05; el máximo tolerado es 40 %. Con pocas observaciones por ventana la prueba de Engle–Granger tiene poca potencia, así que incluso una relación real puede no detectarse en algunas ventanas."
+          },
+          {
+            "code": "BETA_CAMBIA_SIGNO",
+            "status": "inestable",
+            "message": "β cambió de signo entre ventanas (mínimo -1,300, máximo 0,622): la relación entre los activos se invirtió dentro de la muestra de formación."
+          }
+        ],
+        "discard_reasons": [
+          {
+            "code": "EVIDENCIA_INSUFICIENTE",
+            "status": "evidencia_insuficiente",
+            "message": "El p-value ajustado de Engle–Granger en la dirección elegida (SINT-UNI-01 sobre SINT-UNI-02) es 0,4263 > 0,05 (p original 0,3269; corrección de Benjamini–Hochberg sobre m = 18 pruebas): no hay evidencia suficiente de cointegración en la ventana evaluada."
+          },
+          {
+            "code": "VENTANAS_FALLIDAS",
+            "status": "inestable",
+            "message": "En 11 de 11 ventanas de 252 observaciones (100 %) el p-value de Engle–Granger superó el nivel 0,05; el máximo tolerado es 40 %. Con pocas observaciones por ventana la prueba de Engle–Granger tiene poca potencia, así que incluso una relación real puede no detectarse en algunas ventanas."
+          },
+          {
+            "code": "BETA_CAMBIA_SIGNO",
+            "status": "inestable",
+            "message": "β cambió de signo entre ventanas (mínimo -1,300, máximo 0,622): la relación entre los activos se invirtió dentro de la muestra de formación."
+          },
+          {
+            "code": "OU_NO_ESTACIONARIO",
+            "status": null,
+            "message": "El spread no muestra reversión estacionaria compatible con un OU: el coeficiente AR(1) estimado es b = 0,9888, menor que 1, pero no se distingue estadísticamente de 1: la prueba de Dickey–Fuller aumentada (ADF) no rechaza la raíz unitaria (estadístico -2,40 frente al valor crítico -3,34 al 5 %, p-value 0,3269; 0 rezagos de las diferencias elegidos por AIC, máximo 12; valores críticos de Engle–Granger, porque el spread es el residuo de una regresión estimada con estos mismos datos: es el mismo cálculo que la prueba de Engle–Granger sin corrección por comparaciones múltiples). Con estos datos no se puede distinguir el spread de un paseo aleatorio: un b algo menor que 1 es lo esperable incluso en un paseo aleatorio (sesgo de Dickey–Fuller), así que no hay evidencia de que las desviaciones se corrijan. No se calculan λ, μ, σ, vida media ni bandas. Sin un OU válido no hay μ ni σ_eq, así que no se puede calcular el z-score: la estrategia queda bloqueada para este par."
+          }
+        ],
+        "strategy_allowed": false,
+        "ou_valid": false,
+        "direction": "a_sobre_b",
+        "p_raw": 0.32686737956769313,
+        "p_adj_universe": 0.4262799634349351,
+        "p_adj_pair": 0.48110959939617526,
+        "in_family": true,
+        "family_exclusion": null,
+        "frac_fail": 1.0,
+        "beta_sign_change": true,
+        "test_column": {
+          "state": "sin_estudio",
+          "study_id": null,
+          "study_name": null,
+          "test_start": null,
+          "test_end": null,
+          "note": "sin registro de estudios: la prueba sigue sin usar en este ranking"
+        },
+        "synthetic": true,
+        "config_parts": {
+          "pair": {
+            "a": {
+              "provider": "synthetic",
+              "symbol": "SINT-UNI-01",
+              "snapshot_id": "fixture_SINT-UNI-01",
+              "start": "2018-01-01",
+              "end": "2023-09-29"
+            },
+            "b": {
+              "provider": "synthetic",
+              "symbol": "SINT-UNI-02",
+              "snapshot_id": "fixture_SINT-UNI-02",
+              "start": "2018-01-01",
+              "end": "2023-09-29"
+            },
+            "exec_a": null,
+            "exec_b": null
+          },
+          "frozen_split": {
+            "train_start": "2018-01-01",
+            "train_end": "2021-06-11",
+            "validation_start": "2021-06-14",
+            "validation_end": "2022-08-05",
+            "test_start": "2022-08-08",
+            "test_end": "2023-09-29",
+            "n_train": 900,
+            "n_validation": 300,
+            "n_test": 300
+          },
+          "selection_record": null
+        }
+      },
+      {
+        "a": "SINT-UNI-02",
+        "b": "SINT-UNI-02X",
+        "pair_key": "synthetic:SINT-UNI-02|synthetic:SINT-UNI-02X",
+        "status": "evidencia_insuficiente",
+        "status_label": "⚠️ Evidencia insuficiente",
+        "causes": [
+          {
+            "code": "EG_NO_FIABLE",
+            "status": "evidencia_insuficiente",
+            "message": "Engle–Granger no es fiable para este par: Las dos series son prácticamente idénticas salvo escala (R² ≈ 1): la prueba de Engle–Granger no es fiable en este caso y statsmodels asigna p = 0. Revisa si se eligió dos veces el mismo activo o series duplicadas; ese p-value no debe leerse como evidencia."
+          },
+          {
+            "code": "VENTANAS_FALLIDAS",
+            "status": "inestable",
+            "message": "Fallaron 11 de 11 ventanas de 252 observaciones (100 %); el máximo tolerado es 40 %. En 0 el p-value de Engle–Granger superó el nivel 0,05 y 11 no se pudieron evaluar y se cuentan como fallidas: del 2018-01-01 al 2018-12-18 (las series son prácticamente colineales en esta ventana: Engle–Granger no es fiable); del 2018-03-29 al 2019-03-15 (las series son prácticamente colineales en esta ventana: Engle–Granger no es fiable); del 2018-06-26 al 2019-06-12 (las series son prácticamente colineales en esta ventana: Engle–Granger no es fiable); y 8 más. Con pocas observaciones por ventana la prueba de Engle–Granger tiene poca potencia, así que incluso una relación real puede no detectarse en algunas ventanas."
+          }
+        ],
+        "discard_reasons": [
+          {
+            "code": "EG_NO_FIABLE",
+            "status": "evidencia_insuficiente",
+            "message": "Engle–Granger no es fiable para este par: Las dos series son prácticamente idénticas salvo escala (R² ≈ 1): la prueba de Engle–Granger no es fiable en este caso y statsmodels asigna p = 0. Revisa si se eligió dos veces el mismo activo o series duplicadas; ese p-value no debe leerse como evidencia."
+          },
+          {
+            "code": "VENTANAS_FALLIDAS",
+            "status": "inestable",
+            "message": "Fallaron 11 de 11 ventanas de 252 observaciones (100 %); el máximo tolerado es 40 %. En 0 el p-value de Engle–Granger superó el nivel 0,05 y 11 no se pudieron evaluar y se cuentan como fallidas: del 2018-01-01 al 2018-12-18 (las series son prácticamente colineales en esta ventana: Engle–Granger no es fiable); del 2018-03-29 al 2019-03-15 (las series son prácticamente colineales en esta ventana: Engle–Granger no es fiable); del 2018-06-26 al 2019-06-12 (las series son prácticamente colineales en esta ventana: Engle–Granger no es fiable); y 8 más. Con pocas observaciones por ventana la prueba de Engle–Granger tiene poca potencia, así que incluso una relación real puede no detectarse en algunas ventanas."
+          },
+          {
+            "code": "SERIES_COLINEALES",
+            "status": null,
+            "message": "Las dos series son prácticamente idénticas salvo escala (la regresión de formación las explica casi por completo y Engle–Granger no es fiable): el spread es casi nulo y solo contiene ruido numérico, así que no se ajusta el OU. Revisa si se eligió dos veces el mismo activo o dos series duplicadas. Sin un OU válido no hay μ ni σ_eq, así que no se puede calcular el z-score: la estrategia queda bloqueada para este par."
+          }
+        ],
+        "strategy_allowed": false,
+        "ou_valid": false,
+        "direction": "a_sobre_b",
+        "p_raw": 0.0,
+        "p_adj_universe": null,
+        "p_adj_pair": 0.0,
+        "in_family": false,
+        "family_exclusion": {
+          "a": "SINT-UNI-02",
+          "b": "SINT-UNI-02X",
+          "pair_key": "synthetic:SINT-UNI-02|synthetic:SINT-UNI-02X",
+          "code": "SERIES_COLINEALES",
+          "message": "Engle–Granger da un estadístico −∞ (series colineales): un p = 0 por colinealidad no es una prueba, así que el par no entra en la corrección (no desplaza a las demás pruebas)."
+        },
+        "frac_fail": 1.0,
+        "beta_sign_change": false,
+        "test_column": {
+          "state": "sin_estudio",
+          "study_id": null,
+          "study_name": null,
+          "test_start": null,
+          "test_end": null,
+          "note": "sin registro de estudios: la prueba sigue sin usar en este ranking"
+        },
+        "synthetic": true,
+        "config_parts": {
+          "pair": {
+            "a": {
+              "provider": "synthetic",
+              "symbol": "SINT-UNI-02",
+              "snapshot_id": "fixture_SINT-UNI-02",
+              "start": "2018-01-01",
+              "end": "2023-09-29"
+            },
+            "b": {
+              "provider": "synthetic",
+              "symbol": "SINT-UNI-02X",
+              "snapshot_id": "fixture_SINT-UNI-02X",
+              "start": "2018-01-01",
+              "end": "2023-09-29"
+            },
+            "exec_a": null,
+            "exec_b": null
+          },
+          "frozen_split": {
+            "train_start": "2018-01-01",
+            "train_end": "2021-06-11",
+            "validation_start": "2021-06-14",
+            "validation_end": "2022-08-05",
+            "test_start": "2022-08-08",
+            "test_end": "2023-09-29",
+            "n_train": 900,
+            "n_validation": 300,
+            "n_test": 300
+          },
+          "selection_record": null
+        }
+      }
+    ],
+    "not_evaluated": [],
+    "series_not_loaded": [],
+    "notes": [
+      "Ordenado por evidencia estadística y calidad del modelo con pesos visibles, nunca por PnL retrospectivo. El periodo de prueba no interviene.",
+      "La validación de todos los pares se simula con los mismos umbrales (entrada 2,00, salida 0,50, stop 3,50) y los mismos costes: el ranking nunca ajusta umbrales por par.",
+      "El puntaje usa el Sharpe de validación: la validación de un par elegido con este ranking es optimista. Solo la prueba de un estudio es una medida honesta.",
+      "El ranking no mira el periodo de prueba común (2022-08-08 a 2023-09-29): cada serie se corta al final de la validación (2022-08-05) antes de analizar. La prueba de un par solo se ejecuta dentro de un estudio.",
+      "Datos SINTÉTICOS: alguna serie del universo fue generada por el laboratorio con parámetros conocidos; no son precios históricos."
+    ]
+  },
+  "esperados": [
+    {
+      "pair_key": "synthetic:SINT-UNI-02|synthetic:SINT-UNI-06",
+      "tipo": "clasificada",
+      "con_familia": true,
+      "run_config": {
+        "schema_version": 2,
+        "pair": {
+          "a": {
+            "provider": "synthetic",
+            "symbol": "SINT-UNI-02",
+            "snapshot_id": "fixture_SINT-UNI-02",
+            "start": "2018-01-01",
+            "end": "2023-09-29"
+          },
+          "b": {
+            "provider": "synthetic",
+            "symbol": "SINT-UNI-06",
+            "snapshot_id": "fixture_SINT-UNI-06",
+            "start": "2018-01-01",
+            "end": "2023-09-29"
+          },
+          "exec_a": null,
+          "exec_b": null
+        },
+        "analysis": {
+          "spread_type": "log",
+          "alpha_level": 0.05,
+          "fdr_q": 0.05,
+          "fdr_method": "bh",
+          "maxlag": 12,
+          "direction": null,
+          "split": {
+            "train": 0.6,
+            "validation": 0.2,
+            "test": 0.2
+          },
+          "min_train_obs": 500,
+          "stability_window": 252,
+          "stability_step": 63,
+          "max_fail_frac": 0.4,
+          "half_life_max": 126.0,
+          "half_life_min": 1.0,
+          "correlation_filter": false,
+          "correlation_min": 0.5,
+          "forecast_horizons": [1, 5, 20],
+          "forecast_level": 0.95,
+          "fdr_family": {
+            "ranking_hash": "8fb31f3a09d4c589940b229bcaed6ef428ccfedcbb37cf17277a33d6d6bf8752",
+            "pvalues": [
+              6.602067236413801e-10, 6.904029516426166e-10, 0.32686737956769313,
+              0.48110959939617526, 0.32686737956783457, 0.481109599396652, 0.3302010009939658,
+              0.503288478473549, 0.3315510826716162, 0.4587503082901979, 5.290068214592646e-6,
+              4.887051132977097e-6, 6.602067236389355e-10, 6.90402951642267e-10,
+              5.29006821461407e-6, 4.887051132976514e-6, 1.1193756009430753e-6, 9.518536815170281e-7
+            ]
+          }
+        },
+        "strategy": {
+          "entry_z": 2.0,
+          "exit_z": 0.5,
+          "stop_z": 3.5,
+          "stop_loss_pct": 0.05,
+          "max_holding_mult": 3.0,
+          "max_holding_min": 5,
+          "max_holding_override": null,
+          "cooldown_bars": 5,
+          "rearm": true,
+          "initial_capital": 10000.0,
+          "gross_exposure_target": 1.0,
+          "max_leverage": 2.0,
+          "allow_short": true,
+          "integer_units": false,
+          "zscore_mode": "fijo",
+          "rolling_window": 63,
+          "beta_recalibration": null
+        },
+        "costs": {
+          "commission_bps": 5.0,
+          "slippage_bps_equity": 5.0,
+          "slippage_bps_crypto": 10.0,
+          "borrow_rate_annual": 0.03,
+          "financing_rate_annual": 0.05,
+          "day_count": 365
+        },
+        "frozen_split": {
+          "train_start": "2018-01-01",
+          "train_end": "2021-06-11",
+          "validation_start": "2021-06-14",
+          "validation_end": "2022-08-05",
+          "test_start": "2022-08-08",
+          "test_end": "2023-09-29",
+          "n_train": 900,
+          "n_validation": 300,
+          "n_test": 300
+        },
+        "seeds": {},
+        "include_test": false,
+        "data_origin": "SINTETICO",
+        "series": [
+          {
+            "asset": {
+              "symbol": "SINT-UNI-02",
+              "name": "SINTÉTICO — universo de demostración, serie 02",
+              "asset_class": "accion",
+              "currency": "USD",
+              "provider": "synthetic",
+              "exchange": null,
+              "timezone": null,
+              "origin": "SINTETICO",
+              "executable": true,
+              "suggested_proxy": null,
+              "notes": ["Datos SINTÉTICOS generados por el laboratorio: no son precios históricos."]
+            },
+            "price_type": "sintetico",
+            "interval": "1d",
+            "snapshot_id": "fixture_SINT-UNI-02",
+            "retrieved_at": null,
+            "requested_start": "2018-01-01",
+            "requested_end": "2023-12-31",
+            "coverage_start": "2018-01-01",
+            "coverage_end": "2023-09-29",
+            "n_obs": 1500,
+            "source_note": "SINTÉTICO — universo de demostración de 14 series, semilla 7; 1.500 sesiones desde el 2018-01-01. Serie 02 de 14. Cada log-precio es ln 50 + carga · tendencia + X: las series de un mismo grupo comparten una tendencia (paseo aleatorio con deriva 0,0002 y volatilidad 0,01) y cada una tiene su propio proceso OU exacto X; hay además dos paseos con rendimientos correlacionados (ρ = 0,9) y dos paseos independientes. El número de la serie no revela su grupo: la verdad del generador (qué pares están cointegrados, con λ y β reales) se consulta aparte, después del ranking.",
+            "seed": 7
+          },
+          {
+            "asset": {
+              "symbol": "SINT-UNI-06",
+              "name": "SINTÉTICO — universo de demostración, serie 06",
+              "asset_class": "accion",
+              "currency": "USD",
+              "provider": "synthetic",
+              "exchange": null,
+              "timezone": null,
+              "origin": "SINTETICO",
+              "executable": true,
+              "suggested_proxy": null,
+              "notes": ["Datos SINTÉTICOS generados por el laboratorio: no son precios históricos."]
+            },
+            "price_type": "sintetico",
+            "interval": "1d",
+            "snapshot_id": "fixture_SINT-UNI-06",
+            "retrieved_at": null,
+            "requested_start": "2018-01-01",
+            "requested_end": "2023-12-31",
+            "coverage_start": "2018-01-01",
+            "coverage_end": "2023-09-29",
+            "n_obs": 1500,
+            "source_note": "SINTÉTICO — universo de demostración de 14 series, semilla 7; 1.500 sesiones desde el 2018-01-01. Serie 06 de 14. Cada log-precio es ln 50 + carga · tendencia + X: las series de un mismo grupo comparten una tendencia (paseo aleatorio con deriva 0,0002 y volatilidad 0,01) y cada una tiene su propio proceso OU exacto X; hay además dos paseos con rendimientos correlacionados (ρ = 0,9) y dos paseos independientes. El número de la serie no revela su grupo: la verdad del generador (qué pares están cointegrados, con λ y β reales) se consulta aparte, después del ranking.",
+            "seed": 7
+          }
+        ],
+        "test_history": [],
+        "code_version": null,
+        "config_hash": null,
+        "threshold_tuning": null,
+        "selection_record": {
+          "ranking_hash": "8fb31f3a09d4c589940b229bcaed6ef428ccfedcbb37cf17277a33d6d6bf8752",
+          "n_pairs": 10,
+          "rank": 1
+        }
+      }
+    },
+    {
+      "pair_key": "synthetic:SINT-UNI-02X|synthetic:SINT-UNI-06",
+      "tipo": "clasificada",
+      "con_familia": true,
+      "run_config": {
+        "schema_version": 2,
+        "pair": {
+          "a": {
+            "provider": "synthetic",
+            "symbol": "SINT-UNI-02X",
+            "snapshot_id": "fixture_SINT-UNI-02X",
+            "start": "2018-01-01",
+            "end": "2023-09-29"
+          },
+          "b": {
+            "provider": "synthetic",
+            "symbol": "SINT-UNI-06",
+            "snapshot_id": "fixture_SINT-UNI-06",
+            "start": "2018-01-01",
+            "end": "2023-09-29"
+          },
+          "exec_a": null,
+          "exec_b": null
+        },
+        "analysis": {
+          "spread_type": "log",
+          "alpha_level": 0.05,
+          "fdr_q": 0.05,
+          "fdr_method": "bh",
+          "maxlag": 12,
+          "direction": null,
+          "split": {
+            "train": 0.6,
+            "validation": 0.2,
+            "test": 0.2
+          },
+          "min_train_obs": 500,
+          "stability_window": 252,
+          "stability_step": 63,
+          "max_fail_frac": 0.4,
+          "half_life_max": 126.0,
+          "half_life_min": 1.0,
+          "correlation_filter": false,
+          "correlation_min": 0.5,
+          "forecast_horizons": [1, 5, 20],
+          "forecast_level": 0.95,
+          "fdr_family": {
+            "ranking_hash": "8fb31f3a09d4c589940b229bcaed6ef428ccfedcbb37cf17277a33d6d6bf8752",
+            "pvalues": [
+              6.602067236389355e-10, 6.90402951642267e-10, 0.32686737956769313, 0.48110959939617526,
+              0.32686737956783457, 0.481109599396652, 0.3302010009939658, 0.503288478473549,
+              0.3315510826716162, 0.4587503082901979, 6.602067236413801e-10, 6.904029516426166e-10,
+              5.290068214592646e-6, 4.887051132977097e-6, 5.29006821461407e-6, 4.887051132976514e-6,
+              1.1193756009430753e-6, 9.518536815170281e-7
+            ]
+          }
+        },
+        "strategy": {
+          "entry_z": 2.0,
+          "exit_z": 0.5,
+          "stop_z": 3.5,
+          "stop_loss_pct": 0.05,
+          "max_holding_mult": 3.0,
+          "max_holding_min": 5,
+          "max_holding_override": null,
+          "cooldown_bars": 5,
+          "rearm": true,
+          "initial_capital": 10000.0,
+          "gross_exposure_target": 1.0,
+          "max_leverage": 2.0,
+          "allow_short": true,
+          "integer_units": false,
+          "zscore_mode": "fijo",
+          "rolling_window": 63,
+          "beta_recalibration": null
+        },
+        "costs": {
+          "commission_bps": 5.0,
+          "slippage_bps_equity": 5.0,
+          "slippage_bps_crypto": 10.0,
+          "borrow_rate_annual": 0.03,
+          "financing_rate_annual": 0.05,
+          "day_count": 365
+        },
+        "frozen_split": {
+          "train_start": "2018-01-01",
+          "train_end": "2021-06-11",
+          "validation_start": "2021-06-14",
+          "validation_end": "2022-08-05",
+          "test_start": "2022-08-08",
+          "test_end": "2023-09-29",
+          "n_train": 900,
+          "n_validation": 300,
+          "n_test": 300
+        },
+        "seeds": {},
+        "include_test": false,
+        "data_origin": "SINTETICO",
+        "series": [
+          {
+            "asset": {
+              "symbol": "SINT-UNI-02X",
+              "name": "SINTÉTICO — 2 × serie 02 del universo de demostración (colineal con ella)",
+              "asset_class": "accion",
+              "currency": "USD",
+              "provider": "synthetic",
+              "exchange": null,
+              "timezone": null,
+              "origin": "SINTETICO",
+              "executable": true,
+              "suggested_proxy": null,
+              "notes": ["Datos SINTÉTICOS generados por el laboratorio: no son precios históricos."]
+            },
+            "price_type": "sintetico",
+            "interval": "1d",
+            "snapshot_id": "fixture_SINT-UNI-02X",
+            "retrieved_at": null,
+            "requested_start": "2018-01-01",
+            "requested_end": "2023-12-31",
+            "coverage_start": "2018-01-01",
+            "coverage_end": "2023-09-29",
+            "n_obs": 1500,
+            "source_note": "SINTÉTICO — dos veces la serie SINT-UNI-02 del universo de demostración (semilla 7): colineal con ella, para el fixture del ranking.",
+            "seed": 7
+          },
+          {
+            "asset": {
+              "symbol": "SINT-UNI-06",
+              "name": "SINTÉTICO — universo de demostración, serie 06",
+              "asset_class": "accion",
+              "currency": "USD",
+              "provider": "synthetic",
+              "exchange": null,
+              "timezone": null,
+              "origin": "SINTETICO",
+              "executable": true,
+              "suggested_proxy": null,
+              "notes": ["Datos SINTÉTICOS generados por el laboratorio: no son precios históricos."]
+            },
+            "price_type": "sintetico",
+            "interval": "1d",
+            "snapshot_id": "fixture_SINT-UNI-06",
+            "retrieved_at": null,
+            "requested_start": "2018-01-01",
+            "requested_end": "2023-12-31",
+            "coverage_start": "2018-01-01",
+            "coverage_end": "2023-09-29",
+            "n_obs": 1500,
+            "source_note": "SINTÉTICO — universo de demostración de 14 series, semilla 7; 1.500 sesiones desde el 2018-01-01. Serie 06 de 14. Cada log-precio es ln 50 + carga · tendencia + X: las series de un mismo grupo comparten una tendencia (paseo aleatorio con deriva 0,0002 y volatilidad 0,01) y cada una tiene su propio proceso OU exacto X; hay además dos paseos con rendimientos correlacionados (ρ = 0,9) y dos paseos independientes. El número de la serie no revela su grupo: la verdad del generador (qué pares están cointegrados, con λ y β reales) se consulta aparte, después del ranking.",
+            "seed": 7
+          }
+        ],
+        "test_history": [],
+        "code_version": null,
+        "config_hash": null,
+        "threshold_tuning": null,
+        "selection_record": {
+          "ranking_hash": "8fb31f3a09d4c589940b229bcaed6ef428ccfedcbb37cf17277a33d6d6bf8752",
+          "n_pairs": 10,
+          "rank": 2
+        }
+      }
+    },
+    {
+      "pair_key": "synthetic:SINT-UNI-01|synthetic:SINT-UNI-02",
+      "tipo": "descartada_en_familia",
+      "con_familia": true,
+      "run_config": {
+        "schema_version": 2,
+        "pair": {
+          "a": {
+            "provider": "synthetic",
+            "symbol": "SINT-UNI-01",
+            "snapshot_id": "fixture_SINT-UNI-01",
+            "start": "2018-01-01",
+            "end": "2023-09-29"
+          },
+          "b": {
+            "provider": "synthetic",
+            "symbol": "SINT-UNI-02",
+            "snapshot_id": "fixture_SINT-UNI-02",
+            "start": "2018-01-01",
+            "end": "2023-09-29"
+          },
+          "exec_a": null,
+          "exec_b": null
+        },
+        "analysis": {
+          "spread_type": "log",
+          "alpha_level": 0.05,
+          "fdr_q": 0.05,
+          "fdr_method": "bh",
+          "maxlag": 12,
+          "direction": null,
+          "split": {
+            "train": 0.6,
+            "validation": 0.2,
+            "test": 0.2
+          },
+          "min_train_obs": 500,
+          "stability_window": 252,
+          "stability_step": 63,
+          "max_fail_frac": 0.4,
+          "half_life_max": 126.0,
+          "half_life_min": 1.0,
+          "correlation_filter": false,
+          "correlation_min": 0.5,
+          "forecast_horizons": [1, 5, 20],
+          "forecast_level": 0.95,
+          "fdr_family": {
+            "ranking_hash": "8fb31f3a09d4c589940b229bcaed6ef428ccfedcbb37cf17277a33d6d6bf8752",
+            "pvalues": [
+              0.32686737956769313, 0.48110959939617526, 0.32686737956783457, 0.481109599396652,
+              0.3302010009939658, 0.503288478473549, 0.3315510826716162, 0.4587503082901979,
+              6.602067236413801e-10, 6.904029516426166e-10, 5.290068214592646e-6,
+              4.887051132977097e-6, 6.602067236389355e-10, 6.90402951642267e-10,
+              5.29006821461407e-6, 4.887051132976514e-6, 1.1193756009430753e-6, 9.518536815170281e-7
+            ]
+          }
+        },
+        "strategy": {
+          "entry_z": 2.0,
+          "exit_z": 0.5,
+          "stop_z": 3.5,
+          "stop_loss_pct": 0.05,
+          "max_holding_mult": 3.0,
+          "max_holding_min": 5,
+          "max_holding_override": null,
+          "cooldown_bars": 5,
+          "rearm": true,
+          "initial_capital": 10000.0,
+          "gross_exposure_target": 1.0,
+          "max_leverage": 2.0,
+          "allow_short": true,
+          "integer_units": false,
+          "zscore_mode": "fijo",
+          "rolling_window": 63,
+          "beta_recalibration": null
+        },
+        "costs": {
+          "commission_bps": 5.0,
+          "slippage_bps_equity": 5.0,
+          "slippage_bps_crypto": 10.0,
+          "borrow_rate_annual": 0.03,
+          "financing_rate_annual": 0.05,
+          "day_count": 365
+        },
+        "frozen_split": {
+          "train_start": "2018-01-01",
+          "train_end": "2021-06-11",
+          "validation_start": "2021-06-14",
+          "validation_end": "2022-08-05",
+          "test_start": "2022-08-08",
+          "test_end": "2023-09-29",
+          "n_train": 900,
+          "n_validation": 300,
+          "n_test": 300
+        },
+        "seeds": {},
+        "include_test": false,
+        "data_origin": "SINTETICO",
+        "series": [
+          {
+            "asset": {
+              "symbol": "SINT-UNI-01",
+              "name": "SINTÉTICO — universo de demostración, serie 01",
+              "asset_class": "accion",
+              "currency": "USD",
+              "provider": "synthetic",
+              "exchange": null,
+              "timezone": null,
+              "origin": "SINTETICO",
+              "executable": true,
+              "suggested_proxy": null,
+              "notes": ["Datos SINTÉTICOS generados por el laboratorio: no son precios históricos."]
+            },
+            "price_type": "sintetico",
+            "interval": "1d",
+            "snapshot_id": "fixture_SINT-UNI-01",
+            "retrieved_at": null,
+            "requested_start": "2018-01-01",
+            "requested_end": "2023-12-31",
+            "coverage_start": "2018-01-01",
+            "coverage_end": "2023-09-29",
+            "n_obs": 1500,
+            "source_note": "SINTÉTICO — universo de demostración de 14 series, semilla 7; 1.500 sesiones desde el 2018-01-01. Serie 01 de 14. Cada log-precio es ln 50 + carga · tendencia + X: las series de un mismo grupo comparten una tendencia (paseo aleatorio con deriva 0,0002 y volatilidad 0,01) y cada una tiene su propio proceso OU exacto X; hay además dos paseos con rendimientos correlacionados (ρ = 0,9) y dos paseos independientes. El número de la serie no revela su grupo: la verdad del generador (qué pares están cointegrados, con λ y β reales) se consulta aparte, después del ranking.",
+            "seed": 7
+          },
+          {
+            "asset": {
+              "symbol": "SINT-UNI-02",
+              "name": "SINTÉTICO — universo de demostración, serie 02",
+              "asset_class": "accion",
+              "currency": "USD",
+              "provider": "synthetic",
+              "exchange": null,
+              "timezone": null,
+              "origin": "SINTETICO",
+              "executable": true,
+              "suggested_proxy": null,
+              "notes": ["Datos SINTÉTICOS generados por el laboratorio: no son precios históricos."]
+            },
+            "price_type": "sintetico",
+            "interval": "1d",
+            "snapshot_id": "fixture_SINT-UNI-02",
+            "retrieved_at": null,
+            "requested_start": "2018-01-01",
+            "requested_end": "2023-12-31",
+            "coverage_start": "2018-01-01",
+            "coverage_end": "2023-09-29",
+            "n_obs": 1500,
+            "source_note": "SINTÉTICO — universo de demostración de 14 series, semilla 7; 1.500 sesiones desde el 2018-01-01. Serie 02 de 14. Cada log-precio es ln 50 + carga · tendencia + X: las series de un mismo grupo comparten una tendencia (paseo aleatorio con deriva 0,0002 y volatilidad 0,01) y cada una tiene su propio proceso OU exacto X; hay además dos paseos con rendimientos correlacionados (ρ = 0,9) y dos paseos independientes. El número de la serie no revela su grupo: la verdad del generador (qué pares están cointegrados, con λ y β reales) se consulta aparte, después del ranking.",
+            "seed": 7
+          }
+        ],
+        "test_history": [],
+        "code_version": null,
+        "config_hash": null,
+        "threshold_tuning": null,
+        "selection_record": null
+      }
+    },
+    {
+      "pair_key": "synthetic:SINT-UNI-02|synthetic:SINT-UNI-02X",
+      "tipo": "descartada_fuera_de_familia",
+      "con_familia": true,
+      "run_config": {
+        "schema_version": 2,
+        "pair": {
+          "a": {
+            "provider": "synthetic",
+            "symbol": "SINT-UNI-02",
+            "snapshot_id": "fixture_SINT-UNI-02",
+            "start": "2018-01-01",
+            "end": "2023-09-29"
+          },
+          "b": {
+            "provider": "synthetic",
+            "symbol": "SINT-UNI-02X",
+            "snapshot_id": "fixture_SINT-UNI-02X",
+            "start": "2018-01-01",
+            "end": "2023-09-29"
+          },
+          "exec_a": null,
+          "exec_b": null
+        },
+        "analysis": {
+          "spread_type": "log",
+          "alpha_level": 0.05,
+          "fdr_q": 0.05,
+          "fdr_method": "bh",
+          "maxlag": 12,
+          "direction": null,
+          "split": {
+            "train": 0.6,
+            "validation": 0.2,
+            "test": 0.2
+          },
+          "min_train_obs": 500,
+          "stability_window": 252,
+          "stability_step": 63,
+          "max_fail_frac": 0.4,
+          "half_life_max": 126.0,
+          "half_life_min": 1.0,
+          "correlation_filter": false,
+          "correlation_min": 0.5,
+          "forecast_horizons": [1, 5, 20],
+          "forecast_level": 0.95,
+          "fdr_family": null
+        },
+        "strategy": {
+          "entry_z": 2.0,
+          "exit_z": 0.5,
+          "stop_z": 3.5,
+          "stop_loss_pct": 0.05,
+          "max_holding_mult": 3.0,
+          "max_holding_min": 5,
+          "max_holding_override": null,
+          "cooldown_bars": 5,
+          "rearm": true,
+          "initial_capital": 10000.0,
+          "gross_exposure_target": 1.0,
+          "max_leverage": 2.0,
+          "allow_short": true,
+          "integer_units": false,
+          "zscore_mode": "fijo",
+          "rolling_window": 63,
+          "beta_recalibration": null
+        },
+        "costs": {
+          "commission_bps": 5.0,
+          "slippage_bps_equity": 5.0,
+          "slippage_bps_crypto": 10.0,
+          "borrow_rate_annual": 0.03,
+          "financing_rate_annual": 0.05,
+          "day_count": 365
+        },
+        "frozen_split": {
+          "train_start": "2018-01-01",
+          "train_end": "2021-06-11",
+          "validation_start": "2021-06-14",
+          "validation_end": "2022-08-05",
+          "test_start": "2022-08-08",
+          "test_end": "2023-09-29",
+          "n_train": 900,
+          "n_validation": 300,
+          "n_test": 300
+        },
+        "seeds": {},
+        "include_test": false,
+        "data_origin": "SINTETICO",
+        "series": [
+          {
+            "asset": {
+              "symbol": "SINT-UNI-02",
+              "name": "SINTÉTICO — universo de demostración, serie 02",
+              "asset_class": "accion",
+              "currency": "USD",
+              "provider": "synthetic",
+              "exchange": null,
+              "timezone": null,
+              "origin": "SINTETICO",
+              "executable": true,
+              "suggested_proxy": null,
+              "notes": ["Datos SINTÉTICOS generados por el laboratorio: no son precios históricos."]
+            },
+            "price_type": "sintetico",
+            "interval": "1d",
+            "snapshot_id": "fixture_SINT-UNI-02",
+            "retrieved_at": null,
+            "requested_start": "2018-01-01",
+            "requested_end": "2023-12-31",
+            "coverage_start": "2018-01-01",
+            "coverage_end": "2023-09-29",
+            "n_obs": 1500,
+            "source_note": "SINTÉTICO — universo de demostración de 14 series, semilla 7; 1.500 sesiones desde el 2018-01-01. Serie 02 de 14. Cada log-precio es ln 50 + carga · tendencia + X: las series de un mismo grupo comparten una tendencia (paseo aleatorio con deriva 0,0002 y volatilidad 0,01) y cada una tiene su propio proceso OU exacto X; hay además dos paseos con rendimientos correlacionados (ρ = 0,9) y dos paseos independientes. El número de la serie no revela su grupo: la verdad del generador (qué pares están cointegrados, con λ y β reales) se consulta aparte, después del ranking.",
+            "seed": 7
+          },
+          {
+            "asset": {
+              "symbol": "SINT-UNI-02X",
+              "name": "SINTÉTICO — 2 × serie 02 del universo de demostración (colineal con ella)",
+              "asset_class": "accion",
+              "currency": "USD",
+              "provider": "synthetic",
+              "exchange": null,
+              "timezone": null,
+              "origin": "SINTETICO",
+              "executable": true,
+              "suggested_proxy": null,
+              "notes": ["Datos SINTÉTICOS generados por el laboratorio: no son precios históricos."]
+            },
+            "price_type": "sintetico",
+            "interval": "1d",
+            "snapshot_id": "fixture_SINT-UNI-02X",
+            "retrieved_at": null,
+            "requested_start": "2018-01-01",
+            "requested_end": "2023-12-31",
+            "coverage_start": "2018-01-01",
+            "coverage_end": "2023-09-29",
+            "n_obs": 1500,
+            "source_note": "SINTÉTICO — dos veces la serie SINT-UNI-02 del universo de demostración (semilla 7): colineal con ella, para el fixture del ranking.",
+            "seed": 7
+          }
+        ],
+        "test_history": [],
+        "code_version": null,
+        "config_hash": null,
+        "threshold_tuning": null,
+        "selection_record": null
+      }
+    }
+  ]
+}

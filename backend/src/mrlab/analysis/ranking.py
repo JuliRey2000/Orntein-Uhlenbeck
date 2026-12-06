@@ -42,8 +42,14 @@ CONTRATO ``rank_universe(req, data, studies, report, *, cut_dates=None) -> Ranki
     ``run_pair``; un fallo numérico de esta pasada también da ``SIMULACION_NO_POSIBLE``.
  7. Puntaje R1 (H5) con desglose (``ScoreComponent``: valor, entradas y nota) y orden total:
     puntaje descendente, p ajustado del universo ascendente y (A, B). Nunca interviene el PnL.
- 8. ``finalize(result, studies)``: gancho de la segunda reserva y de la columna «Prueba» (WP4b);
-    aquí devuelve el resultado sin cambios.
+ 8. ``finalize(result, studies)`` (H7, F25): UNA lectura de los estudios de los pares evaluados
+    (también los eliminados). Segunda reserva: un par cuya prueba pendiente en un estudio se
+    solapa ahora con [inicio del universo, final de la validación] (el estudio se creó durante
+    el cálculo) sale de las filas y pasa a «no evaluado» con la nota «reservado durante el
+    cálculo»; no se muestra su validación. La familia NO se recalcula: si el par estaba en ella,
+    cuenta en m, va en ``family.reserved_after`` y la cabecera (``family.summary``) lo dice. Los
+    clasificados restantes se numeran de nuevo (también ``selection_record.rank``). Después, la
+    columna «Prueba» de cada fila con esa misma lectura (``test_column``).
  9. ``RankingResult`` (``kind = "ranking"``).
 
 Cancelación: ``report(progreso, mensaje)`` se llama antes de cada serie y de cada par; el gestor
@@ -54,15 +60,49 @@ instantánea, la división común, los pesos y el origen de los datos. ``ranking
 JSON canónico de la identidad (sin ``code_version``, ``series_meta``, ``threshold_tuning`` ni el
 propio hash; los campos de ``HASH_OMIT_IF_NONE`` nulos se omiten, como en H10). El orden de las
 series en la petición no cambia el hash.
+
+Fase 4, WP4b (A.5–A.7; decisiones H7, H8, H9, H29 y H36):
+- Columna «Prueba» (H7, ``test_column``): solo el registro de estudios del par (también los
+  eliminados) cuya prueba se solapa con la prueba común del universo; nunca métricas ni la
+  ejecución de la prueba. Si hay varios estudios, manda el más grave: «contaminada» (ejecutada
+  y contaminada) > «ejecutada» (limpia) > «pendiente» > «sin_estudio»; dentro de cada estado,
+  el de la prueba más temprana. «Ejecutada» = la prueba ya se vio (``Study.test_viewed``).
+- ``row_run_config(result, row, *, with_family)``: el ``RunConfig`` completo de una fila a partir
+  de sus ``config_parts`` y de la configuración del ranking (análisis, estrategia, costes, los
+  metadatos de sus series en ``series_meta`` y ``threshold_tuning``, que sigue a los umbrales,
+  H33). ``data_origin`` es el de la fila (SINTETICO si alguna de sus series lo es, como lo fija
+  ``run_pair``). Con ``with_family`` y una fila dentro de la familia lleva
+  ``analysis.fdr_family`` (``row_family``: los p de ``family_tests`` con el par propio delante);
+  nunca a una fila fuera de la familia, ni si la familia tiene menos de 2 pares (m = 2 es su
+  familia propia). ``selection_record`` sale de ``config_parts`` (solo las clasificadas). Sin
+  ``code_version``, ``config_hash`` ni semillas: los rellena ``run_pair``. ``configDeFila`` del
+  cliente aplica la misma regla (fixture ``frontend/src/tabs/Cointegracion/fixtures/ranking.json``,
+  generado por ``backend/scripts/gen_fixture_ranking.py``).
+- ``reweight(result, weights)``: el mismo resultado ordenado con otros pesos (sin recalcular
+  nada): puntajes, orden y puestos nuevos; ``config.weights`` y ``ranking_hash`` pasan a ser los
+  de los pesos aplicados (``selection_record`` también) y ``weights`` sigue siendo el del cálculo.
+- ``ranking_config_bytes(config)``: ``ranking_config.json`` (JSON indentado, claves ordenadas,
+  LF; los campos de ``HASH_OMIT_IF_NONE`` y ``threshold_tuning`` nulos no se escriben).
+  ``load_ranking_config(contenido)`` lo lee y ``verify_ranking_config(config)`` lo verifica, en
+  este orden: ``schema_version`` distinto de 1 → ConfigError
+  ``RANKING_CONFIG_VERSION_DESCONOCIDA``; ``ranking_hash`` ausente o distinto del recalculado →
+  ``RANKING_CONFIG_HASH_DISTINTO``. Un archivo que no es JSON o no tiene la forma de
+  ``UniverseRankConfig`` → ``RANKING_CONFIG_INVALIDO``.
+- ``replay_universe(config, data, studies, report)`` (H29): verifica el archivo y vuelve a
+  calcular el ranking con sus series fijadas, sus pesos, su ``threshold_tuning`` y sus fechas de
+  corte CONGELADAS (``rank_universe(cut_dates=…)``; si no coinciden con las series →
+  ``DIVISION_INCOHERENTE``). ``code_version`` y ``series_meta`` no intervienen; si
+  ``code_version`` es distinto de la versión actual, el resultado lleva una nota.
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import math
 import time
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import Any, Literal
@@ -76,6 +116,7 @@ from mrlab.analysis.pair_pipeline import (
     STATUS_LABELS,
     AnalysisConfig,
     Cause,
+    FdrFamily,
     IntegrationCache,
     PairAnalysis,
     PairStatus,
@@ -111,9 +152,12 @@ from mrlab.reporting.run_config import (
     HASH_OMIT_IF_NONE,
     MAX_RANKING_PAIRS,
     PairSpec,
+    RunConfig,
     SelectionRecord,
     SeriesRef,
     ThresholdTuningRecord,
+    _describe,
+    _validation_problems,
     canonical_json,
     config_pair_key,
     git_version,
@@ -121,7 +165,14 @@ from mrlab.reporting.run_config import (
 from mrlab.stats.cointegration import DIRECTION_ORDER, Direction
 from mrlab.stats.multitest import FDR_METHOD_LABELS, adjust_pvalues, family_order
 from mrlab.strategy.params import CostParams, StrategyParams, min_recalibration_window
-from mrlab.studies import StudyStore, pair_key
+from mrlab.studies import (
+    Study,
+    StudyStore,
+    _pending_tests,
+    _shown_by_older,
+    _StoredStudy,
+    pair_key,
+)
 
 logger = logging.getLogger("mrlab.ranking")
 
@@ -261,6 +312,36 @@ COLLINEAR_FAMILY_MESSAGE = (
     "Engle–Granger da un estadístico −∞ (series colineales): un p = 0 por colinealidad no es una "
     "prueba, así que el par no entra en la corrección (no desplaza a las demás pruebas)."
 )
+
+#: Segunda reserva (paso 8, H7): nota del par y frase de la cabecera de la familia.
+RESERVED_DURING_NOTE = "reservado durante el cálculo"
+RESERVED_AFTER_ONE = "m incluye 1 par que se reservó durante el cálculo; su fila no se muestra."
+RESERVED_AFTER_MANY = (
+    "m incluye {n} pares que se reservaron durante el cálculo; sus filas no se muestran."
+)
+#: Columna «Prueba» (H7): solo el registro de estudios, sin métricas.
+TEST_COLUMN_WARNING = "Elegir pares mirando la prueba es optimizar sobre la prueba (§17)."
+TEST_COLUMN_NONE = "sin estudio: la prueba sigue sin usar (se ejecuta en un estudio)"
+TEST_COLUMN_NO_STORE = "sin registro de estudios: la prueba sigue sin usar en este ranking"
+TEST_COLUMN_NO_COMMON_TEST = (
+    "sin prueba común: la división del ranking no deja periodo de prueba fuera de muestra"
+)
+TEST_COLUMN_PENDING = "pendiente en el estudio {study} (reservada)"
+TEST_COLUMN_PENDING_SHOWN = (
+    "pendiente en el estudio {study} (no reservada: el estudio {older} ya mostró ese periodo como "
+    "formación o validación)"
+)
+TEST_COLUMN_EXECUTED = "ejecutada en el estudio {study} (limpia)"
+TEST_COLUMN_CONTAMINATED = "ejecutada en el estudio {study} (contaminada: {reason})"
+TEST_COLUMN_DEFAULT_REASON = "la configuración cambió después de ver la prueba"
+#: Reproducción (H29) con otra versión del código.
+REPLAY_OTHER_VERSION_NOTE = (
+    "Ranking calculado de nuevo con otra versión del código (el archivo se exportó con la "
+    "versión {old}; esta es la {new}): si el cálculo cambió entre versiones, el resultado puede "
+    "no coincidir con el original."
+)
+#: Nombre con que los mensajes citan el archivo de configuración del ranking.
+RANKING_CONFIG_NAME = "ranking_config.json"
 
 
 # --------------------------------------------------------------------------- formato
@@ -529,6 +610,107 @@ def ranking_identity(config: UniverseRankConfig) -> dict[str, Any]:
 def ranking_hash(config: UniverseRankConfig) -> str:
     """SHA-256 hexadecimal del JSON canónico de ``ranking_identity`` (H8)."""
     return hashlib.sha256(canonical_json(ranking_identity(config)).encode("utf-8")).hexdigest()
+
+
+def ranking_config_bytes(config: UniverseRankConfig) -> bytes:
+    """Contenido de ``ranking_config.json``: JSON indentado, claves ordenadas, UTF-8 y LF, con
+    ``ranking_hash`` y ``code_version``. Como en ``run_config.json`` (H10), los campos de
+    ``HASH_OMIT_IF_NONE`` y ``threshold_tuning`` nulos no se escriben (al leerlo valen None)."""
+    payload = config.model_dump(mode="json")
+    for path in HASH_OMIT_IF_NONE:
+        section, name = path.split(".")
+        part = payload.get(section)
+        if isinstance(part, dict) and name in part and part[name] is None:
+            payload[section] = {k: v for k, v in part.items() if k != name}
+    if payload.get("threshold_tuning") is None:
+        payload.pop("threshold_tuning", None)
+    text = json.dumps(
+        payload,
+        sort_keys=True,
+        separators=(",", ": "),
+        ensure_ascii=False,
+        allow_nan=False,
+        indent=2,
+    )
+    return (text + "\n").encode("utf-8")
+
+
+def _invalid_ranking_config(problem: str, details: dict[str, Any]) -> ConfigError:
+    return ConfigError(
+        f"El archivo {RANKING_CONFIG_NAME} no es válido: {problem}. Vuelve a exportar el ranking "
+        "desde el laboratorio.",
+        code="RANKING_CONFIG_INVALIDO",
+        details={"path": RANKING_CONFIG_NAME, **details},
+    )
+
+
+def _check_schema_version(version: Any) -> None:
+    if isinstance(version, bool) or version != RANKING_SCHEMA_VERSION:
+        raise ConfigError(
+            f"El archivo {RANKING_CONFIG_NAME} usa la versión de esquema {version!r}, que esta "
+            f"versión del laboratorio no conoce (solo entiende la versión "
+            f"{RANKING_SCHEMA_VERSION}). Vuelve a exportar el ranking con esta versión del "
+            "laboratorio o calcúlalo de nuevo con POST /api/universe/rank.",
+            code="RANKING_CONFIG_VERSION_DESCONOCIDA",
+            details={"schema_version": version, "soportada": RANKING_SCHEMA_VERSION},
+        )
+
+
+def verify_ranking_config(config: UniverseRankConfig) -> UniverseRankConfig:
+    """Comprobaciones 1 y 2 de la reproducción (H29), en este orden: ``schema_version`` igual a 1
+    (si no, ``RANKING_CONFIG_VERSION_DESCONOCIDA``) y ``ranking_hash`` igual al recalculado sobre
+    la identidad (si no, o si falta, ``RANKING_CONFIG_HASH_DISTINTO``). Devuelve la misma
+    configuración."""
+    _check_schema_version(config.schema_version)
+    expected = ranking_hash(config)
+    if config.ranking_hash != expected:
+        stored = config.ranking_hash
+        raise ConfigError(
+            "El archivo se modificó después de exportarlo: el hash no coincide. Vuelve a exportar "
+            "el ranking o usa POST /api/universe/rank.",
+            code="RANKING_CONFIG_HASH_DISTINTO",
+            details={"path": RANKING_CONFIG_NAME, "guardado": stored, "calculado": expected},
+        )
+    return config
+
+
+def load_ranking_config(content: bytes | str | Mapping[str, Any]) -> UniverseRankConfig:
+    """Lee ``ranking_config.json`` (bytes, texto o el objeto ya decodificado) y lo verifica con
+    ``verify_ranking_config``. La versión del esquema se comprueba ANTES de interpretar el resto
+    (un esquema futuro puede tener otra forma)."""
+    if isinstance(content, Mapping):
+        raw: Any = dict(content)
+    else:
+        try:
+            text = content.decode("utf-8-sig") if isinstance(content, bytes) else content
+            raw = json.loads(text.removeprefix("\ufeff"))
+        except UnicodeDecodeError:
+            raise _invalid_ranking_config(
+                "no está codificado en UTF-8", {"motivo": "codificacion"}
+            ) from None
+        except json.JSONDecodeError as exc:
+            raise _invalid_ranking_config(
+                f"no es un JSON válido (línea {exc.lineno}, columna {exc.colno})",
+                {"linea": exc.lineno, "columna": exc.colno},
+            ) from None
+    if not isinstance(raw, dict):
+        raise _invalid_ranking_config("no contiene un objeto JSON", {})
+    _check_schema_version(raw.get("schema_version", RANKING_SCHEMA_VERSION))
+    unknown = sorted(set(raw) - set(UniverseRankConfig.model_fields))
+    if unknown:
+        raise _invalid_ranking_config(
+            "tiene campos que no son de un ranking_config.json ("
+            + ", ".join(f"«{k}»" for k in unknown)
+            + ")",
+            {"campos": unknown},
+        )
+    try:
+        config = UniverseRankConfig.model_validate(raw)
+    except ValidationError as exc:
+        problems = _validation_problems(exc)
+        listed = "; ".join(_describe(p) for p in problems[:5])
+        raise _invalid_ranking_config(listed, {"errores": problems}) from None
+    return verify_ranking_config(config)
 
 
 # --------------------------------------------------------------------------- resultado
@@ -1623,9 +1805,324 @@ def _family_summary(
     return head + out + tail
 
 
+PairKey = frozenset[tuple[str, str]]
+
+
+def _row_key(row: RankingRow | DiscardedRow) -> PairKey:
+    """Identidad del par de una fila (la de los estudios: proveedor y símbolo, sin orden)."""
+    pair = row.config_parts.pair
+    return pair_key([(pair.a.provider, pair.a.symbol), (pair.b.provider, pair.b.symbol)])
+
+
+def _read_pair_studies(
+    studies: StudyStore, keys: set[PairKey]
+) -> dict[PairKey, list[_StoredStudy]]:
+    """UNA lectura de los estudios (también los eliminados) de los pares ``keys`` (paso 8)."""
+    if not keys:
+        return {}
+    with studies._files_lock:
+        return studies._studies_by_pair(keys)
+
+
+def _study_label(stored: _StoredStudy) -> str:
+    deleted = " (eliminado)" if stored.deleted else ""
+    return f"«{stored.study.name}»{deleted}"
+
+
+def _test_dates(study: Study) -> tuple[date, date] | None:
+    split = study.config.frozen_split
+    if split is None or split.test_start is None or split.test_end is None:
+        return None
+    return split.test_start, split.test_end
+
+
+def _lower_first(text: str) -> str:
+    return text[:1].lower() + text[1:]
+
+
+def pair_test_column(
+    same_pair: Sequence[_StoredStudy], test_range: tuple[date, date] | None
+) -> TestColumn:
+    """Columna «Prueba» de un par (H7) a partir de sus estudios (también los eliminados).
+
+    Cuentan los estudios cuya prueba se solapa con la prueba común del universo
+    (``test_range``; None si la división no tiene prueba). Estado más grave primero:
+    contaminada > ejecutada (limpia) > pendiente > sin estudio; dentro de un estado, la prueba
+    más temprana. Nunca lleva métricas."""
+    if test_range is None:
+        return TestColumn(state="sin_estudio", note=TEST_COLUMN_NO_COMMON_TEST)
+    start, end = test_range
+    relevant: list[tuple[date, date, _StoredStudy]] = []
+    for stored in same_pair:
+        dates = _test_dates(stored.study)
+        if dates is not None and dates[0] <= end and start <= dates[1]:
+            relevant.append((*dates, stored))
+    relevant.sort(key=lambda item: (item[0], item[2].study.created_at, item[2].study.id))
+    contaminated = [r for r in relevant if r[2].study.test_viewed and r[2].study.contaminated]
+    executed = [r for r in relevant if r[2].study.test_viewed and not r[2].study.contaminated]
+    pending = [r for r in relevant if not r[2].study.test_viewed and not r[2].deleted]
+    if contaminated:
+        state: TestColumnState = "contaminada"
+        test_start, test_end, chosen = contaminated[0]
+        reason = chosen.study.contamination_reason or TEST_COLUMN_DEFAULT_REASON
+        note = TEST_COLUMN_CONTAMINATED.format(
+            study=_study_label(chosen), reason=_lower_first(reason.strip().rstrip("."))
+        )
+    elif executed:
+        state = "ejecutada"
+        test_start, test_end, chosen = executed[0]
+        note = TEST_COLUMN_EXECUTED.format(study=_study_label(chosen))
+    elif pending:
+        state = "pendiente"
+        test_start, test_end, chosen = pending[0]
+        older = _shown_by_older(chosen, list(same_pair))
+        note = (
+            TEST_COLUMN_PENDING_SHOWN.format(study=_study_label(chosen), older=_study_label(older))
+            if older is not None
+            else TEST_COLUMN_PENDING.format(study=_study_label(chosen))
+        )
+    else:
+        return TestColumn(state="sin_estudio", note=TEST_COLUMN_NONE)
+    return TestColumn(
+        state=state,
+        study_id=chosen.study.id,
+        study_name=chosen.study.name,
+        test_start=test_start,
+        test_end=test_end,
+        note=note,
+    )
+
+
+def canonical_pair_order(config: UniverseRankConfig) -> dict[str, int]:
+    """Posición de cada par (por su ``pair_key``) en el orden canónico del universo: series
+    ordenadas por (proveedor, símbolo) y pares (i, j) con i < j."""
+    series = _sorted_series(config.series)
+    order: dict[str, int] = {}
+    for i in range(len(series)):
+        for j in range(i + 1, len(series)):
+            key = config_pair_key(PairSpec(a=series[i].ref, b=series[j].ref))
+            order.setdefault(key, len(order))
+    return order
+
+
 def finalize(result: RankingResult, studies: StudyStore | None) -> RankingResult:
-    """Paso 8 (H7): segunda reserva F25 y columna «Prueba». Gancho que completa WP4b; aquí
-    devuelve el resultado sin cambios."""
+    """Paso 8 (H7): segunda reserva F25 y columna «Prueba», con UNA lectura de los estudios.
+
+    Un par cuya prueba pendiente se solapa ahora con [inicio del universo, final de la
+    validación] (estudio creado durante el cálculo) pasa a «no evaluado» con la nota
+    «reservado durante el cálculo» y sin su fila (ni su validación). La familia no se recalcula:
+    si estaba en ella, cuenta en m, va en ``family.reserved_after`` y ``family.summary`` lo dice.
+    Los clasificados restantes se numeran de nuevo. Devuelve un resultado nuevo."""
+    cut = result.config.cut_dates
+    ranking_range = (cut.universe_start, cut.validation_end)
+    split = result.split
+    test_range = (
+        (split.test_start, split.universe_end)
+        if split.n_test > 0 and split.test_start is not None
+        else None
+    )
+    evaluated: list[RankingRow | DiscardedRow] = [*result.rows, *result.discarded]
+    by_pair: dict[PairKey, list[_StoredStudy]] = (
+        _read_pair_studies(studies, {_row_key(r) for r in evaluated}) if studies is not None else {}
+    )
+
+    # Segunda reserva (F25).
+    reserved: dict[str, Study] = {}
+    for row in evaluated:
+        pending = _pending_tests(by_pair.get(_row_key(row), []), *ranking_range, None)
+        if pending:
+            reserved[row.pair_key] = pending[0]
+    rows = [r.model_copy(deep=True) for r in result.rows if r.pair_key not in reserved]
+    discarded = [d.model_copy(deep=True) for d in result.discarded if d.pair_key not in reserved]
+    for position, row in enumerate(rows, start=1):
+        row.rank = position
+        record = row.config_parts.selection_record
+        if record is not None and record.rank != position:
+            row.config_parts.selection_record = record.model_copy(update={"rank": position})
+    not_evaluated = [n.model_copy() for n in result.not_evaluated]
+    family = result.family.model_copy(deep=True)
+    reserved_after: list[ReservedAfter] = []
+    for row in evaluated:
+        study = reserved.get(row.pair_key)
+        if study is None:
+            continue
+        error = StudyStore.reserved_error(study, *ranking_range)
+        not_evaluated.append(
+            NotEvaluatedPair(
+                a=row.a,
+                b=row.b,
+                pair_key=row.pair_key,
+                code=error.code,
+                message=error.message,
+                study_id=study.id,
+                note=RESERVED_DURING_NOTE,
+            )
+        )
+        if row.in_family:
+            reserved_after.append(
+                ReservedAfter(a=row.a, b=row.b, pair_key=row.pair_key, study_id=study.id)
+            )
+    if reserved:
+        order = canonical_pair_order(result.config)
+        not_evaluated.sort(key=lambda n: (order.get(n.pair_key, len(order)), n.pair_key))
+    if reserved_after:
+        family.reserved_after = [*family.reserved_after, *reserved_after]
+        n = len(family.reserved_after)
+        extra = RESERVED_AFTER_ONE if n == 1 else RESERVED_AFTER_MANY.format(n=_int(n))
+        family.summary = f"{family.summary} {extra}"
+
+    # Columna «Prueba» (H7), con la misma lectura.
+    for row in [*rows, *discarded]:
+        if studies is None:
+            row.test_column = (
+                TestColumn(state="sin_estudio", note=TEST_COLUMN_NO_STORE)
+                if test_range is not None
+                else TestColumn(state="sin_estudio", note=TEST_COLUMN_NO_COMMON_TEST)
+            )
+        else:
+            row.test_column = pair_test_column(by_pair.get(_row_key(row), []), test_range)
+    return result.model_copy(
+        update={
+            "rows": rows,
+            "discarded": discarded,
+            "not_evaluated": not_evaluated,
+            "family": family,
+        }
+    )
+
+
+# --------------------------------------------------------------------------- configuración de fila
+
+
+def row_family(result: RankingResult, row: RankingRow | DiscardedRow) -> FdrFamily | None:
+    """Familia del universo para ``analysis.fdr_family`` de una fila (H9): los p sin ajustar de
+    ``family_tests`` en orden canónico con el par propio delante. None si la fila está fuera de
+    la familia o si la familia tiene menos de 2 pares (con un solo par, m = 2 es su familia
+    propia y ``FdrFamily`` exige al menos 4 p-values)."""
+    if not row.in_family:
+        return None
+    pairs: dict[str, dict[Direction, float]] = {}
+    for test in result.family_tests:
+        pairs.setdefault(test.pair_key, {})[test.direction] = test.p_raw
+    keys = list(pairs)
+    if row.pair_key not in pairs or len(keys) < 2:
+        return None
+    values = [(pairs[k][AB], pairs[k][BA]) for k in keys]
+    assert result.config.ranking_hash is not None
+    return FdrFamily(
+        ranking_hash=result.config.ranking_hash,
+        pvalues=tuple(family_order(values, own=keys.index(row.pair_key))),
+    )
+
+
+def _meta_for(result: RankingResult, ref: SeriesRef) -> SeriesMeta | None:
+    provider, symbol = _series_id(ref)
+    for meta in result.config.series_meta:
+        if (
+            meta.provider.strip().lower() == provider
+            and meta.symbol.strip().upper() == symbol
+            and meta.snapshot_id == ref.snapshot_id
+        ):
+            return meta
+    return None
+
+
+def row_run_config(
+    result: RankingResult, row: RankingRow | DiscardedRow, *, with_family: bool
+) -> RunConfig:
+    """``RunConfig`` completo de una fila (A.5, H9, H36): «Analizar este par» y «Crear estudio».
+
+    Partes de la fila (``config_parts``: par con instantáneas y el rango del universo, división
+    común completa y ``selection_record``) más lo común del ranking: análisis, estrategia,
+    costes, ``threshold_tuning`` y los metadatos de las series. ``data_origin`` es el de la fila.
+    Con ``with_family`` y la fila dentro de la familia, ``analysis.fdr_family`` (``row_family``);
+    nunca fuera de la familia. Misma regla que ``configDeFila`` en el cliente."""
+    parts = row.config_parts
+    cfg = result.config
+    family = row_family(result, row) if with_family else None
+    analysis = cfg.analysis.model_copy(update={"fdr_family": family})
+    refs = [parts.pair.a, parts.pair.b, parts.pair.exec_a, parts.pair.exec_b]
+    metas = [m for m in (_meta_for(result, r) for r in refs if r is not None) if m is not None]
+    return RunConfig(
+        pair=parts.pair,
+        analysis=analysis,
+        strategy=cfg.strategy,
+        costs=cfg.costs,
+        frozen_split=parts.frozen_split,
+        include_test=False,
+        data_origin=DataOrigin.SYNTHETIC if row.synthetic else DataOrigin.HISTORICAL,
+        series=metas,
+        threshold_tuning=cfg.threshold_tuning,
+        selection_record=parts.selection_record,
+    )
+
+
+def reweight(result: RankingResult, weights: ScoreWeights) -> RankingResult:
+    """El mismo ranking con otros pesos, sin recalcular nada (A.7): puntaje = Σ wᵢ·sᵢ con los
+    componentes de cada fila, el orden total de ``row_order_key`` y puestos nuevos.
+    ``config.weights`` y ``ranking_hash`` pasan a ser los de los pesos aplicados (y los
+    ``selection_record`` de las filas, con su puesto nuevo); ``weights`` sigue siendo el del
+    cálculo. Con los mismos pesos devuelve el resultado tal cual."""
+    if weights.as_dict() == result.config.weights.as_dict():
+        return result
+    config = result.config.model_copy(update={"weights": weights, "ranking_hash": None})
+    config = config.model_copy(update={"ranking_hash": ranking_hash(config)})
+    assert config.ranking_hash is not None
+    rows = [r.model_copy(deep=True) for r in result.rows]
+    for row in rows:
+        row.score = combined_score(row.components, weights)
+    rows.sort(key=row_order_key)
+    for position, row in enumerate(rows, start=1):
+        row.rank = position
+        record = row.config_parts.selection_record
+        if record is not None:
+            row.config_parts.selection_record = record.model_copy(
+                update={"ranking_hash": config.ranking_hash, "rank": position}
+            )
+    return result.model_copy(update={"rows": rows, "config": config})
+
+
+# --------------------------------------------------------------------------- reproducción (H29)
+
+
+def replay_request(config: UniverseRankConfig) -> RankingRequest:
+    """Petición equivalente a un ``ranking_config.json`` ya verificado: sus series fijadas, su
+    configuración, sus pesos y la procedencia de sus umbrales."""
+    return RankingRequest(
+        series=list(config.series),
+        analysis=config.analysis,
+        strategy=config.strategy,
+        costs=config.costs,
+        weights=config.weights,
+        threshold_tuning=config.threshold_tuning,
+    )
+
+
+def replay_universe(
+    config_in: UniverseRankConfig | bytes | str | Mapping[str, Any],
+    data: DataService | Any,
+    studies: StudyStore | None,
+    report: ProgressCallback,
+) -> RankingResult:
+    """Reproduce un ranking desde su ``ranking_config.json`` (H29).
+
+    Verifica la versión del esquema y el hash (``verify_ranking_config``) y llama a
+    ``rank_universe`` con las fechas de corte CONGELADAS del archivo (``DIVISION_INCOHERENTE``
+    si no coinciden con las series fijadas). ``code_version`` y ``series_meta`` no intervienen;
+    si ``code_version`` es distinto de la versión actual, el resultado lleva
+    ``REPLAY_OTHER_VERSION_NOTE``."""
+    config = (
+        verify_ranking_config(config_in)
+        if isinstance(config_in, UniverseRankConfig)
+        else load_ranking_config(config_in)
+    )
+    result = rank_universe(
+        replay_request(config), data, studies, report, cut_dates=config.cut_dates
+    )
+    current = result.config.code_version
+    if config.code_version is not None and config.code_version != current:
+        note = REPLAY_OTHER_VERSION_NOTE.format(old=config.code_version, new=current)
+        result = result.model_copy(update={"notes": [*result.notes, note]})
     return result
 
 
