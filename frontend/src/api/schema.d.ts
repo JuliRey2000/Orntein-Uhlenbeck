@@ -5539,7 +5539,7 @@ export interface components {
          */
         SyntheticRequest: {
             /**
-             * @description Escenario: cointegrado, cointegrado_baja_correlacion, correlado_no_cointegrado, independientes.
+             * @description Escenario: cointegrado, cointegrado_baja_correlacion, correlado_no_cointegrado, independientes, cambio_beta.
              * @default cointegrado
              */
             scenario?: components["schemas"]["SyntheticScenario"];
@@ -5645,7 +5645,7 @@ export interface components {
          * @description Escenario del generador SINTÉTICO.
          * @enum {string}
          */
-        SyntheticScenario: "cointegrado" | "cointegrado_baja_correlacion" | "correlado_no_cointegrado" | "independientes";
+        SyntheticScenario: "cointegrado" | "cointegrado_baja_correlacion" | "correlado_no_cointegrado" | "independientes" | "cambio_beta";
         /**
          * ThresholdCell
          * @description Umbrales en z de una celda de la rejilla (entrada, salida y stop).

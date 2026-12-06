@@ -71,10 +71,19 @@ ZIP_CASES: dict[str, tuple[bool, bool]] = {
 REPORT_SUFFIX = "informe.html"
 ZIP_KEY = "(zip completo)"
 
+#: Escenarios del generador en la fase 3. La fase 4 añade «cambio de β» (WP7), que no tiene
+#: referencia de la fase 3: la lista es explícita para que la referencia no crezca con él.
+FASE3_SCENARIOS: tuple[SyntheticScenario, ...] = (
+    SyntheticScenario.COINTEGRATED,
+    SyntheticScenario.COINTEGRATED_LOW_CORRELATION,
+    SyntheticScenario.CORRELATED_NOT_COINTEGRATED,
+    SyntheticScenario.INDEPENDENT,
+)
+
 #: Pares sintéticos con parámetros del usuario (POST /api/data/synthetic) de la fase 3: uno por
 #: escenario con los valores por defecto y otros con parámetros cambiados.
 USER_PARAMS: tuple[SyntheticPairParams, ...] = (
-    *(SyntheticPairParams(scenario=s) for s in SyntheticScenario),
+    *(SyntheticPairParams(scenario=s) for s in FASE3_SCENARIOS),
     SyntheticPairParams(scenario=SyntheticScenario.COINTEGRATED, seed=11),
     SyntheticPairParams(
         scenario=SyntheticScenario.COINTEGRATED,

@@ -11112,7 +11112,7 @@
         "properties": {
           "scenario": {
             "$ref": "#/components/schemas/SyntheticScenario",
-            "description": "Escenario: cointegrado, cointegrado_baja_correlacion, correlado_no_cointegrado, independientes.",
+            "description": "Escenario: cointegrado, cointegrado_baja_correlacion, correlado_no_cointegrado, independientes, cambio_beta.",
             "default": "cointegrado"
           },
           "n_obs": {
@@ -11242,7 +11242,8 @@
           "cointegrado",
           "cointegrado_baja_correlacion",
           "correlado_no_cointegrado",
-          "independientes"
+          "independientes",
+          "cambio_beta"
         ],
         "title": "SyntheticScenario",
         "description": "Escenario del generador SINTÉTICO."

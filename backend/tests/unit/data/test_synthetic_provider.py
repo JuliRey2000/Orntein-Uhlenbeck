@@ -13,7 +13,9 @@ import pytest
 from statsmodels.tsa.stattools import coint
 
 from mrlab.data.providers.synthetic import (
+    ALL_PRESET_SYMBOLS,
     PRESET_SYMBOLS,
+    UNIVERSE_SIZE,
     SyntheticPairParams,
     SyntheticProvider,
     SyntheticScenario,
@@ -233,7 +235,8 @@ def test_unknown_symbol_or_empty_range():
 
 def test_search_over_presets_and_registered():
     provider = SyntheticProvider()
-    assert len(provider.search("")) == 2 * len(PRESET_SYMBOLS)
+    # Fase 4: también el par SINT-RUP y las 14 series del universo SINT-UNI.
+    assert len(provider.search("")) == 2 * len(ALL_PRESET_SYMBOLS) + UNIVERSE_SIZE
     assert [a.symbol for a in provider.search("sint-coi")] == ["SINT-COI-A", "SINT-COI-B"]
     assert {a.symbol for a in provider.search("baja correlación")} == {"SINT-CBC-A", "SINT-CBC-B"}
     sym_a, _ = provider.register(SyntheticPairParams(seed=99))

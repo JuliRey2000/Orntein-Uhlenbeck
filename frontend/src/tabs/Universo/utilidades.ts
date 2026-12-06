@@ -46,7 +46,10 @@ export interface InfoEscenario {
   observar: string;
 }
 
-/** Los cuatro escenarios del generador SINTÉTICO (POST /api/data/synthetic). */
+/**
+ * Escenarios del generador SINTÉTICO (POST /api/data/synthetic). El formulario ofrece los de
+ * ORDEN_ESCENARIOS; «cambio_beta» (fase 4) se usa con el ejemplo SINT-RUP.
+ */
 export const ESCENARIOS: Record<SyntheticScenario, InfoEscenario> = {
   cointegrado: {
     titulo: 'Par cointegrado',
@@ -74,6 +77,13 @@ export const ESCENARIOS: Record<SyntheticScenario, InfoEscenario> = {
     descripcion: 'Dos series sin ninguna relación entre sí.',
     observar:
       'Útil para ver cómo se descarta un par y para recordar que, con muchas pruebas, algunas salen «significativas» por azar.',
+  },
+  cambio_beta: {
+    titulo: 'Par con cambio de β',
+    descripcion:
+      'Como el par cointegrado, pero en el 75 % de la muestra β pasa de 1 a 1,4 (α se ajusta para que el precio de A no salte).',
+    observar:
+      'Con β fijo el spread deriva tras el cambio: sirve para comparar el β fijo con la recalibración de β y para el avance por ventanas.',
   },
 };
 

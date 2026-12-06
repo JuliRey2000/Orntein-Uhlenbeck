@@ -281,7 +281,7 @@ def test_specific_spanish_reasons(client):
     r = client.post("/api/data/synthetic", json={"scenario": "x", "rho": 3})
     got = {c["campo"]: c["motivo"] for c in r.json()["error"]["details"]["campos"]}
     assert got["scenario"].startswith("opción no permitida; valores válidos: 'cointegrado'")
-    assert " o 'independientes'" in got["scenario"]
+    assert "'independientes' o 'cambio_beta'" in got["scenario"]  # fase 4: «cambio de β»
     assert got["rho"] == "debe ser menor o igual que 1"
 
 
