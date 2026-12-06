@@ -97,7 +97,7 @@ export async function esperarTrabajo(
 export function resultadoComparacion(trabajo: JobOut): CompareResult | null {
   const r = trabajo.result;
   if (r && typeof r === 'object' && 'items' in r && Array.isArray(r.items)) {
-    return r as CompareResult;
+    return r;
   }
   return null;
 }

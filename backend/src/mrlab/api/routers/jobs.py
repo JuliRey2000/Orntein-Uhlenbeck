@@ -31,7 +31,7 @@ from pydantic.json_schema import SkipJsonSchema
 from mrlab.analysis.walkforward import WALKFORWARD_KIND
 from mrlab.api.dto import RankingResult, WalkForwardResult
 from mrlab.api.errors import json_safe, redact_paths, server_path_replacements
-from mrlab.api.jobs import COMPARE_KIND, RANKING_KIND, Job, JobSummary
+from mrlab.api.jobs import COMPARE_KIND, MAX_RANKING_RESULTS, RANKING_KIND, Job, JobSummary
 from mrlab.api.openapi_models import describe
 from mrlab.api.routers.backtest import CompareResult
 from mrlab.api.schemas import ERROR_RESPONSES, ErrorBody, ErrorResponse
@@ -44,6 +44,20 @@ OK = "Respuesta correcta."
 CANCEL_REQUESTED_MESSAGE = (
     "Cancelación solicitada: el trabajo se detendrá en el próximo punto de control."
 )
+#: Rutas que crean trabajos: cada una documenta sus «errores del trabajo» (F45, H25).
+JOB_ROUTES = (
+    "POST /api/backtest/compare",
+    "POST /api/universe/rank",
+    "POST /api/universe/rank/replay",
+    "POST /api/walkforward",
+)
+JOB_NOT_FOUND_404 = {
+    "model": ErrorResponse,
+    "description": (
+        "TRABAJO_NO_ENCONTRADO: el trabajo no existe o se descartó por antigüedad (de los "
+        f"rankings se guardan como mucho los {MAX_RANKING_RESULTS} resultados más recientes)."
+    ),
+}
 
 JOB_FIELDS = {
     "id": "Identificador del trabajo.",
@@ -68,7 +82,10 @@ JOB_FIELDS = {
         "(ventanas de estimación, tramos de evaluación y su agregado). Null mientras no termina, "
         "si se canceló o si terminó con error."
     ),
-    "error": "Error en español {code, message, details} si terminó con error (sin trazas).",
+    "error": (
+        "Error en español {code, message, details} si terminó con error (sin trazas). Los "
+        "códigos posibles son los «errores del trabajo» de la ruta que lo creó (F45)."
+    ),
     "synthetic": "True si el resultado usa datos SINTÉTICOS (null mientras no termina).",
 }
 
@@ -154,10 +171,16 @@ def list_jobs(state: AppState = Depends(get_state)) -> list[JobSummary]:
     summary="Consultar un trabajo",
     description=(
         "Estado, progreso y, cuando termina, el resultado o el error (en español, sin trazas). "
-        "Consulta periódicamente esta ruta para mostrar el progreso."
+        "Consulta periódicamente esta ruta para mostrar el progreso. Un trabajo con estado "
+        "«error» lleva su código en error.code: los códigos posibles son los «errores del "
+        "trabajo» que documenta la ruta que lo creó ("
+        + ", ".join(JOB_ROUTES[:-1])
+        + f" y {JOB_ROUTES[-1]}). Cualquier trabajo puede terminar también con "
+        "CARPETA_DATOS_SIN_PERMISOS (el servidor no puede escribir en su carpeta de datos) o "
+        "ERROR_INTERNO (error inesperado, sin trazas)."
     ),
     response_description=OK,
-    responses={404: ERROR_RESPONSES[404], 422: ERROR_RESPONSES[422], 500: ERROR_RESPONSES[500]},
+    responses={404: JOB_NOT_FOUND_404, 422: ERROR_RESPONSES[422], 500: ERROR_RESPONSES[500]},
 )
 def get_job(job_id: str = JOB_ID, state: AppState = Depends(get_state)) -> JobOut:
     return _out(state.jobs.get(job_id), state)

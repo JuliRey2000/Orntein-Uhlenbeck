@@ -21,6 +21,7 @@ function glosarioPrueba(): GlossaryOut {
     dividends_note: 'Los precios ajustados ya incluyen dividendos.',
     yahoo_notice: 'Aviso de Yahoo.',
     synthetic_note: 'Nota de datos sintéticos.',
+    terms: {},
   };
 }
 

@@ -49,6 +49,11 @@ ENGLISH_VALUES = frozenset(
         "levels", "differences", "fixed", "rolling", "exact", "less", "greater", "than", "valid",
         "invalid", "insufficient", "unstable", "evidence", "doubtful", "forced", "success",
         "other", "file", "online", "price", "currency",
+        # fase 4: ranking, avance por ventanas, recalibración de β y rejilla de umbrales
+        "walk", "forward", "window", "windows", "grid", "threshold", "thresholds",
+        "score", "weights", "rebalance", "rebalancing", "tuning", "universe", "pair", "pairs",
+        "family", "excluded", "discarded", "classified", "evaluated", "trade", "trades", "end",
+        "segment", "estimation", "evaluation", "recalibration", "comparison", "job",
     }
 )  # fmt: skip
 
@@ -270,3 +275,323 @@ def test_export_script_writes_and_checks(tmp_path: Path, capsys):
     assert script.main(["--check", "--output", str(out)]) == 0
     out.write_text("{}\n", encoding="utf-8")
     assert script.main(["--check", "--output", str(out)]) == 1
+
+
+# --------------------------------------------------------------------------- fase 4 (WP8e)
+#
+# Contrato de las rutas nuevas de la fase 4: descritas en español, con 422 y 500, sus 400 y sus
+# «errores del trabajo» documentados (F45) y los códigos de la decisión H25 en cada ruta por la
+# que pueden salir.
+
+#: Rutas nuevas de la fase 4 (método, ruta).
+PHASE4_ROUTES = (
+    ("post", "/api/universe/rank"),
+    ("post", "/api/universe/rank/replay"),
+    ("get", "/api/universe/synthetic"),
+    ("post", "/api/universe/rank/{job_id}/export"),
+    ("post", "/api/walkforward"),
+    ("post", "/api/walkforward/export"),
+    ("post", "/api/backtest/thresholds"),
+)
+RANK = ("post", "/api/universe/rank")
+REPLAY = ("post", "/api/universe/rank/replay")
+SYNTHETIC = ("get", "/api/universe/synthetic")
+RANK_EXPORT = ("post", "/api/universe/rank/{job_id}/export")
+WALKFORWARD = ("post", "/api/walkforward")
+WALKFORWARD_EXPORT = ("post", "/api/walkforward/export")
+THRESHOLDS = ("post", "/api/backtest/thresholds")
+
+#: Rutas que ejecutan un par con un RunConfigIn (o un run_config.json) recibido.
+PAIR_RUN_ROUTES = (
+    ("post", "/api/pairs/analyze"),
+    ("post", "/api/backtest"),
+    ("post", "/api/backtest/compare"),
+    ("post", "/api/export"),
+    ("post", "/api/report"),
+    ("post", "/api/studies"),
+    ("post", "/api/studies/{study_id}/test"),
+    ("get", "/api/studies/{study_id}/export"),
+    ("get", "/api/studies/{study_id}/report"),
+    ("post", "/api/runs/replay"),
+    ("post", "/api/runs/replay/json"),
+    THRESHOLDS,
+)
+#: Rutas que validan unos StrategyParams recibidos (recalibración de β incluida).
+STRATEGY_ROUTES = (
+    *PAIR_RUN_ROUTES,
+    ("put", "/api/studies/{study_id}/config"),
+    RANK,
+    REPLAY,
+    WALKFORWARD,
+    WALKFORWARD_EXPORT,
+)
+
+JOB_PART = "trabajo"
+#: Dónde se documenta cada código de la decisión H25: (método, ruta, respuesta) con respuesta =
+#: código HTTP cuya descripción lo nombra, o «trabajo» si es un error del trabajo que crea la
+#: ruta (párrafo «Errores del trabajo» de su descripción).
+H25_WHERE: dict[str, tuple[tuple[str, str, str], ...]] = {
+    "CONFIGURACION_ESTRATEGIA_INVALIDA": tuple((*r, "400") for r in STRATEGY_ROUTES),
+    "RECALIBRACION_CON_Z_MOVIL": tuple((*r, "400") for r in STRATEGY_ROUTES),
+    "REJILLA_INVALIDA": ((*THRESHOLDS, "400"),),
+    "PESOS_INVALIDOS": ((*RANK, "400"), (*REPLAY, "400"), (*RANK_EXPORT, "400")),
+    "UNIVERSO_DUPLICADO": ((*RANK, "400"), (*REPLAY, "400")),
+    "UNIVERSO_INSUFICIENTE": (
+        (*RANK, "400"),
+        (*RANK, JOB_PART),
+        (*REPLAY, "400"),
+        (*REPLAY, JOB_PART),
+    ),
+    "UNIVERSO_SIN_HISTORIAL_COMUN": ((*RANK, JOB_PART), (*REPLAY, JOB_PART)),
+    "RANKING_EN_CURSO": ((*RANK, "400"), (*REPLAY, "400")),
+    "TRABAJO_DE_OTRO_TIPO": ((*RANK_EXPORT, "400"),),
+    "TRABAJO_NO_TERMINADO": ((*RANK_EXPORT, "409"),),
+    "TRABAJO_SIN_RESULTADO": ((*RANK_EXPORT, "409"),),
+    "RANKING_CONFIG_HASH_DISTINTO": ((*REPLAY, "400"),),
+    "RANKING_CONFIG_VERSION_DESCONOCIDA": ((*REPLAY, "400"),),
+    "RECALIBRACION_NO_DISPONIBLE_EN_AVANCE": ((*WALKFORWARD, "400"), (*WALKFORWARD_EXPORT, "400")),
+    "VENTANAS_INSUFICIENTES": ((*WALKFORWARD, JOB_PART), (*WALKFORWARD_EXPORT, "400")),
+    "FAMILIA_FDR_NO_COINCIDE": tuple((*r, "400") for r in PAIR_RUN_ROUTES),
+}
+#: Los 16 códigos nuevos de la decisión H25.
+H25_CODES = tuple(H25_WHERE)
+
+SRC_ROOT = BACKEND_ROOT / "src" / "mrlab"
+#: Archivos que solo DOCUMENTAN códigos (sus constantes no cuentan como «existe en el código»).
+DOC_ONLY_SOURCES = ("api/schemas.py", "api/openapi_docs.py", "api/routers/")
+
+
+def _operation(spec: dict[str, Any], method: str, path: str) -> dict[str, Any]:
+    assert path in spec["paths"], f"falta la ruta {path}"
+    assert method in spec["paths"][path], f"falta {method.upper()} {path}"
+    return spec["paths"][path][method]
+
+
+def _job_errors_paragraph(description: str) -> str:
+    """Párrafo «Errores del trabajo (…): …» de la descripción de una ruta que crea un trabajo."""
+    start = description.find("Errores del trabajo")
+    assert start >= 0, "la descripción no tiene el párrafo «Errores del trabajo» (F45)"
+    depth = 0
+    for i in range(start, len(description)):
+        char = description[i]
+        depth += {"(": 1, ")": -1}.get(char, 0)
+        if char == "." and depth == 0:  # el punto final, fuera de los paréntesis
+            return description[start : i + 1]
+    return description[start:]
+
+
+def _documented_text(op: dict[str, Any], part: str) -> str:
+    if part == JOB_PART:
+        return _job_errors_paragraph(op["description"])
+    assert part in op["responses"], f"falta la respuesta {part}"
+    return op["responses"][part]["description"]
+
+
+def test_las_rutas_nuevas_de_la_fase_4_estan_todas_en_el_contrato(spec):
+    found = {
+        (method, path)
+        for path, method, _ in _operations(spec)
+        if path.startswith(("/api/universe", "/api/walkforward")) or path == THRESHOLDS[1]
+    }
+    assert found == set(PHASE4_ROUTES)
+
+
+@pytest.mark.parametrize(("method", "path"), PHASE4_ROUTES)
+def test_las_rutas_nuevas_estan_en_espanol_con_422_y_500(spec, method, path):
+    op = _operation(spec, method, path)
+    where = f"{method.upper()} {path}"
+    for key in ("summary", "description"):
+        assert op[key].strip() and not _english_words(op[key]), (where, key)
+    assert op["tags"] and not any(_english_words(tag) for tag in op["tags"]), where
+    for code, response in op["responses"].items():
+        text = response["description"]
+        assert text.strip() and not _english_words(text), (where, code)
+        assert text not in FASTAPI_DEFAULTS, (where, code)
+    assert "500" in op["responses"], where
+    if (method, path) == SYNTHETIC:
+        # Sin parámetros ni cuerpo no hay nada que validar: un 422 no puede ocurrir.
+        assert not op.get("parameters") and "requestBody" not in op
+    else:
+        assert "422" in op["responses"], where
+        assert "400" in op["responses"], where
+
+
+@pytest.mark.parametrize("code", H25_CODES)
+def test_cada_codigo_de_h25_esta_documentado_donde_puede_salir(spec, code):
+    for method, path, part in H25_WHERE[code]:
+        text = _documented_text(_operation(spec, method, path), part)
+        assert code in text, f"{code} no está documentado en {method.upper()} {path} ({part})"
+
+
+def _code_constants() -> dict[str, list[str]]:
+    """Textos constantes (no docstrings) del código del laboratorio → archivos donde aparecen,
+    sin contar los archivos que solo documentan."""
+    import ast
+
+    found: dict[str, list[str]] = {}
+    for file in sorted(SRC_ROOT.rglob("*.py")):
+        rel = file.relative_to(SRC_ROOT).as_posix()
+        if rel.startswith(DOC_ONLY_SOURCES):
+            continue
+        tree = ast.parse(file.read_text(encoding="utf-8"))
+        docstrings = {
+            id(node.body[0].value)
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef)
+            and node.body
+            and isinstance(node.body[0], ast.Expr)
+            and isinstance(node.body[0].value, ast.Constant)
+        }
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and id(node) not in docstrings
+            ):
+                found.setdefault(node.value, []).append(rel)
+    return found
+
+
+def test_cada_codigo_de_h25_existe_en_el_codigo_y_su_estado_http_es_el_documentado():
+    from mrlab.api.errors import CONFLICT_CODES, NOT_FOUND_CODES
+
+    constants = _code_constants()
+    for code in H25_CODES:
+        assert code in constants, f"{code} no se lanza en ningún sitio del código"
+        statuses = {part for _, _, part in H25_WHERE[code] if part != JOB_PART}
+        for status in statuses:
+            if status == "409":
+                assert code in CONFLICT_CODES, code
+            elif status == "400":
+                assert code not in CONFLICT_CODES | NOT_FOUND_CODES, code
+
+
+def test_los_errores_del_trabajo_de_cada_ruta_estan_documentados(spec):
+    from mrlab.api.routers.backtest import COMPARE_JOB_CODES
+    from mrlab.api.routers.universe import RANK_JOB_CODES, REPLAY_JOB_CODES
+    from mrlab.api.routers.walkforward import WALKFORWARD_JOB_CODES
+    from mrlab.api.schemas import job_errors
+
+    expected = {
+        ("post", "/api/backtest/compare"): COMPARE_JOB_CODES,
+        RANK: RANK_JOB_CODES,
+        REPLAY: REPLAY_JOB_CODES,
+        WALKFORWARD: WALKFORWARD_JOB_CODES,
+    }
+    for (method, path), codes in expected.items():
+        description = _operation(spec, method, path)["description"]
+        assert job_errors(codes) in description, path
+        paragraph = _job_errors_paragraph(description)
+        for code in codes:
+            assert code in paragraph, (path, code)
+    # Los datos que en el trabajo son errores del trabajo, en la exportación síncrona son 400.
+    for code in ("PERIODO_DE_PRUEBA_RESERVADO", "VENTANAS_INSUFICIENTES", "DIVISION_INCOHERENTE"):
+        assert code in WALKFORWARD_JOB_CODES
+        assert code in _operation(spec, *WALKFORWARD_EXPORT)["responses"]["400"]["description"]
+    # GET /api/jobs/{job_id} remite a esas rutas y nombra los errores comunes a todo trabajo.
+    job = _operation(spec, "get", "/api/jobs/{job_id}")
+    for method, path in expected:
+        assert f"{method.upper()} {path}" in job["description"], path
+    for code in ("CARPETA_DATOS_SIN_PERMISOS", "ERROR_INTERNO"):
+        assert code in job["description"], code
+    assert "TRABAJO_NO_ENCONTRADO" in job["responses"]["404"]["description"]
+
+
+def test_la_exportacion_del_ranking_documenta_la_tabla_de_a7(spec):
+    op = _operation(spec, *RANK_EXPORT)
+    responses = op["responses"]
+    assert "TRABAJO_NO_ENCONTRADO" in responses["404"]["description"]
+    assert "TRABAJO_DE_OTRO_TIPO" in responses["400"]["description"]
+    for code in ("TRABAJO_NO_TERMINADO", "TRABAJO_SIN_RESULTADO"):
+        assert code in responses["409"]["description"], code
+    for code in (
+        "TRABAJO_NO_ENCONTRADO",
+        "TRABAJO_DE_OTRO_TIPO",
+        "TRABAJO_NO_TERMINADO",
+        "TRABAJO_SIN_RESULTADO",
+    ):
+        assert code in op["description"], code  # F45: también en la descripción de la ruta
+
+
+def _refs(node: Any) -> set[str]:
+    found: set[str] = set()
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == "$ref" and isinstance(value, str):
+                found.add(value.rsplit("/", 1)[-1])
+            else:
+                found |= _refs(value)
+    elif isinstance(node, list):
+        for value in node:
+            found |= _refs(value)
+    return found
+
+
+def _reachable_schemas(spec: dict[str, Any], roots: set[str]) -> set[str]:
+    schemas = spec["components"]["schemas"]
+    seen: set[str] = set()
+    pending = list(roots)
+    while pending:
+        name = pending.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        pending += sorted(_refs(schemas[name]) - seen)
+    return seen
+
+
+def _enum_nodes(node: Any, where: str, description: str):
+    """(ubicación, valores, descripción más cercana) de cada enum/const de un esquema."""
+    if isinstance(node, dict):
+        own = node.get("description")
+        description = own.strip() if isinstance(own, str) and own.strip() else description
+        values = list(node.get("enum") or [])
+        if isinstance(node.get("const"), str):
+            values.append(node["const"])
+        if values:
+            yield where, values, description
+        for key, value in node.items():
+            if key in ("enum", "const", "description", "examples", "example"):
+                continue
+            if key == "properties":  # nombre del campo → su esquema (sin heredar descripción)
+                for prop, sub in value.items():
+                    yield from _enum_nodes(sub, f"{where}.{prop}", "")
+                continue
+            yield from _enum_nodes(value, f"{where}/{key}", description)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _enum_nodes(value, where, description)
+
+
+def test_los_enums_de_las_rutas_nuevas_estan_en_espanol_y_descritos(spec):
+    roots: set[str] = {"RankingResult", "WalkForwardResult", "ThresholdGridResult"}
+    for method, path in PHASE4_ROUTES:
+        roots |= _refs(_operation(spec, method, path))
+    schemas = spec["components"]["schemas"]
+    reachable = _reachable_schemas(spec, roots)
+    assert {"UniverseRankRequest", "WalkForwardRequest", "ThresholdGridRequest"} <= reachable
+    problems = []
+    n_enums = 0
+    for name in sorted(reachable):
+        schema = schemas[name]
+        for prop, info in (schema.get("properties") or {}).items():
+            for where, _values, description in _enum_nodes(info, f"{name}.{prop}", ""):
+                n_enums += 1
+                if not description or _english_words(description):
+                    problems.append((where, "sin descripción en español", description))
+        if "enum" in schema:
+            n_enums += 1
+            description = (schema.get("description") or "").strip()
+            if not description or _english_words(description):
+                problems.append((name, "sin descripción en español", description))
+        for where, values, _ in _enum_nodes(schema, name, ""):
+            english = [
+                v
+                for v in values
+                if isinstance(v, str)
+                and any(t.lower() in ENGLISH_VALUES for t in re.split(r"[_\-\s]+", v))
+            ]
+            if english:
+                problems.append((where, "valores en inglés", english))
+    assert n_enums >= 10
+    assert problems == []

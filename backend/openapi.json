@@ -152,7 +152,7 @@
           "meta"
         ],
         "summary": "Glosario",
-        "description": "Textos en español de conceptos, estados y métricas (para tooltips).",
+        "description": "Textos en español de conceptos, estados y métricas (para tooltips). «terms» reúne los conceptos del ranking, del avance por ventanas, de la recalibración de β y de la rejilla de umbrales, cada uno con su nombre, su definición y los ids de los conceptos relacionados.",
         "operationId": "glossary_api_glossary_get",
         "responses": {
           "200": {
@@ -1635,7 +1635,7 @@
           "backtest"
         ],
         "summary": "Comparar pares (en segundo plano)",
-        "description": "Crea un trabajo en segundo plano que analiza y simula cada par con su propio capital (formación y validación; nunca la prueba). Consulta el progreso y el resultado en GET /api/jobs/{job_id}: el resultado conserva el orden de la petición y nunca se ordena por PnL. El error de un par (en español) no detiene a los demás.",
+        "description": "Crea un trabajo en segundo plano que analiza y simula cada par con su propio capital (formación y validación; nunca la prueba). Consulta el progreso y el resultado en GET /api/jobs/{job_id}: el resultado conserva el orden de la petición y nunca se ordena por PnL. El error de un par (en español) no detiene a los demás: va en el campo error de su fila. Errores del trabajo (estado «error»; su código está en GET /api/jobs/{job_id} → error.code): ERROR_INTERNO (error inesperado del servidor, sin trazas).",
         "operationId": "compare_api_backtest_compare_post",
         "requestBody": {
           "content": {
@@ -3484,7 +3484,7 @@
           "trabajos"
         ],
         "summary": "Consultar un trabajo",
-        "description": "Estado, progreso y, cuando termina, el resultado o el error (en español, sin trazas). Consulta periódicamente esta ruta para mostrar el progreso.",
+        "description": "Estado, progreso y, cuando termina, el resultado o el error (en español, sin trazas). Consulta periódicamente esta ruta para mostrar el progreso. Un trabajo con estado «error» lleva su código en error.code: los códigos posibles son los «errores del trabajo» que documenta la ruta que lo creó (POST /api/backtest/compare, POST /api/universe/rank, POST /api/universe/rank/replay y POST /api/walkforward). Cualquier trabajo puede terminar también con CARPETA_DATOS_SIN_PERMISOS (el servidor no puede escribir en su carpeta de datos) o ERROR_INTERNO (error inesperado, sin trazas).",
         "operationId": "get_job_api_jobs__job_id__get",
         "parameters": [
           {
@@ -3513,7 +3513,7 @@
             }
           },
           "404": {
-            "description": "Recurso no encontrado",
+            "description": "TRABAJO_NO_ENCONTRADO: el trabajo no existe o se descartó por antigüedad (de los rankings se guardan como mucho los 10 resultados más recientes).",
             "content": {
               "application/json": {
                 "schema": {
@@ -7165,6 +7165,14 @@
             "type": "string",
             "title": "Synthetic Note",
             "description": "Aviso que acompaña a todo dato SINTÉTICO."
+          },
+          "terms": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/GlossaryTermOut"
+            },
+            "type": "object",
+            "title": "Terms",
+            "description": "Conceptos del ranking de un universo, del avance por ventanas (walk-forward), de la recalibración de β y de la rejilla de umbrales, por id estable (p. ej. «avance_por_ventanas»), en el orden en que conviene leerlos."
           }
         },
         "type": "object",
@@ -7179,10 +7187,41 @@
           "execution_convention",
           "dividends_note",
           "yahoo_notice",
-          "synthetic_note"
+          "synthetic_note",
+          "terms"
         ],
         "title": "GlossaryOut",
         "description": "Textos en español para tooltips y explicaciones."
+      },
+      "GlossaryTermOut": {
+        "properties": {
+          "term": {
+            "type": "string",
+            "title": "Term",
+            "description": "Nombre del concepto para mostrar, en español."
+          },
+          "definition": {
+            "type": "string",
+            "title": "Definition",
+            "description": "Definición breve en español: la intuición y lo que el laboratorio hace con el concepto (las fórmulas y los ejemplos numéricos están en la pestaña Aprende)."
+          },
+          "related": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Related",
+            "description": "Ids de otros conceptos de «terms» relacionados con este, para enlazarlos (el enlace va en los dos sentidos)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "term",
+          "definition",
+          "related"
+        ],
+        "title": "GlossaryTermOut",
+        "description": "Concepto del glosario: nombre para mostrar, definición breve y conceptos relacionados."
       },
       "HealthOut": {
         "properties": {
@@ -7569,7 +7608,7 @@
                 "type": "null"
               }
             ],
-            "description": "Error en español {code, message, details} si terminó con error (sin trazas)."
+            "description": "Error en español {code, message, details} si terminó con error (sin trazas). Los códigos posibles son los «errores del trabajo» de la ruta que lo creó (F45)."
           },
           "synthetic": {
             "anyOf": [
@@ -7661,7 +7700,7 @@
                 "type": "null"
               }
             ],
-            "description": "Error en español {code, message, details} si terminó con error (sin trazas)."
+            "description": "Error en español {code, message, details} si terminó con error (sin trazas). Los códigos posibles son los «errores del trabajo» de la ruta que lo creó (F45)."
           },
           "synthetic": {
             "anyOf": [

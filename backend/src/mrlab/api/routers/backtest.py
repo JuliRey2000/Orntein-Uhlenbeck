@@ -78,6 +78,7 @@ from mrlab.api.schemas import (
     TEST_PERIOD_CODES,
     ErrorBody,
     bad_request,
+    job_errors,
 )
 from mrlab.api.state import AppState, get_state
 from mrlab.backtest.metrics import METRIC_HELP, Metrics
@@ -92,6 +93,11 @@ router = APIRouter(tags=["backtest"])
 OK = "Respuesta correcta."
 MIN_COMPARE = 2
 MAX_COMPARE = 10
+
+#: Errores del trabajo de comparación (estado «error»; F45). Los de cada par van en su fila.
+COMPARE_JOB_CODES: dict[str, str] = {
+    "ERROR_INTERNO": "error inesperado del servidor, sin trazas",
+}
 
 COMPARE_NOTE = (
     "Cada par se simula por separado con su propio capital inicial. Las filas siguen el orden de "
@@ -291,7 +297,8 @@ def compare_job(
         "Crea un trabajo en segundo plano que analiza y simula cada par con su propio capital "
         "(formación y validación; nunca la prueba). Consulta el progreso y el resultado en "
         "GET /api/jobs/{job_id}: el resultado conserva el orden de la petición y nunca se ordena "
-        "por PnL. El error de un par (en español) no detiene a los demás."
+        "por PnL. El error de un par (en español) no detiene a los demás: va en el campo error "
+        "de su fila. " + job_errors(COMPARE_JOB_CODES)
     ),
     response_description="Trabajo creado.",
     responses={

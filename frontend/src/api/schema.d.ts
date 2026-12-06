@@ -94,7 +94,7 @@ export interface paths {
         };
         /**
          * Glosario
-         * @description Textos en español de conceptos, estados y métricas (para tooltips).
+         * @description Textos en español de conceptos, estados y métricas (para tooltips). «terms» reúne los conceptos del ranking, del avance por ventanas, de la recalibración de β y de la rejilla de umbrales, cada uno con su nombre, su definición y los ids de los conceptos relacionados.
          */
         get: operations["glossary_api_glossary_get"];
         put?: never;
@@ -376,7 +376,7 @@ export interface paths {
         put?: never;
         /**
          * Comparar pares (en segundo plano)
-         * @description Crea un trabajo en segundo plano que analiza y simula cada par con su propio capital (formación y validación; nunca la prueba). Consulta el progreso y el resultado en GET /api/jobs/{job_id}: el resultado conserva el orden de la petición y nunca se ordena por PnL. El error de un par (en español) no detiene a los demás.
+         * @description Crea un trabajo en segundo plano que analiza y simula cada par con su propio capital (formación y validación; nunca la prueba). Consulta el progreso y el resultado en GET /api/jobs/{job_id}: el resultado conserva el orden de la petición y nunca se ordena por PnL. El error de un par (en español) no detiene a los demás: va en el campo error de su fila. Errores del trabajo (estado «error»; su código está en GET /api/jobs/{job_id} → error.code): ERROR_INTERNO (error inesperado del servidor, sin trazas).
          */
         post: operations["compare_api_backtest_compare_post"];
         delete?: never;
@@ -762,7 +762,7 @@ export interface paths {
         };
         /**
          * Consultar un trabajo
-         * @description Estado, progreso y, cuando termina, el resultado o el error (en español, sin trazas). Consulta periódicamente esta ruta para mostrar el progreso.
+         * @description Estado, progreso y, cuando termina, el resultado o el error (en español, sin trazas). Consulta periódicamente esta ruta para mostrar el progreso. Un trabajo con estado «error» lleva su código en error.code: los códigos posibles son los «errores del trabajo» que documenta la ruta que lo creó (POST /api/backtest/compare, POST /api/universe/rank, POST /api/universe/rank/replay y POST /api/walkforward). Cualquier trabajo puede terminar también con CARPETA_DATOS_SIN_PERMISOS (el servidor no puede escribir en su carpeta de datos) o ERROR_INTERNO (error inesperado, sin trazas).
          */
         get: operations["get_job_api_jobs__job_id__get"];
         put?: never;
@@ -2977,6 +2977,34 @@ export interface components {
              * @description Aviso que acompaña a todo dato SINTÉTICO.
              */
             synthetic_note: string;
+            /**
+             * Terms
+             * @description Conceptos del ranking de un universo, del avance por ventanas (walk-forward), de la recalibración de β y de la rejilla de umbrales, por id estable (p. ej. «avance_por_ventanas»), en el orden en que conviene leerlos.
+             */
+            terms: {
+                [key: string]: components["schemas"]["GlossaryTermOut"];
+            };
+        };
+        /**
+         * GlossaryTermOut
+         * @description Concepto del glosario: nombre para mostrar, definición breve y conceptos relacionados.
+         */
+        GlossaryTermOut: {
+            /**
+             * Term
+             * @description Nombre del concepto para mostrar, en español.
+             */
+            term: string;
+            /**
+             * Definition
+             * @description Definición breve en español: la intuición y lo que el laboratorio hace con el concepto (las fórmulas y los ejemplos numéricos están en la pestaña Aprende).
+             */
+            definition: string;
+            /**
+             * Related
+             * @description Ids de otros conceptos de «terms» relacionados con este, para enlazarlos (el enlace va en los dos sentidos).
+             */
+            related: string[];
         };
         /**
          * HealthOut
@@ -3237,7 +3265,7 @@ export interface components {
              * @description Resultado (solo si está completado), discriminado por su campo «kind», igual al del trabajo: «comparacion» → CompareResult (una fila por par, en el orden de la petición); «ranking» → RankingResult (pares clasificados, descartados y no evaluados, con la familia de la corrección por pruebas múltiples); «avance_por_ventanas» → WalkForwardResult (ventanas de estimación, tramos de evaluación y su agregado). Null mientras no termina, si se canceló o si terminó con error.
              */
             result?: (components["schemas"]["CompareResult"] | components["schemas"]["RankingResult"] | components["schemas"]["WalkForwardResult"]) | null;
-            /** @description Error en español {code, message, details} si terminó con error (sin trazas). */
+            /** @description Error en español {code, message, details} si terminó con error (sin trazas). Los códigos posibles son los «errores del trabajo» de la ruta que lo creó (F45). */
             error?: components["schemas"]["ErrorBody"] | null;
             /**
              * Synthetic
@@ -3292,7 +3320,7 @@ export interface components {
              * @description Fin de la ejecución (UTC).
              */
             finished_at?: string | null;
-            /** @description Error en español {code, message, details} si terminó con error (sin trazas). */
+            /** @description Error en español {code, message, details} si terminó con error (sin trazas). Los códigos posibles son los «errores del trabajo» de la ruta que lo creó (F45). */
             error?: components["schemas"]["ErrorBody"] | null;
             /**
              * Synthetic
@@ -9003,6 +9031,7 @@ export type FamilyExclusion = components['schemas']['FamilyExclusion'];
 export type FamilyTest = components['schemas']['FamilyTest'];
 export type FdrFamily = components['schemas']['FdrFamily'];
 export type GlossaryOut = components['schemas']['GlossaryOut'];
+export type GlossaryTermOut = components['schemas']['GlossaryTermOut'];
 export type HealthOut = components['schemas']['HealthOut'];
 export type HedgeFit = components['schemas']['HedgeFit'];
 export type HistogramOut = components['schemas']['HistogramOut'];
@@ -11934,7 +11963,7 @@ export interface operations {
                     "application/json": components["schemas"]["JobOut"];
                 };
             };
-            /** @description Recurso no encontrado */
+            /** @description TRABAJO_NO_ENCONTRADO: el trabajo no existe o se descartó por antigüedad (de los rankings se guardan como mucho los 10 resultados más recientes). */
             404: {
                 headers: {
                     [name: string]: unknown;

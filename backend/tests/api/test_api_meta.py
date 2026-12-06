@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date
 
 import pytest
@@ -9,6 +10,8 @@ from api_support import FakeYahoo
 from fastapi.testclient import TestClient
 
 from mrlab import DISCLAIMER
+from mrlab.analysis.thresholds import HIGHEST_LABEL, expected_max_normal
+from mrlab.analysis.walkforward import WF_ESTIMATION_OBS, WF_EVALUATION_OBS
 from mrlab.api.main import create_app
 from mrlab.api.routers.meta import HIDDEN, safe_description
 from mrlab.data.presets import PRESET_PAIRS
@@ -16,6 +19,7 @@ from mrlab.data.providers.csv_provider import CSVProvider
 from mrlab.data.proxies import PROXY_SUGGESTIONS
 from mrlab.data.registry import ProviderRegistry
 from mrlab.domain.errors import ProviderError
+from mrlab.strategy.params import BetaRecalibration
 
 SECRET = "sk-test-0123456789abcdef"
 ENV_SECRET = "env-secreto-9876543210"
@@ -180,6 +184,84 @@ def test_glossary_has_spanish_texts(client):
     assert body["metric_help"]
     assert "t+1" in body["execution_convention"]
     assert "SINTÉTICOS" in body["synthetic_note"]
+
+
+# --------------------------------------------------------------------------- glosario (fase 4)
+
+#: Conceptos nuevos de la fase 4 (decisión H23), en el orden del glosario.
+PHASE4_TERM_IDS = [
+    "ranking_universo",
+    "puntaje_compuesto",
+    "familia_fdr_universo",
+    "avance_por_ventanas",
+    "walk_forward",
+    "ventana_estimacion",
+    "tramo_evaluacion",
+    "fin_de_ventana",
+    "beta_recalibrado",
+    "rebalanceo",
+    "rejilla_umbrales",
+    "sesgo_seleccion_rejilla",
+    "procedencia_umbrales",
+    "validacion_optimista",
+]
+#: Vocabulario promocional prohibido (sección 17 y F.4), en cualquier forma.
+PROMOTIONAL = re.compile(
+    r"rentable|ganador|garantizad|óptim|optim[oa]|oportunidad|mejores|recomendad", re.IGNORECASE
+)
+
+
+def test_glossary_has_the_phase4_terms_with_spanish_definitions(client):
+    terms = client.get("/api/glossary").json()["terms"]
+    assert list(terms) == PHASE4_TERM_IDS
+    for key, entry in terms.items():
+        assert set(entry) == {"term", "definition", "related"}, key
+        assert entry["term"].strip() and entry["definition"].strip(), key
+        assert entry["definition"].endswith("."), key
+        assert not PROMOTIONAL.search(entry["term"] + " " + entry["definition"]), key
+        assert entry["related"] and key not in entry["related"], key
+        assert len(set(entry["related"])) == len(entry["related"]), key
+
+
+def test_glossary_terms_are_linked_both_ways(client):
+    terms = client.get("/api/glossary").json()["terms"]
+    for key, entry in terms.items():
+        for other in entry["related"]:
+            assert other in terms, (key, other)
+            assert key in terms[other]["related"], (key, other)
+    # «Avance por ventanas» y «walk-forward» se remiten el uno al otro (F.4).
+    assert terms["walk_forward"]["related"] == ["avance_por_ventanas"]
+    assert "«avance por ventanas»" in terms["walk_forward"]["definition"]
+    assert "walk-forward" in terms["avance_por_ventanas"]["definition"]
+
+
+def test_glossary_terms_say_what_the_laboratory_does(client):
+    terms = {k: v["definition"] for k, v in client.get("/api/glossary").json()["terms"].items()}
+    # El orden del ranking no es una recomendación y no mira el periodo de prueba.
+    for key in ("ranking_universo", "puntaje_compuesto"):
+        assert "no es una recomendación" in terms[key], key
+    assert "periodo de prueba" in terms["ranking_universo"]
+    assert "PnL" in terms["puntaje_compuesto"]
+    assert "m = 2" in terms["familia_fdr_universo"]
+    # Ventanas fijas del avance; el tramo no es la prueba (H17).
+    for number in (str(WF_ESTIMATION_OBS), str(WF_EVALUATION_OBS)):
+        assert number in terms["avance_por_ventanas"], number
+    assert str(WF_ESTIMATION_OBS) in terms["ventana_estimacion"]
+    assert "«prueba»" in terms["tramo_evaluacion"] and "estudio" in terms["tramo_evaluacion"]
+    # Recalibración: valores por defecto del modelo y «no es un único OU».
+    recal = BetaRecalibration()
+    assert f"cada {recal.every} sesiones" in terms["beta_recalibrado"]
+    assert f"{recal.window} observaciones" in terms["beta_recalibrado"]
+    assert "no es un único proceso OU" in terms["beta_recalibrado"]
+    assert "costes" in terms["rebalanceo"]
+    # Rejilla: el nombre de la celda del mayor valor y E[máx de K normales] con K = 20.
+    assert f"«{HIGHEST_LABEL}»" in terms["rejilla_umbrales"]
+    assert expected_max_normal(20) == pytest.approx(1.8675, abs=1e-4)
+    assert "E[máx de K normales]" in terms["sesgo_seleccion_rejilla"]
+    assert "K = 20, E[máx] ≈ 1,87" in terms["sesgo_seleccion_rejilla"]
+    assert "par en el que se" in terms["procedencia_umbrales"]
+    for key in ("sesgo_seleccion_rejilla", "validacion_optimista"):
+        assert "prueba de un estudio" in terms[key], key
 
 
 # --------------------------------------------------------------------------- CORS
