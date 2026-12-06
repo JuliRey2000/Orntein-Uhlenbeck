@@ -318,3 +318,87 @@ export function figuraHistograma(seg: Pick<BacktestSegmentOut, 'trades'>): Figur
     },
   };
 }
+
+/**
+ * β vigente cada día con la recalibración (C.4): escalones (cambia el día siguiente a cada
+ * recalibración, columna diaria `beta`) y una línea horizontal discontinua en el β fijo de la
+ * formación. Un solo eje.
+ */
+export function figuraBetaTramos(
+  seg: Pick<BacktestSegmentOut, 'daily'>,
+  betaFijo: number | null | undefined,
+): Figura {
+  const x = fechasDe(seg);
+  const beta = columnaNumerica(seg.daily, 'beta');
+  const tramo = columnaNumerica(seg.daily, 'tramo');
+  const datos: Data[] = [
+    {
+      type: 'scatter',
+      mode: 'lines',
+      x,
+      y: beta,
+      name: 'β recalibrado (por tramos)',
+      line: { color: COLORES_SERIES[1], width: 2, shape: 'hv' },
+      customdata: tramo.map((k) => (k === null ? '—' : String(k))),
+      hovertemplate: 'β = %{y:.4f}<br>tramo %{customdata}<extra>β recalibrado</extra>',
+      connectgaps: false,
+    },
+  ];
+  const conFijo = typeof betaFijo === 'number' && Number.isFinite(betaFijo);
+  return {
+    datos,
+    layout: {
+      showlegend: false,
+      shapes: conFijo
+        ? [lineaHorizontal(betaFijo, { color: COLORES_SERIES[0], trazo: 'dash' })]
+        : [],
+      annotations: conFijo
+        ? [
+            etiquetaLinea(
+              betaFijo,
+              `β fijo de formación ${formatNumber(betaFijo, 4)}`,
+              COLORES_SERIES[0],
+            ),
+          ]
+        : [],
+    },
+  };
+}
+
+/**
+ * Capital neto de la validación con β fijo y con β recalibrado (C.4): dos curvas de colores
+ * `COLORES_SERIES[0]` y `[1]` y la línea del capital inicial.
+ */
+export function figuraCapitalComparada(
+  fijo: Pick<BacktestSegmentOut, 'daily'>,
+  recalibrado: Pick<BacktestSegmentOut, 'daily'>,
+  capitalInicial: number,
+): Figura {
+  return {
+    datos: [
+      trazaLinea({
+        x: fechasDe(fijo),
+        y: columnaNumerica(fijo.daily, 'equity'),
+        nombre: 'β fijo de formación',
+        color: COLORES_SERIES[0],
+        formatoY: ',.2f',
+      }),
+      trazaLinea({
+        x: fechasDe(recalibrado),
+        y: columnaNumerica(recalibrado.daily, 'equity'),
+        nombre: 'β recalibrado',
+        color: COLORES_SERIES[1],
+        trazo: 'dash',
+        formatoY: ',.2f',
+      }),
+    ],
+    layout: {
+      showlegend: true,
+      legend: LEYENDA_ABAJO,
+      shapes: [
+        lineaHorizontal(capitalInicial, { color: COLORES.referencia, trazo: 'dot', ancho: 1 }),
+      ],
+      annotations: [etiquetaLinea(capitalInicial, 'Capital inicial')],
+    },
+  };
+}

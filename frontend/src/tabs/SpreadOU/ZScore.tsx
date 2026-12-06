@@ -156,11 +156,15 @@ export function ZScore({
           }
         />
       )}
-      <p className="text-xs text-tinta-suave">
-        Los umbrales de entrada, salida y stop en z se fijan en «5. Estrategia» (y, en la fase 4, se
-        elegirán solo con la validación). Esta versión usa únicamente la z con μ y σ_eq fijos: una z
-        «móvil», con media y desviación de una ventana que se desplaza, cambiaría de escala con el
-        tiempo y la API del análisis no la calcula, así que no se muestra.
+      <p className="text-xs text-tinta-suave" data-testid="zscore-nota-umbrales">
+        Los umbrales de entrada, salida y stop en z se fijan en «5. Estrategia». Allí, la sección
+        «Ajuste de umbrales (validación)» compara varias combinaciones solo en la validación (nunca
+        en la prueba), no cambia la estrategia por sí sola y deja registrada la procedencia de los
+        umbrales que elijas. Esta z usa el β fijo de la formación y μ y σ_eq fijos: con β
+        recalibrado (opción de «5. Estrategia»), el backtest calcula una z por tramos, con μ_k y
+        σ_eq,k de cada tramo, que no se dibuja aquí. Una z «móvil», con media y desviación de una
+        ventana que se desplaza, cambiaría de escala con el tiempo y la API del análisis no la
+        calcula, así que tampoco se muestra.
       </p>
     </Seccion>
   );

@@ -41,6 +41,12 @@ export function HedgeRatio({
             resto debería oscilar alrededor de un nivel en lugar de deambular. α y β se estiman{' '}
             <strong>solo con la formación</strong> y quedan fijos en validación y prueba.
           </p>
+          <p data-testid="nota-recalibracion">
+            Opcionalmente, en «5. Estrategia», β puede recalibrarse en el backtest (validación y
+            prueba de un estudio) con una ventana móvil de datos pasados. Aquí β es siempre el de la
+            formación: la vida media, las bandas y σ_eq de esta pestaña se refieren a este spread
+            con β fijo.
+          </p>
           <Formula
             bloque
             tex={hedge?.spread_type === 'precio' ? FORMULA_PRECIO : FORMULA_LOG}

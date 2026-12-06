@@ -1,0 +1,164 @@
+import type { BacktestOut, WalkForwardWindowOut } from '@/api';
+
+import {
+  cambiaDireccion,
+  claveParCompleta,
+  configConBeta,
+  filasComparacion,
+  resumenTramos,
+  textoOpero,
+  textoVidaMedia,
+} from './fase4';
+import betaFijo from './fixtures/backtest-beta-fijo.json';
+import betaRecalibrado from './fixtures/backtest-beta-recalibrado.json';
+import {
+  contarVentanas,
+  MINIMO_AVANCE,
+  NOTA_RANGO_AVANCE,
+  textoNoEsUnUnicoOU,
+  textoPotenciaAvance,
+  textoPotenciaTramos,
+  textoSeleccionRanking,
+} from './textos';
+
+const FIJO = (betaFijo as unknown as BacktestOut).segments!.validacion!;
+const RECAL = (betaRecalibrado as unknown as BacktestOut).segments!.validacion!;
+
+function ventana(p: Partial<WalkForwardWindowOut>): WalkForwardWindowOut {
+  return {
+    k: 1,
+    estimation_label: 'Ventana de estimación 1',
+    evaluation_label: 'Tramo de evaluación 1',
+    estimation_start: '2018-01-01',
+    estimation_end: '2019-12-31',
+    evaluation_start: '2020-01-01',
+    evaluation_end: '2020-06-30',
+    n_estimation: 504,
+    n_evaluation: 126,
+    status: 'evidencia',
+    status_label: '✅ Evidencia',
+    illustrative: false,
+    traded: true,
+    ou_valid: true,
+    half_life: 7.1,
+    n_trades: 3,
+    n_end_of_window_exits: 0,
+    gross_pnl: 0,
+    total_costs: 0,
+    net_pnl: 0,
+    insufficient_sample: true,
+    ...p,
+  };
+}
+
+describe('aritmética de las ventanas (B.1)', () => {
+  it('K = ⌊(n − E)/V⌋ y r = (n − E) mod V, con los ejemplos de la especificación', () => {
+    expect(contarVentanas(1200)).toEqual({ ventanas: 5, sinUsar: 66 });
+    expect(contarVentanas(2320)).toEqual({ ventanas: 14, sinUsar: 52 });
+    expect(contarVentanas(960)).toEqual({ ventanas: 3, sinUsar: 78 });
+    expect(contarVentanas(630)).toEqual({ ventanas: 1, sinUsar: 0 });
+    expect(contarVentanas(629)).toBeNull();
+    expect(MINIMO_AVANCE).toBe(630);
+  });
+});
+
+describe('textos obligatorios: los mismos que el servidor', () => {
+  it('potencia con 504 observaciones (B.5) y rango', () => {
+    expect(textoPotenciaAvance(720)).toBe(
+      'Cada ventana estima con 504 observaciones, frente a 720 de la formación completa: la prueba de Engle–Granger (y la validez del OU, que es la misma prueba, O7) tiene menos potencia. Más ventanas de un par cointegrado de verdad saldrán «sin operar», y esto no prueba que la relación se haya roto.',
+    );
+    expect(NOTA_RANGO_AVANCE).toBe(
+      'Las ventanas recorren solo formación y validación; el periodo de prueba sigue reservado.',
+    );
+  });
+
+  it('C.5: «no es un único OU» y la potencia de un tramo', () => {
+    expect(textoNoEsUnUnicoOU(21)).toContain('cada 21 días: X_t = f(y_t) − α_k − β_k·f(x_t).');
+    expect(textoPotenciaTramos(252)).toMatch(
+      /^Potencia\. Cada tramo se estima con 252 observaciones/,
+    );
+  });
+
+  it('nota de selección (H28) idéntica a la del servidor', () => {
+    const servidor = (betaFijo as unknown as BacktestOut).notes?.[0];
+    expect(textoSeleccionRanking(91)).toBe(servidor);
+  });
+});
+
+describe('ventanas del avance', () => {
+  it('la vida media solo con el OU válido; si no, la razón', () => {
+    expect(textoVidaMedia(ventana({}))).toBe('7,1 días de negociación');
+    expect(textoVidaMedia(ventana({ ou_valid: false, half_life: null }))).toBe('— (OU no válido)');
+    // Aunque llegara un número, sin OU válido no se muestra (§17).
+    expect(textoVidaMedia(ventana({ ou_valid: false, half_life: 9 }))).toBe('— (OU no válido)');
+  });
+
+  it('«Sin operar» con la causa en español', () => {
+    expect(textoOpero(ventana({}))).toBe('Sí');
+    expect(textoOpero(ventana({ traded: false, not_traded_code: 'OU_NO_VALIDO' }))).toBe(
+      'Sin operar: El ajuste OU no es válido (sin vida media ni bandas)',
+    );
+  });
+
+  it('marca el cambio de dependiente respecto a la ventana anterior', () => {
+    const vs = [
+      ventana({ k: 1, dependent: 'B' }),
+      ventana({ k: 2, dependent: 'A' }),
+      ventana({ k: 3, dependent: 'A' }),
+    ];
+    expect(vs.map((_, i) => cambiaDireccion(vs, i))).toEqual([false, true, false]);
+  });
+
+  it('la clave del par incluye ejecutables e instantáneas', () => {
+    const base = {
+      a: { provider: 'synthetic', symbol: 'X', snapshot_id: 's1' },
+      b: { provider: 'synthetic', symbol: 'Y', snapshot_id: 's2' },
+      execA: null,
+      execB: null,
+    };
+    expect(claveParCompleta(base)).not.toBe(
+      claveParCompleta({ ...base, a: { ...base.a, snapshot_id: 's3' } }),
+    );
+  });
+});
+
+describe('comparación de β (C.4)', () => {
+  it('configConBeta: quita o pone la recalibración y nunca pide la prueba', () => {
+    const base = {
+      pair: {
+        a: { provider: 'synthetic', symbol: 'X' },
+        b: { provider: 'synthetic', symbol: 'Y' },
+      },
+      strategy: { entry_z: 1.5 },
+      include_test: false,
+    };
+    expect(configConBeta(base, null).strategy).toEqual({ entry_z: 1.5, beta_recalibration: null });
+    expect(configConBeta(base, { window: 252, every: 21 }).strategy).toEqual({
+      entry_z: 1.5,
+      beta_recalibration: { window: 252, every: 21 },
+    });
+    expect(configConBeta(base, null).include_test).toBe(false);
+  });
+
+  it('filas: rebalanceos y su coste aparte, y diferencia recalibrado − fijo', () => {
+    const filas = filasComparacion(FIJO.metrics!, RECAL.metrics!, RECAL.rebalancing!, 'USD');
+    const fila = (clave: string) => filas.find((f) => f.clave === clave)!;
+    expect(fila('rebalanceos')).toMatchObject({
+      fijo: '0 (β fijo)',
+      recalibrado: '2',
+      diferencia: '+2',
+    });
+    expect(fila('coste-rebalanceos').recalibrado).toBe('0,08 USD');
+    expect(fila('sharpe').diferencia).toBe('+0,22');
+    expect(fila('operaciones').diferencia).toBe('+1');
+    expect(filas.map((f) => f.metrica).join(' ')).not.toMatch(/mejor|óptim/i);
+  });
+
+  it('resumen de tramos: válidos y con ADF que rechaza', () => {
+    expect(resumenTramos(RECAL.rebalancing!.segments)).toEqual({
+      total: 15,
+      validos: 15,
+      adfRechaza: 15,
+    });
+  });
+});

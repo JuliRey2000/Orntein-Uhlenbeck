@@ -5,8 +5,8 @@
  */
 import { useMemo } from 'react';
 
-import type { BacktestSegmentOut, Event, Trade } from '@/api';
-import { Aviso, Grafico, ListaAvisos, TablaDatos, Tarjeta } from '@/components';
+import type { BacktestSegmentOut, Event, RebalanceSummary, Trade } from '@/api';
+import { Aviso, Dato, Grafico, ListaAvisos, ListaDatos, TablaDatos, Tarjeta } from '@/components';
 import { ETIQUETAS_LADO, ETIQUETAS_MOTIVO_SALIDA } from '@/lib/estados';
 import {
   formatEntero,
@@ -27,6 +27,7 @@ import {
   figuraPnl,
   figuraZ,
 } from './graficos';
+import { textoBetaSegmento } from './fase4';
 import { Metricas } from './Metricas';
 import { columnaNumerica, columnaTexto, drawdown, etiquetaEvento } from './utilidades';
 
@@ -90,9 +91,7 @@ export function VistaSegmento({
           ? ' · dentro de muestra (ilustrativo)'
           : ' · fuera de la muestra de estimación'}
         {seg.max_holding_bars ? ` · tiempo máximo ${formatEntero(seg.max_holding_bars)} obs.` : ''}
-        {seg.beta !== null && seg.beta !== undefined
-          ? ` · β = ${formatNumber(seg.beta, { decimales: 4, minDecimales: 2 })} (fijo de formación)`
-          : ''}
+        <span data-testid={`${idBase}-beta`}>{textoBetaSegmento(seg)}</span>
         {` · A = ${pierna('y')}, B = ${pierna('x')}`}
       </p>
       {seg.error && (
@@ -203,6 +202,10 @@ export function VistaSegmento({
         </div>
       )}
 
+      {seg.rebalancing && (
+        <RebalanceosSegmento rebalanceo={seg.rebalancing} moneda={moneda} idBase={idBase} />
+      )}
+
       <Tarjeta titulo="Operaciones">
         <TablaOperaciones trades={seg.trades ?? []} moneda={moneda} nombre={nombre} />
       </Tarjeta>
@@ -210,6 +213,58 @@ export function VistaSegmento({
         <TablaEventos eventos={seg.events ?? []} nombre={nombre} />
       </Tarjeta>
     </div>
+  );
+}
+
+/** Rebalanceos de β del segmento (solo con β recalibrado) y su coste, separados (C.3). */
+function RebalanceosSegmento({
+  rebalanceo,
+  moneda,
+  idBase,
+}: {
+  rebalanceo: RebalanceSummary;
+  moneda: string | null;
+  idBase: string;
+}) {
+  const validos = rebalanceo.segments.filter((t) => t.valid).length;
+  const adf = rebalanceo.segments.filter((t) => t.adf_rejects === true).length;
+  const total = rebalanceo.segments.length;
+  return (
+    <Tarjeta titulo="Rebalanceos de β (β recalibrado)">
+      <div className="space-y-2" data-testid={`${idBase}-rebalanceos`}>
+        <p className="text-sm text-tinta-suave">
+          Con una posición abierta, el primer día de cada tramo nuevo se ajusta la pierna x al β del
+          tramo y se paga comisión y slippage. Esos costes ya están en los costes totales y en el
+          PnL neto; aquí se muestran aparte.
+        </p>
+        <ListaDatos>
+          <Dato
+            etiqueta="Rebalanceos"
+            valor={
+              <span data-testid={`${idBase}-rebalanceos-numero`}>
+                {formatEntero(rebalanceo.n_rebalances)}
+              </span>
+            }
+          />
+          <Dato etiqueta="Comisión" valor={formatMoneda(rebalanceo.rebalance_commission, moneda)} />
+          <Dato etiqueta="Slippage" valor={formatMoneda(rebalanceo.rebalance_slippage, moneda)} />
+          <Dato
+            etiqueta="Coste de los rebalanceos"
+            valor={
+              <span data-testid={`${idBase}-rebalanceos-coste`}>
+                {formatMoneda(rebalanceo.rebalance_costs, moneda)}
+              </span>
+            }
+          />
+        </ListaDatos>
+        <p className="text-sm">
+          Tramos válidos (0 &lt; b̂ &lt; 1): {formatEntero(validos)} de {formatEntero(total)}; tramos
+          en los que el ADF rechaza (informativo, baja potencia): {formatEntero(adf)} de{' '}
+          {formatEntero(total)}. La serie completa no es un único OU: cada tramo tiene su μ_k,
+          σ_eq,k y λ_k.
+        </p>
+      </div>
+    </Tarjeta>
   );
 }
 
@@ -237,8 +292,9 @@ function TablaOperaciones({
     <div className="space-y-2">
       <p className="text-xs text-tinta-suave">
         Señal = cierre de t; ejecución = cierre de t+1. «Condiciones activas» lista todas las
-        condiciones de salida que se cumplían en la señal; se aplica la de mayor prioridad (stop
-        monetario &gt; stop en z &gt; tiempo máximo &gt; salida normal).
+        condiciones de salida que se cumplían en la señal; se aplica la de mayor prioridad (salida
+        forzada &gt; stop monetario &gt; stop en z &gt; recalibración de β &gt; fin de ventana &gt;
+        tiempo máximo &gt; salida normal).
       </p>
       <TablaDatos
         titulo={`Operaciones del segmento de ${nombre}`}

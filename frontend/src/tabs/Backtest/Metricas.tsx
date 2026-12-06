@@ -142,7 +142,7 @@ export function Metricas({
             ayuda={a('n_open_at_end')}
           />
           <Dato
-            etiqueta="% ganadoras"
+            etiqueta="% con resultado positivo"
             valor={
               m.win_rate === null || m.win_rate === undefined
                 ? 'no aplica'
