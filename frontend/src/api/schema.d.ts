@@ -385,6 +385,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/backtest/thresholds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rejilla de umbrales (solo validación)
+         * @description Simula la estrategia en la VALIDACIÓN con cada combinación de umbrales de entrada, salida y stop (por defecto 5 × 4 con el stop actual; como mucho 192 combinaciones), con los parámetros estimados en formación. La prueba nunca se simula: include_test = true responde 400. Devuelve las celdas en el orden de la rejilla con sus métricas de validación, K (combinaciones evaluadas), la celda con el «mayor Sharpe de validación en la rejilla» entre las que tienen al menos 10 operaciones y el máximo esperado por azar con K combinaciones: elegir el mayor de K resultados sobreajusta a la validación. Nunca aplica nada: la configuración no cambia, y usar unos umbrales es una decisión del usuario que se registra como procedencia (threshold_tuning). Si la estrategia está bloqueada para el par (p. ej. OU no válido), responde 200 con strategy_allowed = false, las causas en blocking_causes y sin celdas. Un estudio del mismo par con la prueba pendiente en estas fechas responde 400 (PERIODO_DE_PRUEBA_RESERVADO).
+         */
+        post: operations["thresholds_api_backtest_thresholds_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/universe/rank": {
         parameters: {
             query?: never;
@@ -563,7 +583,7 @@ export interface paths {
         get?: never;
         /**
          * Cambiar parámetros de un estudio
-         * @description Cambia parámetros de la estrategia, de los costes o del análisis (solo los campos enviados; los demás conservan su valor). Los datos del par, las instantáneas y la división no cambian. Cada cambio queda registrado. Si la prueba ya se ejecutó, cualquier cambio marca el estudio como «prueba contaminada» de forma PERMANENTE (también en las exportaciones), aunque después se vuelva a la configuración original.
+         * @description Cambia parámetros de la estrategia, de los costes o del análisis (solo los campos enviados; los demás conservan su valor). Los datos del par, las instantáneas y la división no cambian. Cada cambio queda registrado. Si la prueba ya se ejecutó, cualquier cambio de parámetros marca el estudio como «prueba contaminada» de forma PERMANENTE (también en las exportaciones), aunque después se vuelva a la configuración original. threshold_tuning sustituye la procedencia de los umbrales (null la borra; si no se envía, se conserva): por sí sola no es un cambio de parámetros, no contamina la prueba y se anota en el historial como «procedencia de los umbrales actualizada».
          */
         put: operations["update_study_api_studies__study_id__config_put"];
         post?: never;
@@ -6527,7 +6547,8 @@ export interface components {
         };
         /**
          * StudyUpdate
-         * @description Cambios de parámetros (los datos del par y la división no cambian).
+         * @description Cambios de parámetros (los datos del par y la división no cambian) y, opcionalmente, la
+         *     procedencia de los umbrales.
          * @example {
          *       "strategy": {
          *         "entry_z": 2.5
@@ -6541,6 +6562,8 @@ export interface components {
             costs?: components["schemas"]["CostsPatch"] | null;
             /** @description Cambios del análisis. */
             analysis?: components["schemas"]["AnalysisPatch"] | null;
+            /** @description Procedencia de los umbrales: el registro de la rejilla de validación (decisiones H28 y H33). Si se envía, SUSTITUYE el registro guardado; con null explícito se borra; si no se envía, se conserva. Por sí solo no es un cambio de parámetros: no forma parte del hash, no contamina la prueba y queda en el historial como «procedencia de los umbrales actualizada». Los umbrales que lo acompañen (strategy.entry_z, exit_z, stop_z) cuentan como siempre: después de ver la prueba, la contaminan. */
+            threshold_tuning?: components["schemas"]["ThresholdTuningRecord"] | null;
         };
         /**
          * SymbolErrorOut
@@ -6886,6 +6909,348 @@ export interface components {
             stop_z: number;
         };
         /**
+         * ThresholdGrid
+         * @description Valores de la rejilla de umbrales (en z). Cada lista se recorre en el orden enviado.
+         */
+        ThresholdGrid: {
+            /**
+             * Entry Values
+             * @description Valores de entrada |z| (de 1 a 8, finitos, mayores que 0 y sin duplicados); por defecto 1,5; 1,75; 2; 2,25; 2,5
+             */
+            entry_values?: number[];
+            /**
+             * Exit Values
+             * @description Valores de salida |z| (de 1 a 6, finitos, mayores o iguales que 0 y sin duplicados); por defecto 0; 0,25; 0,5; 0,75
+             */
+            exit_values?: number[];
+            /**
+             * Stop Values
+             * @description Valores del stop en z (de 1 a 4, finitos, mayores que 0 y sin duplicados); null = el stop actual de la estrategia
+             */
+            stop_values?: number[] | null;
+        };
+        /**
+         * ThresholdGridCell
+         * @description Una combinación de la rejilla con sus métricas de VALIDACIÓN (o el motivo de la omisión).
+         */
+        ThresholdGridCell: {
+            /**
+             * Index
+             * @description Posición en el orden de la rejilla (desde 0)
+             */
+            index: number;
+            /**
+             * Entry Z
+             * @description Umbral de entrada |z|
+             */
+            entry_z: number;
+            /**
+             * Exit Z
+             * @description Umbral de salida |z|
+             */
+            exit_z: number;
+            /**
+             * Stop Z
+             * @description Stop en z
+             */
+            stop_z: number;
+            /**
+             * Is Current
+             * @description True si son los umbrales actuales de la estrategia
+             * @default false
+             */
+            is_current?: boolean;
+            /**
+             * Omitted Code
+             * @description Código de la omisión (UMBRALES_INCONSISTENTES o SIMULACION_NO_POSIBLE)
+             */
+            omitted_code?: string | null;
+            /**
+             * Omitted Reason
+             * @description Por qué no se evaluó, en español
+             */
+            omitted_reason?: string | null;
+            /**
+             * N Trades
+             * @description Operaciones cerradas en la validación
+             */
+            n_trades?: number | null;
+            /**
+             * Sharpe
+             * @description Sharpe neto anualizado de la validación
+             */
+            sharpe?: number | null;
+            /**
+             * Net Pnl
+             * @description PnL neto de la validación
+             */
+            net_pnl?: number | null;
+            /**
+             * Max Drawdown
+             * @description Drawdown máximo de la validación
+             */
+            max_drawdown?: number | null;
+            /**
+             * Total Costs
+             * @description Costes totales de la validación
+             */
+            total_costs?: number | null;
+            /**
+             * Insufficient Sample
+             * @description True con menos de 10 operaciones cerradas («n < 10»)
+             */
+            insufficient_sample?: boolean | null;
+        };
+        /**
+         * ThresholdGridRequest
+         * @description Rejilla de umbrales sobre la validación de un par (sección D.1): la configuración y los
+         *     valores de entrada, salida y stop que se combinan (como mucho 192 combinaciones).
+         * @example {
+         *       "config": {
+         *         "pair": {
+         *           "a": {
+         *             "end": "2021-12-31",
+         *             "provider": "yahoo",
+         *             "start": "2016-01-04",
+         *             "symbol": "KO"
+         *           },
+         *           "b": {
+         *             "end": "2021-12-31",
+         *             "provider": "yahoo",
+         *             "start": "2016-01-04",
+         *             "symbol": "PEP"
+         *           }
+         *         },
+         *         "strategy": {
+         *           "entry_z": 2,
+         *           "exit_z": 0.5,
+         *           "stop_z": 3.5
+         *         }
+         *       },
+         *       "entry_values": [
+         *         1.5,
+         *         1.75,
+         *         2,
+         *         2.25,
+         *         2.5
+         *       ],
+         *       "exit_values": [
+         *         0,
+         *         0.25,
+         *         0.5,
+         *         0.75
+         *       ]
+         *     }
+         */
+        ThresholdGridRequest: {
+            /** @description Configuración del par: la misma que en POST /api/backtest. include_test debe ser false y la división debe tener validación: la rejilla simula solo la validación, nunca la prueba. Sus umbrales (strategy.entry_z, exit_z y stop_z) son los «actuales»: el desempate del mayor Sharpe se inclina hacia ellos. */
+            config: components["schemas"]["RunConfigIn"];
+            /**
+             * Entry Values
+             * @description Valores de entrada |z|, en el orden en que se recorren: de 1 a 8, finitos, mayores que 0 y sin duplicados. Por defecto 1,5; 1,75; 2; 2,25; 2,5.
+             */
+            entry_values?: number[];
+            /**
+             * Exit Values
+             * @description Valores de salida |z|: de 1 a 6, finitos, mayores o iguales que 0 y sin duplicados. Por defecto 0; 0,25; 0,5; 0,75.
+             */
+            exit_values?: number[];
+            /**
+             * Stop Values
+             * @description Valores del stop en z: de 1 a 4, finitos, mayores que 0 y sin duplicados. Null (por defecto) = el stop actual de la estrategia. Como mucho 192 combinaciones (8 × 6 × 4).
+             */
+            stop_values?: number[] | null;
+        };
+        /**
+         * ThresholdGridResult
+         * @description Rejilla de umbrales sobre la VALIDACIÓN de un par (sección D.1, decisión H20). Solo
+         *     propone: nunca cambia la estrategia. Con la estrategia bloqueada, ``strategy_allowed`` es
+         *     false, ``blocking_causes`` dice por qué y ``cells`` está vacía.
+         */
+        ThresholdGridResult: {
+            /**
+             * Disclaimer
+             * @description Aviso educativo obligatorio.
+             * @default Herramienta educativa. No constituye asesoría de inversión. Resultados históricos y simulados no garantizan resultados futuros.
+             */
+            disclaimer?: string;
+            /**
+             * Synthetic
+             * @description True si algún dato usado es SINTÉTICO.
+             * @default false
+             */
+            synthetic?: boolean;
+            /** @description HISTORICO o SINTETICO. */
+            data_origin: components["schemas"]["DataOrigin"];
+            /** @description Configuración evaluada y fijada (instantáneas, división congelada, semillas y hash), sin la prueba y SIN cambios: la rejilla nunca aplica unos umbrales. Su config_hash es el evaluated_config_hash del registro de procedencia. */
+            config: components["schemas"]["RunConfig"];
+            /**
+             * Symbol A
+             * @description Símbolo de la serie A.
+             */
+            symbol_a: string;
+            /**
+             * Symbol B
+             * @description Símbolo de la serie B.
+             */
+            symbol_b: string;
+            /**
+             * Exec Symbol A
+             * @description Instrumento ejecutable de A (proxy); null = se opera la propia serie.
+             */
+            exec_symbol_a?: string | null;
+            /**
+             * Exec Symbol B
+             * @description Instrumento ejecutable de B (proxy); null = se opera la propia serie.
+             */
+            exec_symbol_b?: string | null;
+            /** @description Estado del par (el mismo que en /pairs/analyze). */
+            status: components["schemas"]["PairStatus"];
+            /**
+             * Status Label
+             * @description Etiqueta del estado en español.
+             */
+            status_label: string;
+            /**
+             * Illustrative Only
+             * @description True si el resultado es solo ilustrativo.
+             */
+            illustrative_only: boolean;
+            /**
+             * Illustrative Banner
+             * @description Banner «solo ilustrativo».
+             */
+            illustrative_banner?: string | null;
+            /**
+             * Strategy Allowed
+             * @description False si la estrategia está bloqueada para el par (p. ej. OU no válido o índice sin proxy ejecutable): entonces la rejilla no se calcula y cells está vacía.
+             */
+            strategy_allowed: boolean;
+            /**
+             * Blocking Causes
+             * @description Por qué no se simula la estrategia (código y texto, las mismas causas que explica blocked_reason en POST /api/backtest). Vacía si la estrategia está permitida.
+             */
+            blocking_causes?: components["schemas"]["Cause"][];
+            /** @description Rejilla evaluada: los valores en el orden enviado (null en stop_values = el stop actual de la estrategia). */
+            grid: components["schemas"]["ThresholdGrid"];
+            /**
+             * Cells
+             * @description Una celda por combinación, en el orden de la rejilla (entrada → salida → stop). Las que no cumplen salida < entrada < stop se omiten (omitted_code = UMBRALES_INCONSISTENTES) y no cuentan en K; las métricas son de la VALIDACIÓN.
+             */
+            cells?: components["schemas"]["ThresholdGridCell"][];
+            /**
+             * K Total
+             * @description Combinaciones de la rejilla (evaluadas u omitidas).
+             */
+            k_total: number;
+            /**
+             * K Evaluated
+             * @description K: combinaciones evaluadas (simuladas en la validación); 0 si está bloqueada.
+             */
+            k_evaluated: number;
+            /** @description Umbrales actuales de la estrategia evaluada. */
+            current: components["schemas"]["ThresholdCell"];
+            /**
+             * Current Index
+             * @description Índice de la celda de los umbrales actuales; null si no están en la rejilla.
+             */
+            current_index?: number | null;
+            /**
+             * Highest Index
+             * @description Índice de la celda con el mayor Sharpe de validación entre las que tienen al menos 10 operaciones cerradas; desempate por la menor distancia |Δentrada| + |Δsalida| + |Δstop| a los umbrales actuales y, a igual distancia, la primera en el orden de la rejilla. Null si ninguna celda llega a 10 operaciones. Es una propuesta, no un umbral «correcto».
+             */
+            highest_index?: number | null;
+            /**
+             * Highest Label
+             * @description Nombre de la celda de highest_index (nunca «óptima»).
+             * @default mayor Sharpe de validación en la rejilla
+             */
+            highest_label?: string;
+            /**
+             * Insufficient Label
+             * @description Marca de las celdas con menos de 10 operaciones (muestra insuficiente).
+             * @default n < 10
+             */
+            insufficient_label?: string;
+            /**
+             * Min Trades
+             * @description Operaciones cerradas mínimas para que una celda pueda ser highest_index.
+             * @default 10
+             */
+            min_trades?: number;
+            /**
+             * Sharpe Se
+             * @description Error estándar aproximado del Sharpe anualizado: 1/√(años de validación) (MATEMATICAS §16.3).
+             */
+            sharpe_se?: number | null;
+            /**
+             * Expected Max K
+             * @description E[máximo de K normales estándar independientes] (expected_max_normal(K); ≈ 1,87 con K = 20).
+             */
+            expected_max_k?: number | null;
+            /**
+             * Expected Max Null
+             * @description Máximo del Sharpe esperado por azar si las K combinaciones fueran independientes: expected_max_k · sharpe_se. Las celdas vecinas están muy correlacionadas: es una cota superior orientativa.
+             */
+            expected_max_null?: number | null;
+            /**
+             * Validation Obs
+             * @description Observaciones simuladas de la validación.
+             */
+            validation_obs?: number | null;
+            /**
+             * Validation Years
+             * @description Años de validación (observaciones / periodos por año).
+             */
+            validation_years?: number | null;
+            /**
+             * Periods Per Year
+             * @description Periodos por año (252 o 365).
+             */
+            periods_per_year?: number | null;
+            /**
+             * Validation Start
+             * @description Primera fecha de la validación.
+             */
+            validation_start?: string | null;
+            /**
+             * Validation End
+             * @description Última fecha de la validación (la rejilla no mira más allá).
+             */
+            validation_end?: string | null;
+            /**
+             * Error al preparar la validación
+             * @description Por qué no se pudo preparar la simulación de la validación (si aplica).
+             */
+            validation_error?: string | null;
+            /** @description Plantilla del registro de procedencia (threshold_tuning) sin la celda elegida: al aplicar una celda evaluada, el cliente lo completa con chosen = applied = esa celda y edited_after = false. Null si la estrategia está bloqueada o K = 0. */
+            tuning_record?: components["schemas"]["ThresholdTuningTemplate"] | null;
+            /**
+             * Selection Bias Note
+             * @description Aviso fijo de selección múltiple (D.2): para el diálogo de confirmación antes de usar unos umbrales.
+             * @default Elegir el mayor de K resultados sobreajusta a la validación. Con K = 20 combinaciones y un error estándar del Sharpe de 0,92 (1,2 años de validación), el máximo esperado por azar, si las combinaciones fueran independientes, es ≈ 1,87 × 0,92 ≈ 1,7. Las celdas vecinas están muy correlacionadas, así que es una cota superior orientativa. La única medida honesta es la prueba de un estudio.
+             */
+            selection_bias_note?: string;
+            /**
+             * Notes
+             * @description Avisos del servidor, en orden: selección múltiple con las cifras de esta rejilla, procedencia (par elegido en un ranking: el sesgo se acumula; familia del ranking; umbrales de una rejilla anterior), combinaciones omitidas, ninguna celda con 10 operaciones y que la rejilla nunca aplica nada. Con la estrategia bloqueada, «La rejilla no se calcula: la estrategia está bloqueada para este par.» y la procedencia.
+             */
+            notes?: string[];
+            /**
+             * Note
+             * @description Cómo leer la rejilla.
+             * @default Cada celda simula la VALIDACIÓN con esos umbrales y los parámetros estimados en formación (el z no cambia entre celdas); la prueba nunca se simula. Las celdas siguen el orden de la rejilla (entrada → salida → stop, cada lista en el orden enviado). La celda señalada es el «mayor Sharpe de validación en la rejilla» entre las que tienen al menos 10 operaciones cerradas, no un umbral «correcto»: elegirla sobreajusta a la validación. La rejilla no aplica nada; usar unos umbrales es una decisión tuya, que se registra como procedencia (threshold_tuning).
+             */
+            note?: string;
+            /**
+             * Metric Help
+             * @description Ayuda de una línea por métrica de las celdas.
+             */
+            metric_help?: {
+                [key: string]: string;
+            };
+        };
+        /**
          * ThresholdTuningRecord
          * @description Procedencia de unos umbrales elegidos con la rejilla de la VALIDACIÓN (decisiones H20 y
          *     H33). Es un registro, no un parámetro: no forma parte del hash. Sigue a los umbrales, no al
@@ -6939,6 +7304,50 @@ export interface components {
              * @default false
              */
             edited_after?: boolean;
+        };
+        /**
+         * ThresholdTuningTemplate
+         * @description Registro de procedencia de la rejilla sin la celda elegida (H20, H33): al aplicar una celda
+         *     se completa con ``record(celda)``, que da el ``ThresholdTuningRecord`` de ``RunConfig``.
+         */
+        ThresholdTuningTemplate: {
+            /**
+             * K Evaluated
+             * @description K: combinaciones evaluadas
+             */
+            k_evaluated: number;
+            /**
+             * Entry Values
+             * @description Valores de entrada de la rejilla
+             */
+            entry_values: number[];
+            /**
+             * Exit Values
+             * @description Valores de salida de la rejilla
+             */
+            exit_values: number[];
+            /**
+             * Stop Values
+             * @description Valores del stop; null = el stop de la estrategia
+             */
+            stop_values?: number[] | null;
+            /** @description Umbrales de la estrategia evaluada */
+            previous: components["schemas"]["ThresholdCell"];
+            /**
+             * Evaluated Config Hash
+             * @description Hash de la configuración evaluada
+             */
+            evaluated_config_hash: string;
+            /**
+             * Pair Key
+             * @description Identidad del par (proveedor:símbolo de A y B)
+             */
+            pair_key: string;
+            /**
+             * Pair Label
+             * @description Nombre del par, p. ej. «KO/PEP»
+             */
+            pair_label: string;
         };
         /**
          * Trade
@@ -8676,7 +9085,12 @@ export type SyntheticScenario = components['schemas']['SyntheticScenario'];
 export type SyntheticUniverseOut = components['schemas']['SyntheticUniverseOut'];
 export type TestColumn = components['schemas']['TestColumn'];
 export type ThresholdCell = components['schemas']['ThresholdCell'];
+export type ThresholdGrid = components['schemas']['ThresholdGrid'];
+export type ThresholdGridCell = components['schemas']['ThresholdGridCell'];
+export type ThresholdGridRequest = components['schemas']['ThresholdGridRequest'];
+export type ThresholdGridResult = components['schemas']['ThresholdGridResult'];
 export type ThresholdTuningRecord = components['schemas']['ThresholdTuningRecord'];
+export type ThresholdTuningTemplate = components['schemas']['ThresholdTuningTemplate'];
 export type Trade = components['schemas']['Trade'];
 export type TradeRebalance = components['schemas']['TradeRebalance'];
 export type UnitRootTest = components['schemas']['UnitRootTest'];
@@ -10030,6 +10444,111 @@ export interface operations {
             };
             /** @description Error interno inesperado */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    thresholds_api_backtest_thresholds_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThresholdGridRequest"];
+            };
+        };
+        responses: {
+            /** @description Respuesta correcta. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThresholdGridResult"];
+                };
+            };
+            /** @description Configuración o petición inválida. Códigos propios de la rejilla: REJILLA_INVALIDA (valores de la rejilla no válidos: de 1 a 8 entradas, de 1 a 6 salidas y de 1 a 4 stops; números finitos, entrada y stop mayores que 0 y salida mayor o igual que 0, sin duplicados y como mucho 192 combinaciones (details.campo nombra la lista); o ninguna combinación cumple salida < entrada < stop) y CONFIGURACION_ANALISIS_INVALIDA (la división no tiene validación (analysis.split.validation = 0 o frozen_split sin validación) o, con estos datos, la validación queda vacía: la rejilla solo mira la validación; o analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1). Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). PRUEBA_SOLO_EN_ESTUDIO, REJILLA_INVALIDA, la división sin validación y la configuración se comprueban antes de cargar ninguna serie. Una combinación de la rejilla que no cumple salida < entrada < stop no es un error: su celda se omite (omitted_code = UMBRALES_INCONSISTENTES) y no cuenta en K; UMBRALES_INCONSISTENTES como error se refiere a los umbrales actuales de config.strategy. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Recurso no encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CUERPO_DEMASIADO_GRANDE: el cuerpo JSON supera 1 MB (decisión F30). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Datos no válidos o análisis bloqueado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description El proveedor limitó las peticiones */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Fallo del proveedor de datos externo */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Sin conexión con el proveedor de datos */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

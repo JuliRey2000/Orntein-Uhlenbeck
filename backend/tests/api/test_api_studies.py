@@ -252,3 +252,150 @@ def test_synthetic_study_is_flagged_everywhere(client, app) -> None:
     assert job["synthetic"] is True
     historic = create(client, name="histórico")
     assert historic["synthetic"] is False and historic["data_origin"] == "HISTORICO"
+
+
+# --------------------------------------------------------------------------- procedencia (fase 4)
+#
+# StudyUpdate.threshold_tuning (sección D.3, decisiones H28 y H33): sustituye el registro, null lo
+# borra y sin enviarlo se conserva. Por sí solo no es un cambio de parámetros: no contamina la
+# prueba ni muestra el aviso «Cambiaste parámetros después de ver la prueba».
+
+CONTAMINATION_WARNING_START = "Cambiaste parámetros después de ver la prueba"
+
+
+def tuning_record(entry_z: float = 2.25, *, edited_after: bool = False) -> dict[str, Any]:
+    cell = {"entry_z": entry_z, "exit_z": 0.5, "stop_z": 3.5}
+    return {
+        "k_evaluated": 20,
+        "entry_values": [1.5, 1.75, 2.0, 2.25, 2.5],
+        "exit_values": [0.0, 0.25, 0.5, 0.75],
+        "stop_values": None,
+        "chosen": cell,
+        "previous": {"entry_z": 2.0, "exit_z": 0.5, "stop_z": 3.5},
+        "evaluated_config_hash": "a" * 64,
+        "pair_key": "yahoo:KO|yahoo:PEP",
+        "pair_label": "KO/PEP",
+        "applied": cell,
+        "edited_after": edited_after,
+    }
+
+
+def put_config(client, study_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    r = client.put(f"/api/studies/{study_id}/config", json=payload)
+    assert r.status_code == 200, r.text
+    return strict_json(r)
+
+
+def test_solo_threshold_tuning_no_contamina_ni_avisa_tras_la_prueba(client) -> None:
+    """Regresión del cabo suelto de WP0: actualizar solo la procedencia después de ver la prueba
+    no contamina, no cambia el hash y no da el aviso de contaminación."""
+    created = create(client)
+    study_id = created["study"]["id"]
+    tested = client.post(f"/api/studies/{study_id}/test")
+    assert tested.status_code == 200, tested.text
+    hash_before = client.get(f"/api/studies/{study_id}").json()["study"]["config"]["config_hash"]
+
+    out = put_config(client, study_id, {"threshold_tuning": tuning_record()})
+    assert out["contaminated"] is False and out["contamination_reason"] is None
+    assert out["warning"] is None
+    assert out["contamination_text"].startswith("Prueba no contaminada")
+    cfg = out["study"]["config"]
+    assert cfg["threshold_tuning"] == tuning_record()
+    assert cfg["config_hash"] == hash_before  # la procedencia no forma parte del hash
+    assert cfg["strategy"]["entry_z"] == 2.0  # los umbrales no cambian
+    (change,) = out["study"]["changes"]
+    assert change["kind"] == "procedencia" and change["after_test"] is True
+    assert change["fields"] == ["threshold_tuning"]
+    assert change["note"] == "procedencia de los umbrales actualizada"
+    assert change["hash_before"] == change["hash_after"] and change["test_hash_after"] is None
+
+    # Volver a ejecutar la prueba: sigue sin contaminar.
+    again = client.post(f"/api/studies/{study_id}/test").json()
+    assert again["contaminated"] is False and again["backtest"]["test_contaminated"] is False
+
+
+def test_threshold_tuning_con_umbrales_nuevos_si_contamina_tras_la_prueba(client) -> None:
+    study_id = create(client)["study"]["id"]
+    client.post(f"/api/studies/{study_id}/test")
+    out = put_config(
+        client,
+        study_id,
+        {"strategy": {"entry_z": 2.25}, "threshold_tuning": tuning_record(2.25)},
+    )
+    assert out["contaminated"] is True
+    assert out["warning"].startswith(CONTAMINATION_WARNING_START)
+    assert "strategy.entry_z" in out["contamination_reason"]
+    assert "threshold_tuning" not in out["contamination_reason"]  # el motivo nombra parámetros
+    (change,) = out["study"]["changes"]
+    assert change["kind"] == "parametros" and change["after_test"] is True
+    assert change["fields"] == ["strategy.entry_z", "threshold_tuning"]
+    assert change["hash_before"] != change["hash_after"]
+    cfg = out["study"]["config"]
+    assert (
+        cfg["strategy"]["entry_z"] == 2.25 and cfg["threshold_tuning"]["applied"]["entry_z"] == 2.25
+    )
+    # Un cambio posterior de solo procedencia no repite el aviso (ya contaminado o no).
+    later = put_config(
+        client, study_id, {"threshold_tuning": tuning_record(2.25, edited_after=True)}
+    )
+    assert later["warning"] is None and later["contaminated"] is True
+    assert later["study"]["changes"][-1]["kind"] == "procedencia"
+
+
+def test_threshold_tuning_antes_de_la_prueba_sustituye_borra_y_conserva(client) -> None:
+    study_id = create(client)["study"]["id"]
+    # Sustituye (alta del registro).
+    out = put_config(client, study_id, {"threshold_tuning": tuning_record()})
+    assert out["study"]["config"]["threshold_tuning"]["chosen"]["entry_z"] == 2.25
+    assert out["warning"] is None and out["contaminated"] is False
+    # Sin enviarlo se conserva, también al cambiar otros parámetros (antes de la prueba: sin
+    # contaminar ni avisar).
+    out = put_config(client, study_id, {"costs": {"commission_bps": 2}})
+    assert out["study"]["config"]["threshold_tuning"] == tuning_record()
+    assert out["warning"] is None and out["contaminated"] is False
+    assert out["study"]["changes"][-1]["kind"] == "parametros"
+    assert out["study"]["changes"][-1]["after_test"] is False
+    # Sustituir por otro registro.
+    out = put_config(client, study_id, {"threshold_tuning": tuning_record(2.5)})
+    assert out["study"]["config"]["threshold_tuning"]["applied"]["entry_z"] == 2.5
+    # Reenviar el mismo registro no es un cambio.
+    n_changes = len(out["study"]["changes"])
+    out = put_config(client, study_id, {"threshold_tuning": tuning_record(2.5)})
+    assert len(out["study"]["changes"]) == n_changes
+    # null explícito lo borra (y queda en el historial como procedencia).
+    out = put_config(client, study_id, {"threshold_tuning": None})
+    assert out["study"]["config"]["threshold_tuning"] is None
+    last = out["study"]["changes"][-1]
+    assert last["kind"] == "procedencia" and last["fields"] == ["threshold_tuning"]
+    assert [c["kind"] for c in out["study"]["changes"]] == [
+        "procedencia",
+        "parametros",
+        "procedencia",
+        "procedencia",
+    ]
+
+
+def test_alta_con_threshold_tuning_lo_guarda(client) -> None:
+    created = create(client, threshold_tuning=tuning_record())
+    assert created["study"]["config"]["threshold_tuning"] == tuning_record()
+    assert created["study"]["changes"] == []
+
+
+def test_threshold_tuning_mal_formado_es_422_en_espanol(client) -> None:
+    study_id = create(client)["study"]["id"]
+    bad = {**tuning_record(), "k_evaluated": 0}
+    r = client.put(f"/api/studies/{study_id}/config", json={"threshold_tuning": bad})
+    assert r.status_code == 422
+    err = r.json()["error"]
+    assert err["code"] == "PETICION_INVALIDA" and "threshold_tuning.k_evaluated" in err["message"]
+    stored = client.get(f"/api/studies/{study_id}").json()["study"]
+    assert stored["config"]["threshold_tuning"] is None and stored["changes"] == []
+
+
+def test_openapi_documenta_threshold_tuning_en_el_cambio(client) -> None:
+    spec = client.get("/openapi.json").json()
+    prop = spec["components"]["schemas"]["StudyUpdate"]["properties"]["threshold_tuning"]
+    assert "SUSTITUYE" in prop["description"] and "null" in prop["description"]
+    put = spec["paths"]["/api/studies/{study_id}/config"]["put"]
+    assert "threshold_tuning" in put["description"]
+    assert "procedencia de los umbrales actualizada" in put["description"]

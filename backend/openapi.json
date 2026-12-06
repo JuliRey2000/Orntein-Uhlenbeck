@@ -1711,6 +1711,128 @@
         }
       }
     },
+    "/api/backtest/thresholds": {
+      "post": {
+        "tags": [
+          "backtest"
+        ],
+        "summary": "Rejilla de umbrales (solo validación)",
+        "description": "Simula la estrategia en la VALIDACIÓN con cada combinación de umbrales de entrada, salida y stop (por defecto 5 × 4 con el stop actual; como mucho 192 combinaciones), con los parámetros estimados en formación. La prueba nunca se simula: include_test = true responde 400. Devuelve las celdas en el orden de la rejilla con sus métricas de validación, K (combinaciones evaluadas), la celda con el «mayor Sharpe de validación en la rejilla» entre las que tienen al menos 10 operaciones y el máximo esperado por azar con K combinaciones: elegir el mayor de K resultados sobreajusta a la validación. Nunca aplica nada: la configuración no cambia, y usar unos umbrales es una decisión del usuario que se registra como procedencia (threshold_tuning). Si la estrategia está bloqueada para el par (p. ej. OU no válido), responde 200 con strategy_allowed = false, las causas en blocking_causes y sin celdas. Un estudio del mismo par con la prueba pendiente en estas fechas responde 400 (PERIODO_DE_PRUEBA_RESERVADO).",
+        "operationId": "thresholds_api_backtest_thresholds_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ThresholdGridRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThresholdGridResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Configuración o petición inválida. Códigos propios de la rejilla: REJILLA_INVALIDA (valores de la rejilla no válidos: de 1 a 8 entradas, de 1 a 6 salidas y de 1 a 4 stops; números finitos, entrada y stop mayores que 0 y salida mayor o igual que 0, sin duplicados y como mucho 192 combinaciones (details.campo nombra la lista); o ninguna combinación cumple salida < entrada < stop) y CONFIGURACION_ANALISIS_INVALIDA (la división no tiene validación (analysis.split.validation = 0 o frozen_split sin validación) o, con estos datos, la validación queda vacía: la rejilla solo mira la validación; o analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1). Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). PRUEBA_SOLO_EN_ESTUDIO, REJILLA_INVALIDA, la división sin validación y la configuración se comprueban antes de cargar ninguna serie. Una combinación de la rejilla que no cumple salida < entrada < stop no es un error: su celda se omite (omitted_code = UMBRALES_INCONSISTENTES) y no cuenta en K; UMBRALES_INCONSISTENTES como error se refiere a los umbrales actuales de config.strategy.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso no encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos o análisis bloqueado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error interno inesperado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Fallo del proveedor de datos externo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "El proveedor limitó las peticiones",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sin conexión con el proveedor de datos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "CUERPO_DEMASIADO_GRANDE: el cuerpo JSON supera 1 MB (decisión F30).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/universe/rank": {
       "post": {
         "tags": [
@@ -2543,7 +2665,7 @@
           "estudios"
         ],
         "summary": "Cambiar parámetros de un estudio",
-        "description": "Cambia parámetros de la estrategia, de los costes o del análisis (solo los campos enviados; los demás conservan su valor). Los datos del par, las instantáneas y la división no cambian. Cada cambio queda registrado. Si la prueba ya se ejecutó, cualquier cambio marca el estudio como «prueba contaminada» de forma PERMANENTE (también en las exportaciones), aunque después se vuelva a la configuración original.",
+        "description": "Cambia parámetros de la estrategia, de los costes o del análisis (solo los campos enviados; los demás conservan su valor). Los datos del par, las instantáneas y la división no cambian. Cada cambio queda registrado. Si la prueba ya se ejecutó, cualquier cambio de parámetros marca el estudio como «prueba contaminada» de forma PERMANENTE (también en las exportaciones), aunque después se vuelva a la configuración original. threshold_tuning sustituye la procedencia de los umbrales (null la borra; si no se envía, se conserva): por sí sola no es un cambio de parámetros, no contamina la prueba y se anota en el historial como «procedencia de los umbrales actualizada».",
         "operationId": "update_study_api_studies__study_id__config_put",
         "parameters": [
           {
@@ -13124,12 +13246,23 @@
               }
             ],
             "description": "Cambios del análisis."
+          },
+          "threshold_tuning": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ThresholdTuningRecord"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Procedencia de los umbrales: el registro de la rejilla de validación (decisiones H28 y H33). Si se envía, SUSTITUYE el registro guardado; con null explícito se borra; si no se envía, se conserva. Por sí solo no es un cambio de parámetros: no forma parte del hash, no contamina la prueba y queda en el historial como «procedencia de los umbrales actualizada». Los umbrales que lo acompañen (strategy.entry_z, exit_z, stop_z) cuentan como siempre: después de ver la prueba, la contaminan."
           }
         },
         "additionalProperties": false,
         "type": "object",
         "title": "StudyUpdate",
-        "description": "Cambios de parámetros (los datos del par y la división no cambian).",
+        "description": "Cambios de parámetros (los datos del par y la división no cambian) y, opcionalmente, la\nprocedencia de los umbrales.",
         "examples": [
           {
             "strategy": {
@@ -13608,6 +13741,601 @@
         "title": "ThresholdCell",
         "description": "Umbrales en z de una celda de la rejilla (entrada, salida y stop)."
       },
+      "ThresholdGrid": {
+        "properties": {
+          "entry_values": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Entry Values",
+            "description": "Valores de entrada |z| (de 1 a 8, finitos, mayores que 0 y sin duplicados); por defecto 1,5; 1,75; 2; 2,25; 2,5"
+          },
+          "exit_values": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Exit Values",
+            "description": "Valores de salida |z| (de 1 a 6, finitos, mayores o iguales que 0 y sin duplicados); por defecto 0; 0,25; 0,5; 0,75"
+          },
+          "stop_values": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Values",
+            "description": "Valores del stop en z (de 1 a 4, finitos, mayores que 0 y sin duplicados); null = el stop actual de la estrategia"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ThresholdGrid",
+        "description": "Valores de la rejilla de umbrales (en z). Cada lista se recorre en el orden enviado."
+      },
+      "ThresholdGridCell": {
+        "properties": {
+          "index": {
+            "type": "integer",
+            "title": "Index",
+            "description": "Posición en el orden de la rejilla (desde 0)"
+          },
+          "entry_z": {
+            "type": "number",
+            "title": "Entry Z",
+            "description": "Umbral de entrada |z|"
+          },
+          "exit_z": {
+            "type": "number",
+            "title": "Exit Z",
+            "description": "Umbral de salida |z|"
+          },
+          "stop_z": {
+            "type": "number",
+            "title": "Stop Z",
+            "description": "Stop en z"
+          },
+          "is_current": {
+            "type": "boolean",
+            "title": "Is Current",
+            "description": "True si son los umbrales actuales de la estrategia",
+            "default": false
+          },
+          "omitted_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Omitted Code",
+            "description": "Código de la omisión (UMBRALES_INCONSISTENTES o SIMULACION_NO_POSIBLE)"
+          },
+          "omitted_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Omitted Reason",
+            "description": "Por qué no se evaluó, en español"
+          },
+          "n_trades": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Trades",
+            "description": "Operaciones cerradas en la validación"
+          },
+          "sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharpe",
+            "description": "Sharpe neto anualizado de la validación"
+          },
+          "net_pnl": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Pnl",
+            "description": "PnL neto de la validación"
+          },
+          "max_drawdown": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown",
+            "description": "Drawdown máximo de la validación"
+          },
+          "total_costs": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Costs",
+            "description": "Costes totales de la validación"
+          },
+          "insufficient_sample": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Insufficient Sample",
+            "description": "True con menos de 10 operaciones cerradas («n < 10»)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "index",
+          "entry_z",
+          "exit_z",
+          "stop_z"
+        ],
+        "title": "ThresholdGridCell",
+        "description": "Una combinación de la rejilla con sus métricas de VALIDACIÓN (o el motivo de la omisión)."
+      },
+      "ThresholdGridRequest": {
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/RunConfigIn",
+            "description": "Configuración del par: la misma que en POST /api/backtest. include_test debe ser false y la división debe tener validación: la rejilla simula solo la validación, nunca la prueba. Sus umbrales (strategy.entry_z, exit_z y stop_z) son los «actuales»: el desempate del mayor Sharpe se inclina hacia ellos."
+          },
+          "entry_values": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Entry Values",
+            "description": "Valores de entrada |z|, en el orden en que se recorren: de 1 a 8, finitos, mayores que 0 y sin duplicados. Por defecto 1,5; 1,75; 2; 2,25; 2,5."
+          },
+          "exit_values": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "maxItems": 6,
+            "minItems": 1,
+            "title": "Exit Values",
+            "description": "Valores de salida |z|: de 1 a 6, finitos, mayores o iguales que 0 y sin duplicados. Por defecto 0; 0,25; 0,5; 0,75."
+          },
+          "stop_values": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array",
+                "maxItems": 4,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Values",
+            "description": "Valores del stop en z: de 1 a 4, finitos, mayores que 0 y sin duplicados. Null (por defecto) = el stop actual de la estrategia. Como mucho 192 combinaciones (8 × 6 × 4)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "config"
+        ],
+        "title": "ThresholdGridRequest",
+        "description": "Rejilla de umbrales sobre la validación de un par (sección D.1): la configuración y los\nvalores de entrada, salida y stop que se combinan (como mucho 192 combinaciones).",
+        "examples": [
+          {
+            "config": {
+              "pair": {
+                "a": {
+                  "end": "2021-12-31",
+                  "provider": "yahoo",
+                  "start": "2016-01-04",
+                  "symbol": "KO"
+                },
+                "b": {
+                  "end": "2021-12-31",
+                  "provider": "yahoo",
+                  "start": "2016-01-04",
+                  "symbol": "PEP"
+                }
+              },
+              "strategy": {
+                "entry_z": 2.0,
+                "exit_z": 0.5,
+                "stop_z": 3.5
+              }
+            },
+            "entry_values": [
+              1.5,
+              1.75,
+              2.0,
+              2.25,
+              2.5
+            ],
+            "exit_values": [
+              0.0,
+              0.25,
+              0.5,
+              0.75
+            ]
+          }
+        ]
+      },
+      "ThresholdGridResult": {
+        "properties": {
+          "disclaimer": {
+            "type": "string",
+            "title": "Disclaimer",
+            "description": "Aviso educativo obligatorio.",
+            "default": "Herramienta educativa. No constituye asesoría de inversión. Resultados históricos y simulados no garantizan resultados futuros."
+          },
+          "synthetic": {
+            "type": "boolean",
+            "title": "Synthetic",
+            "description": "True si algún dato usado es SINTÉTICO.",
+            "default": false
+          },
+          "data_origin": {
+            "$ref": "#/components/schemas/DataOrigin",
+            "description": "HISTORICO o SINTETICO."
+          },
+          "config": {
+            "$ref": "#/components/schemas/RunConfig",
+            "description": "Configuración evaluada y fijada (instantáneas, división congelada, semillas y hash), sin la prueba y SIN cambios: la rejilla nunca aplica unos umbrales. Su config_hash es el evaluated_config_hash del registro de procedencia."
+          },
+          "symbol_a": {
+            "type": "string",
+            "title": "Symbol A",
+            "description": "Símbolo de la serie A."
+          },
+          "symbol_b": {
+            "type": "string",
+            "title": "Symbol B",
+            "description": "Símbolo de la serie B."
+          },
+          "exec_symbol_a": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exec Symbol A",
+            "description": "Instrumento ejecutable de A (proxy); null = se opera la propia serie."
+          },
+          "exec_symbol_b": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exec Symbol B",
+            "description": "Instrumento ejecutable de B (proxy); null = se opera la propia serie."
+          },
+          "status": {
+            "$ref": "#/components/schemas/PairStatus",
+            "description": "Estado del par (el mismo que en /pairs/analyze)."
+          },
+          "status_label": {
+            "type": "string",
+            "title": "Status Label",
+            "description": "Etiqueta del estado en español."
+          },
+          "illustrative_only": {
+            "type": "boolean",
+            "title": "Illustrative Only",
+            "description": "True si el resultado es solo ilustrativo."
+          },
+          "illustrative_banner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Illustrative Banner",
+            "description": "Banner «solo ilustrativo»."
+          },
+          "strategy_allowed": {
+            "type": "boolean",
+            "title": "Strategy Allowed",
+            "description": "False si la estrategia está bloqueada para el par (p. ej. OU no válido o índice sin proxy ejecutable): entonces la rejilla no se calcula y cells está vacía."
+          },
+          "blocking_causes": {
+            "items": {
+              "$ref": "#/components/schemas/Cause"
+            },
+            "type": "array",
+            "title": "Blocking Causes",
+            "description": "Por qué no se simula la estrategia (código y texto, las mismas causas que explica blocked_reason en POST /api/backtest). Vacía si la estrategia está permitida."
+          },
+          "grid": {
+            "$ref": "#/components/schemas/ThresholdGrid",
+            "description": "Rejilla evaluada: los valores en el orden enviado (null en stop_values = el stop actual de la estrategia)."
+          },
+          "cells": {
+            "items": {
+              "$ref": "#/components/schemas/ThresholdGridCell"
+            },
+            "type": "array",
+            "title": "Cells",
+            "description": "Una celda por combinación, en el orden de la rejilla (entrada → salida → stop). Las que no cumplen salida < entrada < stop se omiten (omitted_code = UMBRALES_INCONSISTENTES) y no cuentan en K; las métricas son de la VALIDACIÓN."
+          },
+          "k_total": {
+            "type": "integer",
+            "title": "K Total",
+            "description": "Combinaciones de la rejilla (evaluadas u omitidas)."
+          },
+          "k_evaluated": {
+            "type": "integer",
+            "title": "K Evaluated",
+            "description": "K: combinaciones evaluadas (simuladas en la validación); 0 si está bloqueada."
+          },
+          "current": {
+            "$ref": "#/components/schemas/ThresholdCell",
+            "description": "Umbrales actuales de la estrategia evaluada."
+          },
+          "current_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Index",
+            "description": "Índice de la celda de los umbrales actuales; null si no están en la rejilla."
+          },
+          "highest_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Highest Index",
+            "description": "Índice de la celda con el mayor Sharpe de validación entre las que tienen al menos 10 operaciones cerradas; desempate por la menor distancia |Δentrada| + |Δsalida| + |Δstop| a los umbrales actuales y, a igual distancia, la primera en el orden de la rejilla. Null si ninguna celda llega a 10 operaciones. Es una propuesta, no un umbral «correcto»."
+          },
+          "highest_label": {
+            "type": "string",
+            "title": "Highest Label",
+            "description": "Nombre de la celda de highest_index (nunca «óptima»).",
+            "default": "mayor Sharpe de validación en la rejilla"
+          },
+          "insufficient_label": {
+            "type": "string",
+            "title": "Insufficient Label",
+            "description": "Marca de las celdas con menos de 10 operaciones (muestra insuficiente).",
+            "default": "n < 10"
+          },
+          "min_trades": {
+            "type": "integer",
+            "title": "Min Trades",
+            "description": "Operaciones cerradas mínimas para que una celda pueda ser highest_index.",
+            "default": 10
+          },
+          "sharpe_se": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharpe Se",
+            "description": "Error estándar aproximado del Sharpe anualizado: 1/√(años de validación) (MATEMATICAS §16.3)."
+          },
+          "expected_max_k": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Max K",
+            "description": "E[máximo de K normales estándar independientes] (expected_max_normal(K); ≈ 1,87 con K = 20)."
+          },
+          "expected_max_null": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Max Null",
+            "description": "Máximo del Sharpe esperado por azar si las K combinaciones fueran independientes: expected_max_k · sharpe_se. Las celdas vecinas están muy correlacionadas: es una cota superior orientativa."
+          },
+          "validation_obs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validation Obs",
+            "description": "Observaciones simuladas de la validación."
+          },
+          "validation_years": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validation Years",
+            "description": "Años de validación (observaciones / periodos por año)."
+          },
+          "periods_per_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Periods Per Year",
+            "description": "Periodos por año (252 o 365)."
+          },
+          "validation_start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validation Start",
+            "description": "Primera fecha de la validación."
+          },
+          "validation_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validation End",
+            "description": "Última fecha de la validación (la rejilla no mira más allá)."
+          },
+          "validation_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error al preparar la validación",
+            "description": "Por qué no se pudo preparar la simulación de la validación (si aplica)."
+          },
+          "tuning_record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ThresholdTuningTemplate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Plantilla del registro de procedencia (threshold_tuning) sin la celda elegida: al aplicar una celda evaluada, el cliente lo completa con chosen = applied = esa celda y edited_after = false. Null si la estrategia está bloqueada o K = 0."
+          },
+          "selection_bias_note": {
+            "type": "string",
+            "title": "Selection Bias Note",
+            "description": "Aviso fijo de selección múltiple (D.2): para el diálogo de confirmación antes de usar unos umbrales.",
+            "default": "Elegir el mayor de K resultados sobreajusta a la validación. Con K = 20 combinaciones y un error estándar del Sharpe de 0,92 (1,2 años de validación), el máximo esperado por azar, si las combinaciones fueran independientes, es ≈ 1,87 × 0,92 ≈ 1,7. Las celdas vecinas están muy correlacionadas, así que es una cota superior orientativa. La única medida honesta es la prueba de un estudio."
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes",
+            "description": "Avisos del servidor, en orden: selección múltiple con las cifras de esta rejilla, procedencia (par elegido en un ranking: el sesgo se acumula; familia del ranking; umbrales de una rejilla anterior), combinaciones omitidas, ninguna celda con 10 operaciones y que la rejilla nunca aplica nada. Con la estrategia bloqueada, «La rejilla no se calcula: la estrategia está bloqueada para este par.» y la procedencia."
+          },
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "description": "Cómo leer la rejilla.",
+            "default": "Cada celda simula la VALIDACIÓN con esos umbrales y los parámetros estimados en formación (el z no cambia entre celdas); la prueba nunca se simula. Las celdas siguen el orden de la rejilla (entrada → salida → stop, cada lista en el orden enviado). La celda señalada es el «mayor Sharpe de validación en la rejilla» entre las que tienen al menos 10 operaciones cerradas, no un umbral «correcto»: elegirla sobreajusta a la validación. La rejilla no aplica nada; usar unos umbrales es una decisión tuya, que se registra como procedencia (threshold_tuning)."
+          },
+          "metric_help": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Metric Help",
+            "description": "Ayuda de una línea por métrica de las celdas."
+          }
+        },
+        "type": "object",
+        "required": [
+          "data_origin",
+          "config",
+          "symbol_a",
+          "symbol_b",
+          "status",
+          "status_label",
+          "illustrative_only",
+          "strategy_allowed",
+          "grid",
+          "k_total",
+          "k_evaluated",
+          "current"
+        ],
+        "title": "ThresholdGridResult",
+        "description": "Rejilla de umbrales sobre la VALIDACIÓN de un par (sección D.1, decisión H20). Solo\npropone: nunca cambia la estrategia. Con la estrategia bloqueada, ``strategy_allowed`` es\nfalse, ``blocking_causes`` dice por qué y ``cells`` está vacía."
+      },
       "ThresholdTuningRecord": {
         "properties": {
           "k_evaluated": {
@@ -13706,6 +14434,77 @@
         ],
         "title": "ThresholdTuningRecord",
         "description": "Procedencia de unos umbrales elegidos con la rejilla de la VALIDACIÓN (decisiones H20 y\nH33). Es un registro, no un parámetro: no forma parte del hash. Sigue a los umbrales, no al\npar: nombra el par en el que se ajustaron, y la validación de ese par queda optimista."
+      },
+      "ThresholdTuningTemplate": {
+        "properties": {
+          "k_evaluated": {
+            "type": "integer",
+            "title": "K Evaluated",
+            "description": "K: combinaciones evaluadas"
+          },
+          "entry_values": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Entry Values",
+            "description": "Valores de entrada de la rejilla"
+          },
+          "exit_values": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Exit Values",
+            "description": "Valores de salida de la rejilla"
+          },
+          "stop_values": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Values",
+            "description": "Valores del stop; null = el stop de la estrategia"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/ThresholdCell",
+            "description": "Umbrales de la estrategia evaluada"
+          },
+          "evaluated_config_hash": {
+            "type": "string",
+            "title": "Evaluated Config Hash",
+            "description": "Hash de la configuración evaluada"
+          },
+          "pair_key": {
+            "type": "string",
+            "title": "Pair Key",
+            "description": "Identidad del par (proveedor:símbolo de A y B)"
+          },
+          "pair_label": {
+            "type": "string",
+            "title": "Pair Label",
+            "description": "Nombre del par, p. ej. «KO/PEP»"
+          }
+        },
+        "type": "object",
+        "required": [
+          "k_evaluated",
+          "entry_values",
+          "exit_values",
+          "previous",
+          "evaluated_config_hash",
+          "pair_key",
+          "pair_label"
+        ],
+        "title": "ThresholdTuningTemplate",
+        "description": "Registro de procedencia de la rejilla sin la celda elegida (H20, H33): al aplicar una celda\nse completa con ``record(celda)``, que da el ``ThresholdTuningRecord`` de ``RunConfig``."
       },
       "Trade": {
         "properties": {

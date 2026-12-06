@@ -47,6 +47,17 @@ Avance por ventanas (fase 4, WP8c; sección «avance por ventanas» al final del
   ``SEGMENT_LABELS`` (el tramo tiene ``segment = None``, H34) y no expone ``segment``.
   Vocabulario (H17): «ventana de estimación k» y «tramo de evaluación k», nunca «prueba».
   Una ventana con el OU no válido no lleva λ, μ, σ_eq ni vida media (§17).
+
+Rejilla de umbrales (fase 4, WP8d; sección «rejilla de umbrales» al final del módulo):
+- ``ThresholdGridRequest`` (POST /backtest/thresholds): ``config`` y los valores de la rejilla.
+  Los valores se validan con el validador de ``ThresholdGrid`` del núcleo (ConfigError
+  ``REJILLA_INVALIDA`` en español, 400) antes que el resto del cuerpo; ``grid()`` da la
+  ``ThresholdGrid`` del núcleo.
+- ``threshold_grid_result(run)`` → ``ThresholdGridResult`` (sección D.1): celdas en el orden de
+  la rejilla, K, la celda del mayor Sharpe de validación (``highest_index``), el máximo esperado
+  por azar y la plantilla del registro de procedencia. Nunca aplica nada: la configuración que
+  devuelve es la evaluada, sin cambios. Con la estrategia bloqueada: ``strategy_allowed =
+  false``, ``blocking_causes`` y ``cells`` vacía (no es un error HTTP).
 """
 
 from __future__ import annotations
@@ -89,6 +100,18 @@ from mrlab.analysis.ranking import (
 )
 from mrlab.analysis.ranking import RankingResult as CoreRankingResult
 from mrlab.analysis.runner import RunResult
+from mrlab.analysis.thresholds import (
+    DEFAULT_ENTRY_VALUES,
+    DEFAULT_EXIT_VALUES,
+    HIGHEST_LABEL,
+    INSUFFICIENT_LABEL,
+    MIN_TRADES_FOR_HIGHEST,
+    SELECTION_BIAS_NOTE,
+    ThresholdGrid,
+    ThresholdGridCell,
+    ThresholdGridRun,
+    ThresholdTuningTemplate,
+)
 from mrlab.analysis.walkforward import (
     AGGREGATE_EXTRA_COLUMNS,
     AGGREGATE_METRIC_HELP,
@@ -140,7 +163,17 @@ from mrlab.domain.models import (
 from mrlab.model.diagnostics import OUStability, ResidualDiagnostics
 from mrlab.model.ou import BANDS_VS_INTERVALS_NOTE, OUFit, OUForecast, OUStatus
 from mrlab.model.spread import HedgeFit
-from mrlab.reporting.run_config import PairSpec, RunConfig, SeriesRef, ThresholdTuningRecord
+from mrlab.reporting.run_config import (
+    MAX_GRID_CELLS,
+    MAX_GRID_ENTRY_VALUES,
+    MAX_GRID_EXIT_VALUES,
+    MAX_GRID_STOP_VALUES,
+    PairSpec,
+    RunConfig,
+    SeriesRef,
+    ThresholdCell,
+    ThresholdTuningRecord,
+)
 from mrlab.stats.cointegration import (
     DIRECTION_ORDER,
     Direction,
@@ -1820,5 +1853,294 @@ def walkforward_result(run: WalkForwardRun) -> WalkForwardResult:
             n_windows_traded=agg.n_windows_traded,
             n_windows_not_traded=agg.n_windows_not_traded,
         ),
+        notes=list(run.notes),
+    )
+
+
+# --------------------------------------------------------------------------- rejilla de umbrales
+#
+# Ajuste de umbrales solo con la validación (sección D.1; decisiones H20, H28 y H33). La rejilla
+# es una operación síncrona de un solo par, como POST /backtest: ``run_threshold_grid`` hace las
+# comprobaciones que no dependen de los datos (``check_grid_config``) antes de leer ninguna serie,
+# simula SOLO la validación y nunca cambia la configuración. La celda del mayor valor se llama
+# «mayor Sharpe de validación en la rejilla», nunca «óptima» (D.2).
+
+#: Campos de la petición de la rejilla (descripciones para /docs).
+THRESHOLD_GRID_FIELDS = {
+    "config": (
+        "Configuración del par: la misma que en POST /api/backtest. include_test debe ser false "
+        "y la división debe tener validación: la rejilla simula solo la validación, nunca la "
+        "prueba. Sus umbrales (strategy.entry_z, exit_z y stop_z) son los «actuales»: el "
+        "desempate del mayor Sharpe se inclina hacia ellos."
+    ),
+    "entry_values": (
+        f"Valores de entrada |z|, en el orden en que se recorren: de 1 a {MAX_GRID_ENTRY_VALUES}, "
+        "finitos, mayores que 0 y sin duplicados. Por defecto 1,5; 1,75; 2; 2,25; 2,5."
+    ),
+    "exit_values": (
+        f"Valores de salida |z|: de 1 a {MAX_GRID_EXIT_VALUES}, finitos, mayores o iguales que 0 "
+        "y sin duplicados. Por defecto 0; 0,25; 0,5; 0,75."
+    ),
+    "stop_values": (
+        f"Valores del stop en z: de 1 a {MAX_GRID_STOP_VALUES}, finitos, mayores que 0 y sin "
+        "duplicados. Null (por defecto) = el stop actual de la estrategia. Como mucho "
+        f"{MAX_GRID_CELLS} combinaciones (8 × 6 × 4)."
+    ),
+}
+THRESHOLD_GRID_EXAMPLE: dict[str, Any] = {
+    "config": RUN_CONFIG_EXAMPLE,
+    "entry_values": list(DEFAULT_ENTRY_VALUES),
+    "exit_values": list(DEFAULT_EXIT_VALUES),
+    "stop_values": None,
+}
+#: Claves de la rejilla en la petición (las valida ``ThresholdGrid`` del núcleo).
+THRESHOLD_GRID_KEYS = ("entry_values", "exit_values", "stop_values")
+#: Métricas de cada celda (ayuda de una línea, la misma que en los backtests).
+THRESHOLD_GRID_METRICS = ("n_trades", "sharpe", "net_pnl", "max_drawdown", "total_costs")
+
+THRESHOLD_GRID_NOTE = (
+    "Cada celda simula la VALIDACIÓN con esos umbrales y los parámetros estimados en formación "
+    "(el z no cambia entre celdas); la prueba nunca se simula. Las celdas siguen el orden de la "
+    "rejilla (entrada → salida → stop, cada lista en el orden enviado). La celda señalada es el "
+    "«mayor Sharpe de validación en la rejilla» entre las que tienen al menos 10 operaciones "
+    "cerradas, no un umbral «correcto»: elegirla sobreajusta a la validación. La rejilla no "
+    "aplica nada; usar unos umbrales es una decisión tuya, que se registra como procedencia "
+    "(threshold_tuning)."
+)
+
+
+class ThresholdGridRequest(BaseModel):
+    """Rejilla de umbrales sobre la validación de un par (sección D.1): la configuración y los
+    valores de entrada, salida y stop que se combinan (como mucho 192 combinaciones)."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        allow_inf_nan=False,
+        json_schema_extra=_with_example(THRESHOLD_GRID_FIELDS, THRESHOLD_GRID_EXAMPLE),
+    )
+
+    config: RunConfigIn
+    entry_values: list[float] = Field(
+        default_factory=lambda: list(DEFAULT_ENTRY_VALUES),
+        min_length=1,
+        max_length=MAX_GRID_ENTRY_VALUES,
+    )
+    exit_values: list[float] = Field(
+        default_factory=lambda: list(DEFAULT_EXIT_VALUES),
+        min_length=1,
+        max_length=MAX_GRID_EXIT_VALUES,
+    )
+    stop_values: list[float] | None = Field(None, min_length=1, max_length=MAX_GRID_STOP_VALUES)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _check_grid(cls, data: Any) -> Any:
+        """Valores de la rejilla con el validador de ``ThresholdGrid`` del núcleo: listas, número
+        de valores, finitos, cotas, duplicados y K ≤ 192 → ConfigError ``REJILLA_INVALIDA`` en
+        español (400), antes de validar ``config``."""
+        if not isinstance(data, dict):
+            return data
+        sent = {k: data[k] for k in THRESHOLD_GRID_KEYS if k in data}
+        if not sent:
+            return data
+        grid = ThresholdGrid.model_validate(sent)
+        return {**data, **{k: getattr(grid, k) for k in sent}}
+
+    def grid(self) -> ThresholdGrid:
+        """La rejilla del núcleo (los valores ya están validados)."""
+        return ThresholdGrid(
+            entry_values=list(self.entry_values),
+            exit_values=list(self.exit_values),
+            stop_values=list(self.stop_values) if self.stop_values is not None else None,
+        )
+
+
+class ThresholdGridResult(EducationalOut):
+    """Rejilla de umbrales sobre la VALIDACIÓN de un par (sección D.1, decisión H20). Solo
+    propone: nunca cambia la estrategia. Con la estrategia bloqueada, ``strategy_allowed`` es
+    false, ``blocking_causes`` dice por qué y ``cells`` está vacía."""
+
+    data_origin: DataOrigin = Field(description="HISTORICO o SINTETICO.")
+    config: RunConfig = Field(
+        description=(
+            "Configuración evaluada y fijada (instantáneas, división congelada, semillas y hash), "
+            "sin la prueba y SIN cambios: la rejilla nunca aplica unos umbrales. Su config_hash "
+            "es el evaluated_config_hash del registro de procedencia."
+        )
+    )
+    symbol_a: str = Field(description="Símbolo de la serie A.")
+    symbol_b: str = Field(description="Símbolo de la serie B.")
+    exec_symbol_a: str | None = Field(
+        None, description="Instrumento ejecutable de A (proxy); null = se opera la propia serie."
+    )
+    exec_symbol_b: str | None = Field(
+        None, description="Instrumento ejecutable de B (proxy); null = se opera la propia serie."
+    )
+    status: PairStatus = Field(description="Estado del par (el mismo que en /pairs/analyze).")
+    status_label: str = Field(description="Etiqueta del estado en español.")
+    illustrative_only: bool = Field(description="True si el resultado es solo ilustrativo.")
+    illustrative_banner: str | None = Field(None, description="Banner «solo ilustrativo».")
+    strategy_allowed: bool = Field(
+        description=(
+            "False si la estrategia está bloqueada para el par (p. ej. OU no válido o índice sin "
+            "proxy ejecutable): entonces la rejilla no se calcula y cells está vacía."
+        )
+    )
+    blocking_causes: list[Cause] = Field(
+        default_factory=list,
+        description=(
+            "Por qué no se simula la estrategia (código y texto, las mismas causas que explica "
+            "blocked_reason en POST /api/backtest). Vacía si la estrategia está permitida."
+        ),
+    )
+    grid: ThresholdGrid = Field(
+        description="Rejilla evaluada: los valores en el orden enviado (null en stop_values = el "
+        "stop actual de la estrategia)."
+    )
+    cells: list[ThresholdGridCell] = Field(
+        default_factory=list,
+        description=(
+            "Una celda por combinación, en el orden de la rejilla (entrada → salida → stop). Las "
+            "que no cumplen salida < entrada < stop se omiten (omitted_code = "
+            "UMBRALES_INCONSISTENTES) y no cuentan en K; las métricas son de la VALIDACIÓN."
+        ),
+    )
+    k_total: int = Field(description="Combinaciones de la rejilla (evaluadas u omitidas).")
+    k_evaluated: int = Field(
+        description="K: combinaciones evaluadas (simuladas en la validación); 0 si está bloqueada."
+    )
+    current: ThresholdCell = Field(description="Umbrales actuales de la estrategia evaluada.")
+    current_index: int | None = Field(
+        None,
+        description="Índice de la celda de los umbrales actuales; null si no están en la rejilla.",
+    )
+    highest_index: int | None = Field(
+        None,
+        description=(
+            "Índice de la celda con el mayor Sharpe de validación entre las que tienen al menos "
+            "10 operaciones cerradas; desempate por la menor distancia |Δentrada| + |Δsalida| + "
+            "|Δstop| a los umbrales actuales y, a igual distancia, la primera en el orden de la "
+            "rejilla. Null si ninguna celda llega a 10 operaciones. Es una propuesta, no un "
+            "umbral «correcto»."
+        ),
+    )
+    highest_label: str = Field(
+        HIGHEST_LABEL, description="Nombre de la celda de highest_index (nunca «óptima»)."
+    )
+    insufficient_label: str = Field(
+        INSUFFICIENT_LABEL,
+        description="Marca de las celdas con menos de 10 operaciones (muestra insuficiente).",
+    )
+    min_trades: int = Field(
+        MIN_TRADES_FOR_HIGHEST,
+        description="Operaciones cerradas mínimas para que una celda pueda ser highest_index.",
+    )
+    sharpe_se: float | None = Field(
+        None,
+        description=(
+            "Error estándar aproximado del Sharpe anualizado: 1/√(años de validación) "
+            "(MATEMATICAS §16.3)."
+        ),
+    )
+    expected_max_k: float | None = Field(
+        None,
+        description=(
+            "E[máximo de K normales estándar independientes] (expected_max_normal(K); "
+            "≈ 1,87 con K = 20)."
+        ),
+    )
+    expected_max_null: float | None = Field(
+        None,
+        description=(
+            "Máximo del Sharpe esperado por azar si las K combinaciones fueran independientes: "
+            "expected_max_k · sharpe_se. Las celdas vecinas están muy correlacionadas: es una "
+            "cota superior orientativa."
+        ),
+    )
+    validation_obs: int | None = Field(
+        None, description="Observaciones simuladas de la validación."
+    )
+    validation_years: float | None = Field(
+        None, description="Años de validación (observaciones / periodos por año)."
+    )
+    periods_per_year: int | None = Field(None, description="Periodos por año (252 o 365).")
+    validation_start: date | None = Field(None, description="Primera fecha de la validación.")
+    validation_end: date | None = Field(
+        None, description="Última fecha de la validación (la rejilla no mira más allá)."
+    )
+    validation_error: str | None = Field(
+        None,
+        # Título propio: el automático («Validation Error») es un texto de FastAPI en inglés.
+        title="Error al preparar la validación",
+        description="Por qué no se pudo preparar la simulación de la validación (si aplica).",
+    )
+    tuning_record: ThresholdTuningTemplate | None = Field(
+        None,
+        description=(
+            "Plantilla del registro de procedencia (threshold_tuning) sin la celda elegida: al "
+            "aplicar una celda evaluada, el cliente lo completa con chosen = applied = esa "
+            "celda y edited_after = false. Null si la estrategia está bloqueada o K = 0."
+        ),
+    )
+    selection_bias_note: str = Field(
+        SELECTION_BIAS_NOTE,
+        description=(
+            "Aviso fijo de selección múltiple (D.2): para el diálogo de confirmación antes de "
+            "usar unos umbrales."
+        ),
+    )
+    notes: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Avisos del servidor, en orden: selección múltiple con las cifras de esta rejilla, "
+            "procedencia (par elegido en un ranking: el sesgo se acumula; familia del ranking; "
+            "umbrales de una rejilla anterior), combinaciones omitidas, ninguna celda con 10 "
+            "operaciones y que la rejilla nunca aplica nada. Con la estrategia bloqueada, «La "
+            "rejilla no se calcula: la estrategia está bloqueada para este par.» y la procedencia."
+        ),
+    )
+    note: str = Field(THRESHOLD_GRID_NOTE, description="Cómo leer la rejilla.")
+    metric_help: dict[str, str] = Field(
+        default_factory=lambda: {k: METRIC_HELP[k] for k in THRESHOLD_GRID_METRICS},
+        description="Ayuda de una línea por métrica de las celdas.",
+    )
+
+
+def threshold_grid_result(run: ThresholdGridRun) -> ThresholdGridResult:
+    """``ThresholdGridRun`` del núcleo → ``ThresholdGridResult`` (JSON-seguro: NaN → null)."""
+    config = run.config
+    pair = config.pair
+    an = run.analysis
+    return ThresholdGridResult(
+        synthetic=run.is_synthetic,
+        data_origin=run.data_origin,
+        config=config,
+        symbol_a=an.symbol_a if an is not None else pair.a.symbol,
+        symbol_b=an.symbol_b if an is not None else pair.b.symbol,
+        exec_symbol_a=pair.exec_a.symbol if pair.exec_a is not None else None,
+        exec_symbol_b=pair.exec_b.symbol if pair.exec_b is not None else None,
+        status=run.status,
+        status_label=run.status_label,
+        illustrative_only=run.illustrative_only,
+        illustrative_banner=run.illustrative_banner,
+        strategy_allowed=run.strategy_allowed,
+        blocking_causes=list(run.blocking_causes),
+        grid=run.grid,
+        cells=[ThresholdGridCell.model_validate(json_safe(c.model_dump())) for c in run.cells],
+        k_total=run.k_total,
+        k_evaluated=run.k_evaluated,
+        current=run.current,
+        current_index=run.current_index,
+        highest_index=run.highest_index,
+        sharpe_se=clean_float(run.sharpe_se),
+        expected_max_k=clean_float(run.expected_max_k),
+        expected_max_null=clean_float(run.expected_max_null),
+        validation_obs=run.validation_obs,
+        validation_years=clean_float(run.validation_years),
+        periods_per_year=run.periods_per_year,
+        validation_start=run.validation_start,
+        validation_end=run.validation_end,
+        validation_error=run.validation_error,
+        tuning_record=run.tuning_record,
         notes=list(run.notes),
     )

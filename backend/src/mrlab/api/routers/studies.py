@@ -6,8 +6,9 @@ CONTRATO, sobre mrlab.studies.StudyStore:
   test_viewed, contaminated}.
 - GET /studies/{id} → StudyOut {study (Study), test_viewed, contaminated, contamination_reason,
   note (español sobre la regla de la prueba)}.
-- PUT /studies/{id}/config  StudyUpdate {strategy?, costs?, analysis?} → StudyOut. Si la prueba
-  ya se vio, la respuesta incluye el aviso de contaminación.
+- PUT /studies/{id}/config  StudyUpdate {strategy?, costs?, analysis?, threshold_tuning?} →
+  StudyOut. Si la prueba ya se vio y cambian parámetros, la respuesta incluye el aviso de
+  contaminación.
 - POST /studies/{id}/test → StudyTestOut {study: StudyOut, backtest: BacktestOut (con el
   segmento "prueba"), contaminated, contamination_text (texto veraz en español)}.
 - GET /studies/{id}/export?excel_es=false → ZIP (ver exports.py) del estudio; incluye la prueba
@@ -22,7 +23,14 @@ Precisiones de la implementación:
   su valor actual) y valida la sección completa resultante; los datos del par, las instantáneas
   y la división no cambian (cambiar «analysis.split» → 400 DIVISION_CONGELADA).
 - StudyOut lleva ``contamination_text`` (texto veraz para la interfaz) y, en las respuestas a un
-  cambio hecho después de ver la prueba, ``warning`` con el aviso de contaminación.
+  cambio de PARÁMETROS hecho después de ver la prueba (última entrada del historial con
+  ``after_test`` y ``kind = "parametros"``), ``warning`` con el aviso de contaminación.
+- ``StudyUpdate.threshold_tuning`` (fase 4, sección D.3 y decisiones H28 y H33): procedencia de
+  los umbrales. Si el campo NO se envía, el registro se conserva; con un registro, lo SUSTITUYE;
+  con ``null`` explícito, se borra (``StudyStore.update_config`` con ``KEEP``, el registro o
+  ``None``). Por sí solo no es un cambio de parámetros: no contamina la prueba, no muestra el
+  aviso y queda en el historial como «procedencia de los umbrales actualizada»
+  (``kind = "procedencia"``). Los umbrales que lo acompañen cuentan como siempre.
 - La exportación del estudio se descarga como ``<base>_estudio_<8 primeros caracteres del
   id>.zip``.
 """
@@ -63,9 +71,9 @@ from mrlab.api.routers.exports import (
 from mrlab.api.schemas import ERROR_RESPONSES, RUN_400, STUDY_CONFIG_400
 from mrlab.api.state import AppState, get_state
 from mrlab.domain.models import DataOrigin
-from mrlab.reporting.run_config import RunConfig
+from mrlab.reporting.run_config import RunConfig, ThresholdTuningRecord
 from mrlab.strategy.params import CostParams, StrategyParams
-from mrlab.studies import STUDY_RULE_NOTE, Study, contamination_text
+from mrlab.studies import KEEP, STUDY_RULE_NOTE, Study, contamination_text
 
 router = APIRouter(tags=["estudios"])
 
@@ -178,8 +186,26 @@ AnalysisPatch = _partial(
 )
 
 
+#: Aviso tras un cambio de parámetros hecho después de ver la prueba.
+CONTAMINATION_WARNING = (
+    "Cambiaste parámetros después de ver la prueba: el estudio queda marcado como «prueba "
+    "contaminada» de forma permanente. Sus resultados de prueba ya no son una evaluación fuera de "
+    "muestra."
+)
+#: Campo de la procedencia de los umbrales en StudyUpdate (sustituye, borra o conserva).
+THRESHOLD_TUNING_DESCRIPTION = (
+    "Procedencia de los umbrales: el registro de la rejilla de validación (decisiones H28 y H33). "
+    "Si se envía, SUSTITUYE el registro guardado; con null explícito se borra; si no se envía, se "
+    "conserva. Por sí solo no es un cambio de parámetros: no forma parte del hash, no contamina "
+    "la prueba y queda en el historial como «procedencia de los umbrales actualizada». Los "
+    "umbrales que lo acompañen (strategy.entry_z, exit_z, stop_z) cuentan como siempre: después "
+    "de ver la prueba, la contaminan."
+)
+
+
 class StudyUpdate(BaseModel):
-    """Cambios de parámetros (los datos del par y la división no cambian)."""
+    """Cambios de parámetros (los datos del par y la división no cambian) y, opcionalmente, la
+    procedencia de los umbrales."""
 
     model_config = ConfigDict(
         extra="forbid",
@@ -195,6 +221,9 @@ class StudyUpdate(BaseModel):
     )
     analysis: AnalysisPatch | None = Field(  # type: ignore[valid-type]
         None, description="Cambios del análisis."
+    )
+    threshold_tuning: ThresholdTuningRecord | None = Field(
+        None, description=THRESHOLD_TUNING_DESCRIPTION
     )
 
 
@@ -318,8 +347,11 @@ def get_study(study_id: str = STUDY_ID, state: AppState = Depends(get_state)) ->
         "Cambia parámetros de la estrategia, de los costes o del análisis (solo los campos "
         "enviados; los demás conservan su valor). Los datos del par, las instantáneas y la "
         "división no cambian. Cada cambio queda registrado. Si la prueba ya se ejecutó, cualquier "
-        "cambio marca el estudio como «prueba contaminada» de forma PERMANENTE (también en las "
-        "exportaciones), aunque después se vuelva a la configuración original."
+        "cambio de parámetros marca el estudio como «prueba contaminada» de forma PERMANENTE "
+        "(también en las exportaciones), aunque después se vuelva a la configuración original. "
+        "threshold_tuning sustituye la procedencia de los umbrales (null la borra; si no se "
+        "envía, se conserva): por sí sola no es un cambio de parámetros, no contamina la prueba "
+        "y se anota en el historial como «procedencia de los umbrales actualizada»."
     ),
     response_description=OK,
     responses={**STUDY_RESPONSES, 400: STUDY_CONFIG_400},
@@ -332,14 +364,23 @@ def update_study(
     strategy = _merge("strategy", current.strategy, req.strategy, StrategyParamsIn, StrategyParams)
     costs = _merge("costs", current.costs, req.costs, CostParamsIn, CostParams)
     analysis = _merge("analysis", current.analysis, req.analysis, AnalysisConfigIn, AnalysisConfig)
-    study = state.studies.update_config(study_id, strategy=strategy, costs=costs, analysis=analysis)
+    # threshold_tuning: sin enviar → se conserva (KEEP); null explícito → se borra; un registro
+    # → lo sustituye.
+    sent = "threshold_tuning" in req.model_fields_set
+    study = state.studies.update_config(
+        study_id,
+        strategy=strategy,
+        costs=costs,
+        analysis=analysis,
+        threshold_tuning=req.threshold_tuning if sent else KEEP,
+    )
     warning = None
-    if len(study.changes) > len(before.changes) and study.changes[-1].after_test:
-        warning = (
-            "Cambiaste parámetros después de ver la prueba: el estudio queda marcado como «prueba "
-            "contaminada» de forma permanente. Sus resultados de prueba ya no son una evaluación "
-            "fuera de muestra."
-        )
+    if len(study.changes) > len(before.changes):
+        last = study.changes[-1]
+        # Solo un cambio de PARÁMETROS después de ver la prueba la contamina: actualizar solo la
+        # procedencia de los umbrales (kind = «procedencia») no da el aviso.
+        if last.after_test and last.kind == "parametros":
+            warning = CONTAMINATION_WARNING
     return study_out(study, warning)
 
 

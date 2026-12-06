@@ -24,6 +24,20 @@ Precisiones de la implementación:
 - El resultado del trabajo es ``CompareResult`` {kind = «comparacion», items, note, synthetic,
   disclaimer}; cada fila lleva su ``index`` (posición en la petición) y la configuración fijada
   para reproducirla. ``kind`` discrimina el resultado en ``JobOut.result`` (decisión H12).
+
+Rejilla de umbrales (fase 4, WP8d; sección D.1 y decisiones H20, H28 y H33):
+- POST /backtest/thresholds  ThresholdGridRequest {config: RunConfigIn, entry_values,
+  exit_values, stop_values} → 200 ThresholdGridResult (síncrono; unos 1,5 s con 192
+  combinaciones). ``run_threshold_grid`` comprueba primero lo que no depende de los datos
+  (``check_grid_config``: PRUEBA_SOLO_EN_ESTUDIO, división sin validación →
+  CONFIGURACION_ANALISIS_INVALIDA, ninguna combinación coherente → REJILLA_INVALIDA) sin cargar
+  ninguna serie; los valores mal formados dan REJILLA_INVALIDA al leer la petición. Después
+  ``run_pair`` sin la prueba, la guarda F25 (PERIODO_DE_PRUEBA_RESERVADO) y cada combinación
+  simulada SOLO en la validación.
+- Con la estrategia bloqueada: 200 con ``strategy_allowed = false``, ``blocking_causes`` y
+  ``cells = []`` (el mismo contrato que POST /backtest, que tampoco es un error HTTP).
+- Nunca aplica nada: la configuración devuelta es la evaluada y ``tuning_record`` es solo la
+  plantilla del registro de procedencia, que el cliente completa al confirmar una celda.
 """
 
 from __future__ import annotations
@@ -36,24 +50,41 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from mrlab.analysis.pair_pipeline import Cause, PairStatus
 from mrlab.analysis.runner import run_pair
+from mrlab.analysis.thresholds import run_threshold_grid
 from mrlab.api.dto import (
     BacktestOut,
     RunConfigIn,
+    ThresholdGridRequest,
+    ThresholdGridResult,
     backtest_out,
     blocked_reason,
     core_config,
+    threshold_grid_result,
 )
 from mrlab.api.errors import json_safe
 from mrlab.api.jobs import COMPARE_KIND, ProgressCallback
 from mrlab.api.openapi_models import EducationalOut
-from mrlab.api.routers.analysis import RUN_RESPONSES, run_without_test, study_only_error
-from mrlab.api.schemas import ERROR_RESPONSES, RUN_400, ErrorBody
+from mrlab.api.routers.analysis import (
+    ANALYSIS_RESPONSES,
+    RUN_RESPONSES,
+    run_without_test,
+    study_only_error,
+)
+from mrlab.api.schemas import (
+    ANALYSIS_CODES,
+    ERROR_RESPONSES,
+    RUN_400,
+    STRATEGY_CODES,
+    TEST_PERIOD_CODES,
+    ErrorBody,
+    bad_request,
+)
 from mrlab.api.state import AppState, get_state
 from mrlab.backtest.metrics import METRIC_HELP, Metrics
 from mrlab.data.service import DataService, FailFastDataService
 from mrlab.domain.errors import LabError
 from mrlab.domain.models import DataOrigin, Segment
-from mrlab.reporting.run_config import RunConfig
+from mrlab.reporting.run_config import MAX_GRID_CELLS, RunConfig
 from mrlab.studies import StudyStore
 
 router = APIRouter(tags=["backtest"])
@@ -288,3 +319,71 @@ def compare(req: CompareRequest, state: AppState = Depends(get_state)) -> JobAcc
             f"/api/jobs/{job.id}."
         ),
     )
+
+
+# --------------------------------------------------------------------------- rejilla de umbrales
+
+#: Códigos propios de la rejilla (F45, H25). Los del periodo de prueba, la estrategia y la familia
+#: del ranking son los de RUN_400.
+THRESHOLDS_CODES: dict[str, str] = {
+    "REJILLA_INVALIDA": (
+        "valores de la rejilla no válidos: de 1 a 8 entradas, de 1 a 6 salidas y de 1 a 4 stops; "
+        "números finitos, entrada y stop mayores que 0 y salida mayor o igual que 0, sin "
+        f"duplicados y como mucho {MAX_GRID_CELLS} combinaciones (details.campo nombra la "
+        "lista); o ninguna combinación cumple salida < entrada < stop"
+    ),
+    "CONFIGURACION_ANALISIS_INVALIDA": (
+        "la división no tiene validación (analysis.split.validation = 0 o frozen_split sin "
+        "validación) o, con estos datos, la validación queda vacía: la rejilla solo mira la "
+        "validación; o " + ANALYSIS_CODES["CONFIGURACION_ANALISIS_INVALIDA"]
+    ),
+}
+THRESHOLDS_400 = bad_request(
+    ("Códigos propios de la rejilla", THRESHOLDS_CODES),
+    ("Códigos propios del periodo de prueba", TEST_PERIOD_CODES),
+    ("Códigos de la estrategia", STRATEGY_CODES),
+    (
+        "Códigos del análisis",
+        {k: v for k, v in ANALYSIS_CODES.items() if k not in THRESHOLDS_CODES},
+    ),
+    note=(
+        "PRUEBA_SOLO_EN_ESTUDIO, REJILLA_INVALIDA, la división sin validación y la "
+        "configuración se comprueban antes de cargar ninguna serie. Una combinación de la "
+        "rejilla que no cumple salida < entrada < stop no es un error: su celda se omite "
+        "(omitted_code = UMBRALES_INCONSISTENTES) y no cuenta en K; UMBRALES_INCONSISTENTES "
+        "como error se refiere a los umbrales actuales de config.strategy."
+    ),
+)
+THRESHOLDS_RESPONSES: dict[int | str, dict[str, Any]] = {**ANALYSIS_RESPONSES, 400: THRESHOLDS_400}
+
+
+@router.post(
+    "/backtest/thresholds",
+    response_model=ThresholdGridResult,
+    summary="Rejilla de umbrales (solo validación)",
+    description=(
+        "Simula la estrategia en la VALIDACIÓN con cada combinación de umbrales de entrada, "
+        "salida y stop (por defecto 5 × 4 con el stop actual; como mucho "
+        f"{MAX_GRID_CELLS} combinaciones), con los parámetros estimados en formación. La prueba "
+        "nunca se simula: include_test = true responde 400. Devuelve las celdas en el orden de "
+        "la rejilla con sus métricas de validación, K (combinaciones evaluadas), la celda con "
+        "el «mayor Sharpe de validación en la rejilla» entre las que tienen al menos 10 "
+        "operaciones y el máximo esperado por azar con K combinaciones: elegir el mayor de K "
+        "resultados sobreajusta a la validación. Nunca aplica nada: la configuración no "
+        "cambia, y usar unos umbrales es una decisión del usuario que se registra como "
+        "procedencia (threshold_tuning). Si la estrategia está bloqueada para el par (p. ej. "
+        "OU no válido), responde 200 con strategy_allowed = false, las causas en "
+        "blocking_causes y sin celdas. Un estudio del mismo par con la prueba pendiente en "
+        "estas fechas responde 400 (PERIODO_DE_PRUEBA_RESERVADO)."
+    ),
+    response_description=OK,
+    responses=THRESHOLDS_RESPONSES,
+)
+def thresholds(
+    req: ThresholdGridRequest, state: AppState = Depends(get_state)
+) -> ThresholdGridResult:
+    # run_threshold_grid comprueba primero lo que no depende de los datos (check_grid_config:
+    # prueba, división sin validación, ninguna combinación coherente) y después aplica la
+    # guarda F25 con el registro de estudios.
+    run = run_threshold_grid(core_config(req.config), req.grid(), state.data, state.studies)
+    return threshold_grid_result(run)
