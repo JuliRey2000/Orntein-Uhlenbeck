@@ -1,12 +1,15 @@
-# Guía del alumno: el laboratorio en 15 minutos
+# Guía del alumno: el laboratorio en 20 minutos
 
 > **Herramienta educativa. No constituye asesoría de inversión. Resultados
 > históricos y simulados no garantizan resultados futuros.**
 
-Esta guía recorre las 9 pestañas del laboratorio en unos 15 minutos. Primero con un
+Esta guía recorre las 9 pestañas del laboratorio en unos 20 minutos. Primero con un
 par **SINTÉTICO** (≈ 10 minutos, funciona sin internet), cuya respuesta conocemos de
 antemano porque lo genera el propio laboratorio; después con **KO/PEP** (Coca-Cola y
-PepsiCo, ≈ 5 minutos), con precios históricos de Yahoo Finance.
+PepsiCo, ≈ 5 minutos), con precios históricos de Yahoo Finance; y por último con un
+**universo SINTÉTICO** de 14 series (≈ 5 minutos, sin internet), para ver qué cambia
+cuando se busca un par entre muchos: el ranking, el avance por ventanas, la rejilla de
+umbrales y la recalibración de β.
 
 En cada paso encontrarás tres cosas:
 
@@ -15,8 +18,9 @@ En cada paso encontrarás tres cosas:
 - **No concluyas**: lo que esa pantalla **no** demuestra. Es la parte más importante:
   el laboratorio está pensado para enseñar cuándo la estrategia **no** aplica.
 
-Los números de los ejemplos corresponden al par SINTÉTICO con la semilla 7 y a los
-valores por defecto. Si cambias algún parámetro, tus números serán otros.
+Los números de los ejemplos corresponden al par SINTÉTICO y al universo SINTÉTICO de
+demostración, los dos con la semilla 7, y a los valores por defecto. Si cambias algún
+parámetro, tus números serán otros.
 
 ---
 
@@ -276,6 +280,191 @@ con la vista «Subir un CSV» (los archivos quedan en `examples/data/real/`).
 
 ---
 
+## Parte 3. Un universo SINTÉTICO: ranking, avance y umbrales (≈ 5 minutos)
+
+Hasta aquí has analizado un par que ya habías elegido. En la práctica se busca un par
+entre muchos, y buscar tiene un precio: cuantos más intentos, más «descubrimientos»
+aparecen por azar, y lo que se usó para elegir deja de servir para medir. Esta parte
+enseña ese precio. Todo es **SINTÉTICO** y funciona **sin internet**: puedes hacerla
+justo después de la Parte 1.
+
+El universo de demostración tiene 14 series (`SINT-UNI-01` a `SINT-UNI-14`, 1.500
+observaciones desde 2018-01-01). El generador construyó 8 de sus 91 pares cointegrados;
+el resto no lo está. Esa verdad se mira **después** del ranking, no antes.
+
+### 3.1 El ranking del universo (1,5 minutos)
+
+**Haz:** en «3. Cointegración y ranking», baja hasta **Ranking del universo**. Pulsa
+**Universo SINTÉTICO de demostración (14 series)** y después **Calcular el ranking**.
+Tarda unos segundos (la pantalla da una estimación antes de empezar).
+
+**Mira:**
+
+- **La familia.** «Benjamini–Hochberg, m = 2 × 91 = 182 pruebas»: las dos direcciones
+  de los 91 pares se corrigen juntas. Con un solo par, m = 2; aquí, el mismo p-value
+  tiene que ser mucho más pequeño para contar. Rechazan 14 pruebas (7 pares).
+- **La tabla.** Solo entran los pares ✅ con OU válido, ordenados por un puntaje de seis
+  componentes (cointegración, estabilidad, vida media, calidad del OU, costes y
+  validación) con pesos visibles, **nunca por el PnL**:
+
+  | Puesto | Par | Puntaje | Sharpe (validación) | Operaciones (validación) |
+  |---|---|---|---|---|
+  | 1 | SINT-UNI-02 / SINT-UNI-06 | 0,885 | 1,97 | 6 |
+  | 2 | SINT-UNI-06 / SINT-UNI-08 | 0,834 | 0,59 | 1 |
+  | 3 | SINT-UNI-02 / SINT-UNI-08 | 0,790 | 0,96 | 4 |
+  | 4 | SINT-UNI-03 / SINT-UNI-04 | 0,783 | 1,53 | 4 |
+  | 5 | SINT-UNI-05 / SINT-UNI-09 | 0,677 | 0,00 | 7 |
+
+  Ninguna fila llega a 10 operaciones en la validación: todas son «muestra
+  insuficiente».
+- **El puntaje, desglosado.** Marca «Mostrar el desglose del puntaje en la tabla
+  (s₁…s₆)». Ejemplo, fila 1: s = (1; 1; 1; 0,885; 0,787; 0,492) con los pesos por
+  defecto (0,25; 0,20; 0,15; 0,15; 0,10; 0,15) da 0,25 + 0,20 + 0,15 + 0,133 + 0,079 +
+  0,074 ≈ 0,885.
+- **La fila 5.** SINT-UNI-05 / SINT-UNI-09 tiene el p-value más pequeño de la tabla y
+  aun así va la última: su vida media es de unos 3 días y en la validación
+  los costes (175,74) superan el PnL bruto (175,73), así que su resultado es **solo
+  ilustrativo**. Evidencia estadística fuerte no significa que quede algo después de
+  los costes.
+- **Los descartes.** Los otros 86 pares van a «descartados» con sus causas: 84 con
+  «⚠️ Evidencia insuficiente» y 2 con «⚠️ Resultado inestable entre ventanas»
+  (SINT-UNI-03 / SINT-UNI-07 y SINT-UNI-04 / SINT-UNI-07, que fallan en el 82 % y en
+  el 64 % de las ventanas, por encima del límite del 40 %).
+- **La columna «Prueba (solo estudio)».** Dice «Sin estudio» en todas las filas. Esa
+  columna solo lee el estado de los estudios (si la prueba de ese par está reservada o
+  ya se ejecutó); el ranking nunca ejecuta la prueba ni la usa para ordenar.
+- **Ahora sí, la verdad.** Abre **Comparar con la verdad del generador (SINTÉTICO)**:
+  de los 8 pares cointegrados por construcción, 5 salen ✅, y no hay ningún ✅ que no
+  esté cointegrado. Faltan los dos inestables y SINT-UNI-10 / SINT-UNI-12, un par
+  cointegrado con reversión lenta: su p ajustado es 0,69 y la prueba no lo detecta.
+
+**No concluyas:**
+
+- Que el puesto 1 es «el par para operar». El orden **no es una recomendación**: ordena
+  evidencia estadística y calidad del modelo con unos pesos que puedes cambiar, y con
+  otros pesos el orden cambia.
+- Que Benjamini–Hochberg impide que haya ✅ falsos. Aquí no hay ninguno, pero BH
+  por sí solo no lo asegura cuando los pares comparten series (SINT-UNI-02, 06 y 08
+  aparecen en tres pares). El ranking solo clasifica ✅ los pares que además superan la
+  estabilidad por ventanas y las comprobaciones de I(1), y Benjamini–Yekutieli es la
+  opción conservadora.
+- Que un par sin ✅ no está relacionado: con poca potencia (reversión lenta, ventanas
+  cortas) la prueba no detecta relaciones que existen.
+
+### 3.2 Elegir un par del ranking (1 minuto)
+
+**Haz:** en la fila 1 (SINT-UNI-02 / SINT-UNI-06), pulsa **Analizar este par**. Si ya
+tenías un par cargado (por ejemplo, el de la Parte 1), el laboratorio pide confirmación
+porque lo va a sustituir: lee el diálogo y confirma con **Analizar SINT-UNI-02 /
+SINT-UNI-06**.
+
+**Mira:**
+
+- Lo que se lleva el par (el diálogo lo enumera): la división común del universo
+  (formación hasta 2021-06-11, validación de 2021-06-14 a 2022-08-05), la familia del
+  universo (m = 182: su estado es el mismo que en el ranking) y el **registro de
+  selección** (puesto 1 de 91 pares).
+- Tras analizarlo, la nota: «La validación de este par ya se usó para elegirlo en un
+  ranking de 91 pares (puntaje con Sharpe de validación): es optimista. Solo la prueba
+  de un estudio es una medida honesta.» La verás también en el backtest, en el avance
+  por ventanas y en la rejilla de este par.
+- Su vida media es de 6,0 días y su Sharpe de validación, 1,97 con 6 operaciones:
+  muestra insuficiente.
+
+**No concluyas:** que ese 1,97 dice lo que el par haría con datos nuevos. El par está
+arriba, en parte, **porque** su validación salió bien: elegir entre 91 favorece a los
+que tuvieron suerte en ese tramo. Lo único que no intervino en la elección es el
+periodo de prueba, y solo se abre dentro de un estudio («Crear estudio» en la fila).
+
+### 3.3 Avance por ventanas (1 minuto)
+
+**Haz:** en «6. Backtest y riesgo», sección **Avance por ventanas (walk-forward)**,
+pulsa **Calcular el avance por ventanas**.
+
+**Mira:**
+
+- **Cómo avanza.** Cada **ventana de estimación** (504 observaciones) elige la
+  dirección, α, β y el OU; el **tramo de evaluación** siguiente (126 observaciones) se
+  simula con esos valores fijos; después se avanza 126 y se repite. Solo recorre la
+  formación y la validación: 1.200 observaciones, 5 ventanas. Las ventanas se anclan
+  al final, así que las 66 primeras observaciones (2018-01-01 a 2018-04-02) quedan sin
+  usar. Ventana 1: estimación de 2018-04-03 a 2020-03-06 y evaluación de 2020-03-09 a
+  2020-08-31.
+- **Las ventanas:**
+
+  | Ventana | Dirección | β | Vida media (días) | Operaciones | PnL neto |
+  |---|---|---|---|---|---|
+  | 1 | A sobre B | 0,47 | 4,77 | 5 | −82,29 |
+  | 2 | B sobre A | 2,03 | 6,51 | 1 | 10,13 |
+  | 3 | A sobre B | 0,48 | 6,43 | 2 | 286,30 |
+  | 4 | B sobre A | 1,82 | 7,30 | 3 | 290,42 |
+  | 5 | B sobre A | 2,04 | 6,41 | 3 | 224,72 |
+
+  La dirección cambia de una ventana a otra: cada ventana elige la de menor p-value, y
+  aquí las dos son muy pequeñas. β ≈ 0,47 en una dirección y ≈ 2 en la otra describen
+  casi la misma relación (1 / 0,48 ≈ 2,1).
+- **El agregado**, con capital fijo: 14 operaciones, PnL neto 729,28 y Sharpe 1,18.
+- **Las notas:** con 504 observaciones en lugar de las 900 de la formación, la prueba
+  tiene menos potencia, y cada ventana usa la familia propia del par (m = 2), no la del
+  universo.
+
+**No concluyas:**
+
+- Que el avance es una medida fuera de muestra limpia. Sus tramos de evaluación caen en
+  la formación y en la validación, y esa validación ya se usó para elegir el par en el
+  ranking: el aviso «Par elegido en un ranking» lo recuerda.
+- Que los tramos de evaluación son la prueba. No lo son: el periodo de prueba sigue
+  reservado y el avance no lo toca.
+
+### 3.4 Rejilla de umbrales en la validación (1 minuto)
+
+**Haz:** en «5. Estrategia», sección **Ajuste de umbrales con la validación**, pulsa
+**Calcular la rejilla en la validación**. La rejilla por defecto combina 5 entradas y 4
+salidas con el stop en 3,5: K = 20 celdas.
+
+**Mira:**
+
+- **El mapa.** 17 de las 20 celdas tienen menos de 10 operaciones (trama y «n < 10»).
+- **Dos celdas.** La actual (entrada 2, salida 0,5, stop 3,5) da un Sharpe de 1,97 con
+  6 operaciones, pero con menos de 10 no puede ser la del **mayor Sharpe de validación
+  en la rejilla**. Esa es la celda (1,5; 0,25; 3,5): Sharpe 1,70 con 11 operaciones.
+- **El sesgo de selección.** La validación tiene 300 sesiones, unos 1,19 años, así que
+  el error estándar del Sharpe ronda 1/√1,19 ≈ 0,92. El mayor de 20 valores normales
+  sale, en promedio, 1,87 errores estándar por encima de la media aunque ninguna celda
+  tenga ventaja real: 1,87 × 0,92 ≈ 1,7. El 1,70 de la rejilla no se distingue de lo
+  que daría el azar.
+- **Usar estos umbrales…** Ábrelo solo para leer el diálogo: registraría su procedencia
+  y cualquier backtest con ellos mostraría el aviso de validación optimista, también si
+  después los editas a mano. Pulsa **Cancelar**.
+
+**No concluyas:** que (1,5; 0,25; 3,5) son «los umbrales buenos». Elegirlos con la
+validación vuelve optimista esa misma validación, y este par ya se había elegido por
+su validación en el ranking: los dos sesgos se suman. Solo la prueba de un estudio, que
+la rejilla nunca usa, puede medirlos sin ese sesgo.
+
+### 3.5 β fijo frente a recalibrado (30 segundos)
+
+**Haz:** en «6. Backtest y riesgo», sección **β fijo frente a recalibrado**, pulsa
+**Comparar β fijo y recalibrado (validación)**. No hace falta activar nada en «5.
+Estrategia»: sin recalibración activada, la comparación usa los valores por defecto
+(ventana de 252 observaciones, cada 21).
+
+**Mira:**
+
+- Dos backtests de la misma validación. Con β fijo de la formación: Sharpe 1,97 con 6
+  operaciones. Recalibrado: 15 tramos con β entre 0,36 y 0,46, 3 rebalanceos que
+  cuestan 0,40 en total, y Sharpe 2,56 con 8 operaciones.
+- El aviso «β recalibrado: lo que hay que saber»: el spread recalibrado **no es un único
+  OU** (cada tramo tiene su β y su OU) y un tramo de 252 observaciones tiene poca
+  potencia para la prueba de raíz unitaria.
+
+**No concluyas:** que recalibrar β es preferible para este par. Con 6 y 8 operaciones, las
+dos cifras están por debajo de 10 y no permiten conclusiones estadísticas; además, la
+comparación vuelve a usar la validación con la que se eligió el par. La formación
+conserva el β fijo en los dos modos.
+
+---
+
 ## Resumen: lo que nunca debes concluir
 
 1. **Correlación no es cointegración.** Una correlación alta de rendimientos no dice
@@ -289,6 +478,14 @@ con la vista «Subir un CSV» (los archivos quedan en `examples/data/real/`).
 6. **La prueba se mira una sola vez.** Ajustar después de mirarla la contamina.
 7. **SINTÉTICO no es histórico.** Sirve para aprender el método con la respuesta
    conocida.
+8. **El orden de un ranking no es una recomendación.** Ordena evidencia y calidad del
+   modelo con pesos visibles, y la validación del par elegido queda optimista.
+9. **El mayor de K intentos sale alto por azar.** Con K = 20, unos 1,87 errores
+   estándar por encima de la media sin ninguna ventaja real.
+10. **La columna «Prueba (solo estudio)» solo lee el estado de los estudios.** Ni el
+    ranking, ni el avance, ni la rejilla ejecutan el periodo de prueba.
+11. **Los tramos de evaluación del avance no son la prueba.** Recorren la formación y
+    la validación.
 
 Para profundizar: [`MATEMATICAS.md`](MATEMATICAS.md) (todas las fórmulas con
 ejemplos), la pestaña «9. Aprende» y las decisiones de diseño en

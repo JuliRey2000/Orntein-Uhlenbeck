@@ -21,6 +21,7 @@ descarte con causas concretas.
 - [Requisitos](#requisitos)
 - [Instalación sin Docker](#instalación-sin-docker)
 - [Interfaz web (fase 3)](#interfaz-web-fase-3)
+- [Fase 4: ranking, avance por ventanas, recalibración y umbrales](#fase-4-ranking-avance-por-ventanas-recalibración-y-umbrales)
 - [Pruebas](#pruebas)
 - [Demo](#demo)
 - [API (fase 2)](#api-fase-2)
@@ -80,25 +81,28 @@ Abre <http://localhost:5173>. En Windows sin `make`, `node frontend/scripts/dev.
 hace lo mismo desde PowerShell (o usa dos terminales: ver
 [Interfaz web](#interfaz-web-fase-3)).
 
-Para empezar, sigue [`docs/GUIA_ALUMNO.md`](docs/GUIA_ALUMNO.md): un recorrido de 15
-minutos por las 9 pestañas con un par SINTÉTICO, que funciona **sin internet**.
+Para empezar, sigue [`docs/GUIA_ALUMNO.md`](docs/GUIA_ALUMNO.md): un recorrido de unos 20
+minutos por las 9 pestañas con un par SINTÉTICO y, en su parte 3, con un universo
+SINTÉTICO de 14 series; las partes 1 y 3 funcionan **sin internet**.
 
 ## Estado actual
 
-El proyecto avanza por fases. **Las fases 1, 2 y 3 están terminadas**: el núcleo de
+El proyecto avanza por fases. **Las fases 1 a 4 están terminadas**: el núcleo de
 cálculo en Python (paquete `mrlab`, en `backend/src/mrlab`) con una demo por línea
 de comandos; la **API FastAPI** sobre ese núcleo, con su documentación interactiva
 en `/docs`, la caché de datos, los estudios (registro persistente de la prueba
-fuera de muestra) y los errores en español; y la **interfaz web** de 9 pestañas,
+fuera de muestra) y los errores en español; la **interfaz web** de 9 pestañas,
 con el informe HTML autocontenido, la guía del alumno y las imágenes Docker de la
-API y de la interfaz.
+API y de la interfaz; y el **ranking de un universo** de pares con corrección por
+pruebas múltiples, el **avance por ventanas** (walk-forward), la **recalibración de
+β** por tramos y la **rejilla de umbrales** en la validación.
 
 | Fase | Contenido | Estado |
 |---|---|---|
 | 1 | Núcleo Python: proveedores de datos, validación, cointegración, spread, OU, backtest de un par, métricas, exportación CSV/JSON, demo | **Terminada** (dos rondas de revisión) |
 | 2 | API FastAPI, caché, estudios, trabajos en segundo plano, errores en español, Docker del backend | **Terminada** |
 | 3 | Interfaz web (9 pestañas), informe HTML, servicio frontend en Docker, `docs/GUIA_ALUMNO.md` | **Terminada** |
-| 4 | Ranking de pares con FDR, walk-forward, recalibración de β | Pendiente |
+| 4 | Ranking de un universo con FDR, avance por ventanas (walk-forward), recalibración de β, rejilla de umbrales en la validación | **Terminada** |
 | 5 | Cartera multi-par | Pendiente |
 
 **Estado de la fase 1.** El núcleo y la demo están completos y cubiertos por
@@ -138,6 +142,16 @@ explica por qué se descarta, sin vida media ni bandas. La misma prueba pasa con
 interfaz servida por nginx en Docker. Las decisiones de esta fase están en
 [`docs/DECISIONS.md`](docs/DECISIONS.md) (G1–G7 del informe y la documentación de la
 API; G8 en adelante, de la interfaz y la integración).
+
+**Estado de la fase 4.** El criterio de terminado de la fase («pruebas de FDR y
+walk-forward») se cumple con pruebas automáticas sin internet: entre otras, una de
+Monte Carlo con 20 semillas del universo SINTÉTICO (ningún par ✅ falso en ninguna)
+y las del avance por ventanas (sin información futura, ventanas ancladas al final,
+agregado con capital fijo). Se añadieron las de la recalibración de β y de la rejilla
+de umbrales, y el contrato de las rutas nuevas está en `backend/openapi.json`. Lo
+nuevo se resume en [Fase 4](#fase-4-ranking-avance-por-ventanas-recalibración-y-umbrales);
+las decisiones están en [`docs/DECISIONS.md`](docs/DECISIONS.md) (sección «Fase 4»,
+H1–H43) y las fórmulas, en [`docs/MATEMATICAS.md`](docs/MATEMATICAS.md).
 
 ## Requisitos
 
@@ -254,16 +268,19 @@ laboratorio. Tiene 9 pestañas, en el orden en que se recorre un análisis:
    cointegración.
 3. **Cointegración y ranking**: ADF/KPSS, Engle–Granger en ambas direcciones,
    Benjamini–Hochberg, estabilidad por ventanas, estado del par y «¿Por qué se
-   descartó este par?».
+   descartó este par?»; desde la fase 4, también el **ranking de un universo** de
+   hasta 30 series.
 4. **Spread y modelo OU**: hedge ratio, spread, z-score, λ, vida media y bandas (solo si
    el OU es válido) y su diagnóstico.
-5. **Estrategia**: umbrales de entrada, salida y stop, dimensionamiento y costes.
+5. **Estrategia**: umbrales de entrada, salida y stop, dimensionamiento y costes; desde
+   la fase 4, la **recalibración de β** y la **rejilla de umbrales en la validación**.
 6. **Backtest y riesgo**: formación y validación (la prueba solo dentro de un estudio),
-   métricas, drawdown, operaciones y comparación de pares.
+   métricas, drawdown, operaciones y comparación de pares; desde la fase 4, **β fijo
+   frente a recalibrado** y el **avance por ventanas** (walk-forward).
 7. **Simulación sintética**: trayectorias de un OU con parámetros elegidos o
    estimados.
 8. **Exportación**: ZIP reproducible, informe HTML autocontenido, `run_config.json` y
-   reproducción.
+   reproducción (los ZIP del ranking y del avance se descargan desde sus pestañas).
 9. **Aprende**: los conceptos con intuición, fórmula y ejemplo numérico.
 
 ### Arrancar la interfaz sin Docker
@@ -311,6 +328,93 @@ que la API acepta las peticiones de la interfaz como de su mismo origen.
 - Números con separador de miles y coma decimal (10.000 · 4.214 · 0,05) y fechas
   ISO (AAAA-MM-DD) en las tablas.
 
+## Fase 4: ranking, avance por ventanas, recalibración y umbrales
+
+La fase 4 pasa de un par a un universo de pares sin cambiar la regla de fondo: el
+periodo de prueba solo se ejecuta dentro de un estudio, una vez, y nada de lo nuevo lo
+usa para elegir.
+
+- **Ranking de un universo** (pestaña 3). De 2 a 30 series (hasta 435 pares), con una
+  división común de formación, validación y prueba. Engle–Granger en las dos
+  direcciones de cada par y **una sola corrección por pruebas múltiples para todo el
+  universo** (m = 2 × pares): Benjamini–Hochberg por defecto o Benjamini–Yekutieli, la
+  opción conservadora. Benjamini–Hochberg por sí solo no asegura la proporción de
+  falsos descubrimientos cuando los pares comparten series: el ranking solo clasifica
+  ✅ los pares que además superan la estabilidad por ventanas y las comprobaciones de
+  I(1). Los ✅ con OU válido se ordenan por un puntaje de seis componentes con pesos
+  visibles (cointegración, estabilidad, vida media, calidad del OU, costes y
+  validación), **nunca por el PnL**; el resto va a «descartados» con sus causas. El
+  orden no es una recomendación, y la columna «Prueba (solo estudio)» solo lee el
+  estado de los estudios, nunca ejecuta la prueba. Se calcula en segundo plano (un
+  ranking a la vez), se exporta en un ZIP de 6 archivos y se reproduce desde su
+  `ranking_config.json`.
+- **Elegir un par del ranking.** «Analizar este par» lo abre con la familia del
+  universo y un **registro de selección**: su validación ya se usó para elegirlo, así
+  que es optimista, y el análisis, el backtest, el avance y la rejilla de ese par lo
+  avisan.
+- **Avance por ventanas (walk-forward)** (pestaña 6). Una **ventana de estimación** de
+  504 observaciones elige la dirección del par, α, β y el OU; el **tramo de evaluación**
+  siguiente, de 126, se simula con esos valores fijos; se avanza 126 y se repite. Solo recorre
+  formación y validación (el periodo de prueba no interviene), con tamaños fijos en la
+  v1 y un agregado con capital fijo.
+- **Recalibración de β** (pestaña 5, y la comparación en la 6). Opcional: β se vuelve
+  a estimar cada 21 observaciones con las 252 anteriores (valores por defecto) en la
+  validación y en la prueba; la formación conserva el β fijo. El spread recalibrado
+  no es un único OU, cada tramo tiene poca potencia y cada rebalanceo cuesta. «β fijo
+  frente a recalibrado» compara los dos modos en la validación.
+- **Rejilla de umbrales en la validación** (pestaña 5). Prueba K combinaciones de
+  entrada, salida y stop (20 por defecto) solo en la validación. El mayor Sharpe de K
+  sale alto aunque ninguna combinación tenga ventaja: con K = 20, el máximo de 20
+  normales ronda 1,87 errores estándar. «Usar estos umbrales…» registra su
+  procedencia, y la interfaz avisa de que la validación con ellos es optimista.
+- **Aprende** suma cuatro temas: familia del universo y ranking, avance por ventanas,
+  recalibración de β por tramos y rejilla de umbrales y sesgo de selección.
+
+### Probarlo sin internet con el universo SINTÉTICO
+
+El universo **SINTÉTICO** de demostración (`SINT-UNI-01` a `SINT-UNI-14`, semilla 7)
+viene incluido: 14 series, 91 pares y 8 pares cointegrados por construcción. Como se
+conoce la respuesta, sirve para ver qué encuentra el ranking y qué no. **No son datos
+históricos.**
+
+En la interfaz (`make dev` o Docker), sigue la parte 3 de
+[`docs/GUIA_ALUMNO.md`](docs/GUIA_ALUMNO.md). En resumen: en «3. Cointegración y
+ranking», «Universo SINTÉTICO de demostración (14 series)» → «Calcular el ranking»
+(unos 13 segundos en el equipo donde se verificó) → «Comparar con la verdad del
+generador (SINTÉTICO)»; después, «Analizar este par» en una fila, el avance por
+ventanas en la pestaña 6 y la rejilla en la 5.
+
+Con la API (`API=http://127.0.0.1:8000/api`, como en
+[Ejemplos con curl](#ejemplos-con-curl-linux-y-macos), y el mismo `par.json`):
+
+```bash
+# El universo SINTÉTICO: sus 14 referencias, listas para el ranking
+curl -s "$API/universe/synthetic" | python -c \
+  'import json,sys; u=json.load(sys.stdin); print(json.dumps({"series": [{"ref": r} for r in u["series"]]}))' \
+  > universo.json
+
+# Ranking en segundo plano: responde 202 con un job_id
+curl -X POST "$API/universe/rank" -H "Content-Type: application/json" -d @universo.json
+# Repite hasta que "status" sea "completado"; el resultado va en "result"
+curl "$API/jobs/<job_id>"
+# ZIP del ranking (SINTETICO_ranking_<hash>.zip)
+curl -X POST "$API/universe/rank/<job_id>/export" -H "Content-Type: application/json" -d '{}' -OJ
+
+# Avance por ventanas del par (en segundo plano) y su ZIP
+curl -X POST "$API/walkforward" -H "Content-Type: application/json" -d "{\"config\": $(cat par.json)}"
+curl -X POST "$API/walkforward/export" -H "Content-Type: application/json" \
+  -d "{\"config\": $(cat par.json)}" -OJ
+
+# Rejilla de umbrales en la validación (la de por defecto: K = 20)
+curl -X POST "$API/backtest/thresholds" -H "Content-Type: application/json" \
+  -d "{\"config\": $(cat par.json)}"
+```
+
+Ninguna de estas peticiones lleva `include_test`: el periodo de prueba solo se ejecuta
+dentro de un estudio (si lo pides fuera, la API responde 400 `PRUEBA_SOLO_EN_ESTUDIO`).
+Las rutas, los campos y los códigos de error nuevos están en
+[`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md) (sección 3).
+
 ## Pruebas
 
 ```bash
@@ -348,16 +452,20 @@ pestaña. Puertos (si están ocupados): `E2E_API_PORT` (8765), `E2E_WEB_PORT` (4
 - Las pruebas son deterministas (semillas fijas) y **no necesitan internet**: las
   del proveedor de Yahoo usan respuestas simuladas, y las de la API (carpeta
   `backend/tests/api/`) un proveedor falso con `fastapi.testclient`.
-- La suite completa del backend (más de 1.200 pruebas) tarda unos cuatro minutos en el equipo
-  donde se verificó. Algo más de dos minutos corresponden a las pruebas de
-  la demo, que la ejecutan de punta a punta varias veces (también la reproducción
-  byte a byte), y buena parte del resto a las pruebas de Monte Carlo de la
+- La suite completa del backend (más de 1.900 pruebas) tardó unos 13 minutos, con las
+  pruebas lentas, en el equipo donde se verificó la fase 4. Buena parte del tiempo
+  corresponde a las pruebas de la demo, que la ejecutan de punta a punta varias veces
+  (también la reproducción byte a byte), a las del ranking y del avance por ventanas,
+  que repiten el análisis de muchos pares y ventanas, y a las de Monte Carlo de la
   cointegración y del OU: cada ajuste OU incluye una prueba de Dickey–Fuller
   aumentada con selección de rezagos.
-- Tres pruebas están marcadas como lentas (`slow`): el tamaño de la prueba de raíz
+- Cinco pruebas están marcadas como lentas (`slow`): el tamaño de la prueba de raíz
   unitaria en las ventanas de estabilidad con 400 pares de paseos aleatorios
-  (≈ 45 s), la robustez del escenario SINT-CBC con 30 semillas (≈ 15 s) y el
-  arranque real de la API con uvicorn (≈ 2 s). `make test-fast` (o
+  (≈ 45 s), la robustez del escenario SINT-CBC con 30 semillas (≈ 15 s), el
+  arranque real de la API con uvicorn (≈ 2 s) y, desde la fase 4, la proporción de
+  falsos descubrimientos del ranking en 20 semillas del universo SINTÉTICO y la tabla
+  de potencia de un tramo de 252 observaciones (`docs/MATEMATICAS.md`, sección 10.2,
+  que reproduce `backend/scripts/potencia_tramos.py`). `make test-fast` (o
   `python -m pytest -m "not slow"` dentro de `backend`) las excluye.
 - Una prueba comprueba que `backend/openapi.json` está al día: si cambias la API,
   regenéralo con `make openapi`.
@@ -612,8 +720,12 @@ python -m uvicorn mrlab.api.main:app --reload --reload-dir backend/src --host 12
 | `POST /api/correlations`, `/api/pairs/analyze` | Correlaciones de rendimientos (formación y validación; la prueba queda reservada); análisis completo del par (estado, causas, OU) |
 | `POST /api/ou/simulate` | Simulación SINTÉTICA de un proceso OU (transición exacta) |
 | `POST /api/backtest`, `/api/backtest/compare` | Backtest de formación y validación; comparación de pares en segundo plano |
+| `POST /api/backtest/thresholds` | Rejilla de umbrales evaluada solo en la validación (fase 4) |
+| `POST /api/universe/rank`, `/api/universe/rank/replay`; `GET /api/universe/synthetic` | Ranking de un universo en segundo plano, su reproducción desde `ranking_config.json` y el universo SINTÉTICO de demostración (fase 4) |
+| `POST /api/universe/rank/{job_id}/export` | ZIP de un ranking terminado (6 archivos) |
+| `POST /api/walkforward`, `/api/walkforward/export` | Avance por ventanas en segundo plano y su ZIP (fase 4) |
 | `GET /api/jobs`, `/api/jobs/{id}`; `DELETE /api/jobs/{id}` | Progreso, resultado y cancelación de los trabajos en segundo plano |
-| `POST /api/studies`, `/api/studies/{id}/test`; `PUT /api/studies/{id}/config` … | Estudios: congelar la configuración y ejecutar la prueba una sola vez |
+| `POST /api/studies`, `/api/studies/{id}/test`; `PUT /api/studies/{id}/config` … | Estudios: congelar la configuración (también la procedencia de los umbrales) y ejecutar la prueba una sola vez |
 | `POST /api/export`, `/api/runs/replay`, `/api/runs/replay/json` | Exportación ZIP reproducible (CSV, informe HTML, `run_config.json` y LEEME) y reproducción exacta desde `run_config.json` |
 | `POST /api/report`; `GET /api/studies/{id}/report` | Informe HTML autocontenido (el `informe.html` del ZIP): se abre en el navegador y funciona sin internet |
 
@@ -759,6 +871,15 @@ pares) responde 202 con un `job_id`. El progreso y el resultado se consultan en
 simula con su propio capital, las filas conservan el orden de la petición (nunca se
 ordenan por PnL) y el error de un par no detiene a los demás.
 
+Desde la fase 4 hay dos tipos más: el **ranking** (`POST /api/universe/rank`) y el
+**avance por ventanas** (`POST /api/walkforward`). El resultado de `GET /api/jobs/{id}`
+lleva un campo `kind` (`comparacion`, `ranking` o `avance_por_ventanas`) que dice cuál
+es. Solo se calcula **un ranking a la vez**: pedir otro mientras uno está pendiente o en
+curso responde 400 `RANKING_EN_CURSO`. Los trabajos viven en memoria (se pierden al
+reiniciar la API) y se conservan como mucho los 10 últimos resultados de ranking; el
+ZIP de un ranking se pide mientras su resultado sigue ahí
+(`POST /api/universe/rank/{job_id}/export`).
+
 ## Docker
 
 `docker-compose.yml` levanta dos servicios: `backend` (la API: Python 3.12, usuario
@@ -848,7 +969,11 @@ moneda, la clase de activo y el tipo de precio declarados por ti.
 Pares generados con semilla fija para practicar: cointegrado, cointegrado con baja
 correlación, correlacionado pero no cointegrado, y paseos aleatorios
 independientes. Sirven para ver, con la respuesta conocida, que una correlación
-alta no implica cointegración (y al revés). Siempre llevan la etiqueta
+alta no implica cointegración (y al revés). Desde la fase 4 hay además un **universo
+SINTÉTICO** de 14 series (`SINT-UNI-01` a `SINT-UNI-14`, semilla 7, 91 pares de los
+que 8 están cointegrados por construcción), que `GET /api/universe/synthetic` describe
+con su verdad (grupos y pares cointegrados), y un par con un cambio de β a mitad de
+muestra (`SINT-RUP-A`/`SINT-RUP-B`) para ver qué hace la recalibración. Siempre llevan la etiqueta
 **SINTÉTICO**.
 
 ### Añadir otro proveedor
@@ -870,8 +995,11 @@ variables con prefijo `MRLAB_` (ver `backend/src/mrlab/config.py`).
   el petróleo WTI en abril de 2020) el análisis se muestra, pero la estrategia no
   se simula.
 - **Mínimo de 500 observaciones** comunes en la muestra de formación.
-- **α y β fijos:** se estiman en formación y no se recalibran (la recalibración
-  móvil llega en la fase 4).
+- **α y β fijos por defecto:** se estiman en formación. Desde la fase 4, β puede
+  recalibrarse por tramos (opcional) en la validación y en la prueba; la formación
+  conserva el β fijo y el spread recalibrado no es un único OU (cada tramo tiene el
+  suyo y poca potencia: ver `docs/MATEMATICAS.md`, sección 10). No es compatible con
+  el z-score móvil ni con el avance por ventanas.
 - **Solo Engle–Granger** para dos activos; Johansen queda como extensión. El error
   estándar y el R² de MCO del hedge ratio se muestran solo como referencia: con
   series I(1), estén o no cointegradas, no sirven para inferencia convencional.
@@ -903,8 +1031,17 @@ variables con prefijo `MRLAB_` (ver `backend/src/mrlab/config.py`).
   de negociación faltantes.
 - **Poca potencia por ventana:** con 252 observaciones, Engle–Granger detecta mal
   incluso relaciones reales, así que muchos pares reales saldrán «inestables».
-- **Un par a la vez:** el ranking de un universo con corrección FDR y el
-  walk-forward llegan en la fase 4; la cartera multi-par, en la fase 5.
+- **Sin cartera:** el ranking ordena pares de un universo, pero cada par se simula
+  por separado; la cartera multi-par llega en la fase 5.
+- **Ranking:** de 2 a 30 series, un ranking a la vez y como mucho 10 resultados
+  conservados en memoria (unos 20 MB con 30 series; se pierden al reiniciar la API).
+  Se calcula par a par: con 30 series y 1.500 fechas, unos 66 segundos en el equipo
+  donde se midió. Benjamini–Hochberg por sí solo no asegura la proporción de falsos
+  descubrimientos con pares que comparten series; Benjamini–Yekutieli es la opción
+  conservadora.
+- **Avance por ventanas:** tamaños fijos en la v1 (504 de estimación, 126 de
+  evaluación, paso 126), solo sobre formación y validación; necesita al menos 630
+  observaciones en ellas. Su ZIP se recalcula al pedirlo.
 - **Interfaz:** solo en español y en modo claro; probada de forma automática en
   Chromium a 1280 y 768 px de ancho. El estado de la sesión no se guarda en el
   navegador: al recargar, lo que se conserva es la caché de datos y los estudios del
@@ -925,15 +1062,16 @@ variables con prefijo `MRLAB_` (ver `backend/src/mrlab/config.py`).
 │   ├── openapi.json               # esquema OpenAPI versionado (tipos TypeScript de la fase 3)
 │   ├── scripts/export_openapi.py  # lo regenera (make openapi)
 │   ├── scripts/vendor_swagger_ui.py  # copia Swagger UI (versión fija, SHA-256) para /docs sin internet
+│   ├── scripts/potencia_tramos.py # tabla de potencia de un tramo de 252 obs. (MATEMATICAS, 10.2)
 │   ├── src/mrlab/
 │   │   ├── domain/                # modelos compartidos y errores (mensajes en español)
-│   │   ├── data/                  # proveedores (Yahoo, CSV, sintético), caché, validación, calendarios, proxies
-│   │   ├── stats/                 # correlaciones, ADF/KPSS, Engle–Granger, Benjamini–Hochberg, ventanas
-│   │   ├── model/                 # spread (MCO), OU (estimación, pronóstico, simulación), diagnóstico
+│   │   ├── data/                  # proveedores (Yahoo, CSV, sintético y universo SINT-UNI), caché, validación, calendarios, proxies
+│   │   ├── stats/                 # correlaciones, ADF/KPSS, Engle–Granger, Benjamini–Hochberg/Yekutieli, ventanas
+│   │   ├── model/                 # spread (MCO), OU (estimación, pronóstico, simulación), diagnóstico, recalibración de β
 │   │   ├── strategy/              # parámetros, máquina de estados, dimensionamiento
 │   │   ├── backtest/              # división de la muestra, motor, costes, métricas
-│   │   ├── analysis/              # análisis de un par (estado y causas), ejecución desde run_config
-│   │   ├── reporting/             # run_config.json reproducible, exportación CSV/JSON, informe HTML
+│   │   ├── analysis/              # análisis de un par (estado y causas), ejecución desde run_config; ranking, avance por ventanas y rejilla de umbrales
+│   │   ├── reporting/             # run_config.json reproducible, exportación CSV/JSON, informe HTML, ZIP del ranking y del avance
 │   │   ├── studies.py             # estudios: registro persistente de la prueba (data/studies/)
 │   │   └── api/                   # API FastAPI: routers, errores en español, trabajos, OpenAPI, /docs local
 │   └── tests/                     # pruebas unitarias, de integración y de la API (pytest)
@@ -965,9 +1103,10 @@ variables con prefijo `MRLAB_` (ver `backend/src/mrlab/config.py`).
 - `/docs` de la API en ejecución (y `backend/openapi.json`): cada ruta, parámetro
   y campo, en español.
 - [`docs/ESPECIFICACION.md`](docs/ESPECIFICACION.md): requisitos originales.
-- [`docs/GUIA_ALUMNO.md`](docs/GUIA_ALUMNO.md): recorrido guiado de 15 minutos por
-  las 9 pestañas (par SINTÉTICO sin internet y, después, KO/PEP), con qué mirar y qué
-  **no** concluir.
+- [`docs/GUIA_ALUMNO.md`](docs/GUIA_ALUMNO.md): recorrido guiado de unos 20 minutos
+  por las 9 pestañas (par SINTÉTICO sin internet, después KO/PEP y, en la parte 3, el
+  ranking del universo SINTÉTICO, el avance por ventanas y la rejilla de umbrales),
+  con qué mirar y qué **no** concluir.
 - [`frontend/CONVENCIONES.md`](frontend/CONVENCIONES.md): convenciones de la interfaz
   (estado, cliente de la API, formato, gráficos, componentes y pruebas).
 

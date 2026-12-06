@@ -3416,8 +3416,9 @@ pestañas.
 
 ## Fase 4: ranking, avance por ventanas, recalibración y umbrales
 
-Decisiones H1–H36 del diseño de la fase 4 y las que se tomaron al implementar el núcleo del
-backend (H37–H39). Cada apartado «Concreción al implementar» fija lo que el diseño dejaba
+Decisiones H1–H36 del diseño de la fase 4, las que se tomaron al implementar el núcleo del
+backend (H37–H39) y las de la API (H40–H43; las concreciones de la API van además dentro de
+H12, H13, H20, H21, H23, H24, H25, H28, H29, H33 y H36). Cada apartado «Concreción al implementar» fija lo que el diseño dejaba
 abierto: límites, nombres visibles, textos y reglas de validación del código. Terminología
 (H17): el avance por ventanas (walk-forward) tiene «ventanas de estimación» y «tramos de
 evaluación»; «prueba» es solo el periodo reservado de la división (y, como siempre, una
@@ -3710,6 +3711,8 @@ prueba estadística como ADF o Engle–Granger).
   - La estabilidad del OU diferida se completa con `complete_ou_stability(analysis)`, que
     modifica y devuelve el mismo análisis.
 - **Fecha:** 2026-12-06
+- **Modificada por:** H42 (memoria medida de los resultados retenidos: ≈ 2 MB cada uno con
+  30 series, no 0,8 MB).
 
 ### H12 — `JobOut.result` discriminado por `kind` (modifica F41)
 - **Decisión:** `JobOut.result` es una unión discriminada `CompareResult | RankingResult |
@@ -3718,6 +3721,20 @@ prueba estadística como ADF o Engle–Granger).
 - **Alternativas:** seguir con la unión evaluada en orden (medido: un resultado con `items` se
   convertía en `CompareResult` y perdía campos).
 - **Justificación:** F41 ya lo preveía para cuando hubiera más tipos de trabajo.
+- **Concreción al implementar:**
+  - Validación estricta para los tipos con modelo (`TYPED_RESULT_KINDS`: `comparacion`,
+    `ranking` y `avance_por_ventanas`): el resultado tiene que validar como su modelo y llevar
+    el mismo `kind`; si no, la ruta responde 500 (error de programación, registrado). Los
+    tipos sin modelo (trabajos internos o de pruebas) conservan un `dict` libre oculto en
+    OpenAPI con `SkipJsonSchema`, así que el tipo TypeScript publicado es exactamente
+    `CompareResult | RankingResult | WalkForwardResult | null`.
+  - El `RankingResult` de la API es una subclase `RankingResult(EducationalOut,
+    CoreRankingResult)` en `api/dto.py`: hereda el aviso educativo sin tocar el modelo del
+    núcleo, conserva el nombre de esquema «RankingResult» (sin duplicados `mrlab__` en
+    OpenAPI) y lo acepta `ranking_zip_bytes`. Alternativas descartadas: cambiar el modelo del
+    núcleo o un modelo `Out` paralelo que habría que mantener a mano.
+  - `CompareItem` gana `notes` (las `RunResult.notes` de cada fila): un par elegido en un
+    ranking lleva su nota de procedencia también en la comparación de pares.
 - **Fecha:** 2026-12-06
 
 ### H13 — Periodo y forma del avance por ventanas
@@ -3750,6 +3767,20 @@ prueba estadística como ADF o Engle–Granger).
   - La configuración final del resultado lleva las instantáneas fijadas, `frozen_split` = la
     división calculada (la misma que `run_pair`, probado), `include_test = false`, las
     semillas y los metadatos de las series cargadas, `code_version` y `config_hash`.
+  - En la API, `estimation_obs`, `evaluation_obs`, `step`, `E` y `V` se rechazan con 422
+    `PETICION_INVALIDA` y un mensaje que explica por qué («… usa siempre 504 … 126 …
+    (decisión H13)»), en el primer nivel y también dentro de `config`, `config.analysis` y
+    `config.strategy`. Alternativa: confiar solo en `extra="forbid"`, que no llega a los
+    submodelos (ignoran los campos que no conocen) y da un mensaje genérico. Así ninguna ruta
+    ignora en silencio un tamaño pedido.
+  - Los errores de carga de las series (`SIMBOLO_SIN_DATOS`, `SIN_DATOS_EN_RANGO`,
+    `SNAPSHOT_NO_ENCONTRADO`, `PROVEEDOR_DESCONOCIDO`, `DATOS_INSUFICIENTES`, `ERROR_RED`,
+    `LIMITE_PETICIONES`) y `ERROR_INTERNO` se documentan como errores del trabajo de
+    `POST /walkforward`. En `POST /walkforward/export`, que recalcula de forma síncrona,
+    conservan sus códigos HTTP habituales (404/422/400/429/503/502, `lab_error_status`), y
+    los tres códigos propios del avance que dependen de los datos
+    (`PERIODO_DE_PRUEBA_RESERVADO`, `VENTANAS_INSUFICIENTES`, `DIVISION_INCOHERENTE`) son 400
+    directos.
 - **Fecha:** 2026-12-06
 
 ### H14 — Re-estimación por ventana
@@ -3960,6 +3991,28 @@ prueba estadística como ADF o Engle–Granger).
     causas de estado. Con la estrategia bloqueada: 200 con `strategy_allowed = false`, sin
     celdas y la nota «La rejilla no se calcula: la estrategia está bloqueada para este par.».
   - Notas después del texto fijo, en el orden de H38.
+  - En la API, los valores de la rejilla se validan en un validador `mode="before"` de
+    `ThresholdGridRequest` que llama a `ThresholdGrid.model_validate` solo con las claves de
+    la rejilla: una lista mal formada da 400 `REJILLA_INVALIDA` al leer el cuerpo, antes de
+    validar `config` y antes de la comprobación de `include_test`. Alternativa: heredar de
+    `ThresholdGrid`, que dejaría `config` como último campo en `/docs` y en los tipos
+    TypeScript. Así se reutiliza el validador del núcleo sin copiarlo.
+  - `ThresholdGridResult` añade campos que el diseño no listaba: `k_total`, `grid`,
+    `current`, el estado y los avisos ilustrativos, `symbols`, la longitud, los años y las
+    fechas de la validación, `periods_per_year`, `validation_error`, `expected_max_k`,
+    `highest_label`, `insufficient_label`, `min_trades`, `selection_bias_note`, `note` y
+    `metric_help` (las 5 métricas de cada celda). Así el cliente rotula el mapa, marca
+    «n < 10», muestra el diálogo con los textos del servidor y las cifras K·SE sin
+    recalcularlas.
+  - E[máx de K normales] se publica como `expected_max_k`, el nombre del núcleo, junto a
+    `expected_max_null` = `expected_max_k` · `sharpe_se`: un solo nombre en el núcleo y en
+    la API.
+  - El 400 de `/backtest/thresholds` lista todos los códigos del periodo de prueba, como el de
+    `/backtest` (también `PRUEBA_YA_MOSTRADA`, cuyo texto dice que solo se da al crear un
+    estudio). `CONFIGURACION_ANALISIS_INVALIDA` aparece una vez, con su sentido ampliado (sin
+    validación o validación vacía, y `fdr_family`), y la nota aclara que
+    `UMBRALES_INCONSISTENTES` como error se refiere a `config.strategy`; en la rejilla es una
+    celda omitida.
 - **Fecha:** 2026-12-06
 
 ### H21 — Universo sintético
@@ -4009,6 +4062,13 @@ prueba estadística como ADF o Engle–Granger).
     serie se resume con sus fechas y los cierres en `float.hex`, y la nota de origen aparte.
   - Interno: la ayuda de pruebas `tests/ranking_support.py` está en la raíz de `tests/` para
     importarla desde `unit/` e `integration/`.
+  - `GET /api/universe/synthetic` no tiene parámetros y usa siempre la semilla 7
+    (`PRESET_SEED`). Sus referencias llevan el proveedor `synthetic` y el rango completo
+    (2018-01-01 a 2023-09-29), así que sirven tal cual como `ref` de `UniverseSeriesIn`.
+    Solo documenta el 500: una ruta sin entrada no tiene nada que validar (regla de
+    `test_errors_are_documented_with_the_error_model`, 422 solo con entrada).
+  - Medido por la API (`TestClient`, sin red): el ranking del universo tarda entre 11,5 y 14 s;
+    el ZIP exportado se llama `SINTETICO_ranking_<hash8>.zip`.
 - **Fecha:** 2026-12-06
 
 ### H22 — Ubicación en la interfaz y estado local
@@ -4026,6 +4086,24 @@ prueba estadística como ADF o Engle–Granger).
   selección de la rejilla».
 - **Alternativas:** mover todas las ayudas a `metric_help`.
 - **Justificación:** es el menor cambio de contrato.
+- **Concreción al implementar:**
+  - Los conceptos de la fase 4 van en un campo nuevo y obligatorio, `GlossaryOut.terms:
+    dict[id, GlossaryTermOut {term, definition, related}]`, con 14 conceptos. Alternativas:
+    añadirlos a `concepts` (`dict[str, str]`) o una ruta aparte. `concepts` está documentado
+    y se muestra como «tres conceptos distintos», con etiquetas fijas en
+    `Aprende/Glosario.tsx` y `Fundamentos.tsx`, así que 14 entradas más aparecerían como
+    identificadores sin rotular; y el vínculo obligatorio entre «avance por ventanas» y
+    «walk-forward» necesita un campo `related` estructurado. Sin valor por defecto, para que
+    el tipo del cliente no sea opcional.
+  - El glosario no usa el identificador «R1»: la entrada se llama «Puntaje compuesto», el
+    vocabulario de la interfaz. Un identificador de decisión no le dice nada a un alumno.
+  - Los números de los textos salen de constantes del núcleo (tamaños del avance, valores
+    por defecto de la recalibración, límites y tamaño por defecto de la rejilla, mínimo de
+    operaciones, rótulo de la celda, `expected_max_normal(20)`, límites del universo), no de
+    literales: el glosario no puede desviarse del motor.
+  - «Familia FDR del universo» dice que la corrección «busca limitar» la FDR de la familia,
+    que los pares que comparten una serie no son independientes y que Benjamini–Yekutieli es
+    más conservador con dependencia fuerte; nunca que BH controle la FDP del universo (H39).
 - **Fecha:** 2026-12-06
 
 ### H24 — Exportaciones nuevas y ZIP de β fijo intacto
@@ -4065,6 +4143,15 @@ prueba estadística como ADF o Engle–Granger).
     `"avance_por_ventanas"` `{observaciones_estimacion, observaciones_evaluacion, paso, nota}`,
     con claves ordenadas, sangría 2, `ensure_ascii=False` y salto de línea final.
     `parse_run_config` ignora la clave extra y el hash verifica (probado).
+  - El cuerpo de `POST /universe/rank/{job_id}/export` es obligatorio,
+    `UniverseRankExportRequest {weights?, excel_es?}` (`{}` es válido): un cuerpo tipado para
+    openapi-typescript, con el mismo `excel_es` que las demás exportaciones. Alternativas: un
+    cuerpo opcional o parámetros de consulta.
+  - El avance se exporta con su propia petición, `WalkForwardExportRequest {config,
+    excel_es}`, que hereda de `WalkForwardRequest` (el mismo `extra="forbid"`, el 422 de E/V
+    y las comprobaciones previas). Es un recálculo determinista y sin estado. Alternativas:
+    reutilizar `WalkForwardRequest` sin elegir el formato del CSV, o exportar desde un trabajo
+    terminado por su `job_id`.
 - **Fecha:** 2026-12-06
 
 ### H25 — Validación y códigos nuevos (complementa E12 y F45)
@@ -4096,6 +4183,18 @@ prueba estadística como ADF o Engle–Granger).
     (`RUN_CONFIG_INVALIDO` en archivos, 422 en la API). Los modelos usan
     `allow_inf_nan=False`. `_PROBLEMS_ES` de `run_config.py` gana `string_pattern_mismatch` →
     «no tiene el formato esperado».
+  - Universo: 31 series o más dan 422 (`max_length` de la lista en `UniverseRankRequest`);
+    1 serie, 400 `UNIVERSO_INSUFICIENTE` del núcleo, con su mensaje en español.
+    `UNIVERSO_DEMASIADO_GRANDE` queda en el núcleo y por la API no llega a producirse.
+    Alternativa: `min_length=2`, que daría 422 también abajo.
+  - `include_test` no es un campo de `UniverseRankRequest`: un validador previo convierte
+    `include_test = true` en 400 `PRUEBA_SOLO_EN_ESTUDIO` y descarta `include_test = false`.
+    Alternativas: un campo declarado como en `RunConfigIn`, o el 422 de `extra="forbid"`.
+    El diseño dice que el campo no existe y la regla común exige ese 400.
+  - Para la prueba de H25, «el código existe» significa una constante de texto igual al
+    código, fuera de los docstrings, en `backend/src/mrlab`, sin contar los archivos que solo
+    documentan (`api/schemas.py`, `api/openapi_docs.py`, `api/routers/`). Un `grep` simple
+    contaría también la documentación.
 - **Fecha:** 2026-12-06
 
 ### H26 — Mínimo de formación con una división congelada o por fechas de corte
@@ -4168,6 +4267,8 @@ prueba estadística como ADF o Engle–Granger).
     incluyen `'threshold_tuning'`, y el motivo de contaminación solo nombra los parámetros.
     Reenviar un registro idéntico no hace nada; `update_config` usa un centinela (`KEEP`) para
     que `None` signifique «borrar el registro».
+  - La nota de selección viaja también en `CompareItem.notes` (H12) y en las notas del
+    avance por ventanas (H38).
 - **Fecha:** 2026-12-06
 
 ### H29 — Reproducción del ranking
@@ -4188,6 +4289,13 @@ prueba estadística como ADF o Engle–Granger).
   - `rank_universe` recibe `cut_dates` (`UniverseCutDates`) para reproducir; las verifica
     contra los datos con `universe_cut_dates(frozen=…)`. Con `studies = None` (solo pruebas y
     uso interno) no se comprueba la reserva.
+  - La reproducción exige `snapshot_id` en cada serie y en cada ejecutable: si falta,
+    400 `RANKING_CONFIG_INVALIDO`, después de comprobar el hash y antes de crear el trabajo.
+    Alternativa: aceptarlos y descargar datos nuevos. H29 promete una reproducción exacta, y
+    un `ranking_config.json` exportado por el laboratorio siempre lleva sus instantáneas.
+  - `UniverseRankConfigIn` comprueba `schema_version` en un validador previo con
+    `ranking._check_schema_version`, antes de que pydantic lea el resto: un esquema futuro
+    puede tener otra forma.
 - **Fecha:** 2026-12-06
 
 ### H30 — Métricas del agregado del avance
@@ -4275,6 +4383,19 @@ prueba estadística como ADF o Engle–Granger).
   - «Editado» se detecta de forma conservadora: el sufijo aparece si `edited_after` es
     verdadero O si los umbrales actuales `(entry_z, exit_z, stop_z)` difieren de `applied`.
     «Mismo par» significa `record.pair_key == config_pair_key(config.pair)`.
+  - `StudyUpdate.threshold_tuning` distingue «no enviado» (se conserva) de «`null`
+    explícito» (se borra) con `model_fields_set`; la API no tiene otro centinela. Un registro
+    lo sustituye.
+  - El aviso de contaminación de `PUT /studies/{id}/config` solo aparece si la actualización
+    añadió una entrada al historial con `after_test` y `kind == "parametros"`. Una
+    actualización posterior que solo cambia la procedencia no muestra aviso (el estudio
+    sigue contaminado).
+  - `StudyStore.update_config` valida la `RunConfig` completa (`RunConfig.model_validate`)
+    antes de escribir: las reglas que cruzan secciones, como el mínimo de la ventana de
+    recalibración que depende de `analysis.maxlag`, dan 400 y el estudio guardado no cambia.
+    El 400 de esa ruta tiene su propia descripción (`DIVISION_CONGELADA`, los códigos de la
+    estrategia y `CONFIGURACION_ANALISIS_INVALIDA`); `FAMILIA_FDR_NO_COINCIDE` se cita como
+    error que aparece al ejecutar o exportar el estudio.
 - **Fecha:** 2026-12-06
 
 ### H34 — Segmento de un tramo del avance en el motor
@@ -4344,6 +4465,18 @@ prueba estadística como ADF o Engle–Granger).
     `SINT-UNI-02`), servidas desde memoria con instantáneas fijas `fixture_<símbolo>` y
     `code_version = 'fixture-ranking'`. Se compara como JSON (semántica), porque prettier lo
     reformatea.
+  - La retención (H11) cuenta solo los trabajos de ese tipo con estado «completado»: los
+    rankings cancelados o con error y las comparaciones no ocupan plaza. El límite global
+    `max_jobs` (200) sigue aplicándose a todos los trabajos terminados.
+  - `submit(exclusive_kind=X)` con un X sin entrada en `EXCLUSIVE_ERRORS` lanza
+    `ValueError`: cada tipo exclusivo tiene su código y su mensaje en español.
+    `RANKING_EN_CURSO` lleva `details {job_id, kind, status, progress, status_url}`, y su
+    mensaje añade «Su cancelación ya se pidió…» si ya se había pedido cancelarlo.
+  - Mensajes de `finished_result`: «El ranking aún se está calculando (45 %): espera a que
+    termine para exportarlo», o «…aún está en espera de empezar a calcularse…» si está
+    pendiente; «El ranking terminó con estado «cancelado» (código X) y no tiene resultado que
+    exportar»; y `TRABAJO_NO_ENCONTRADO` de un ranking añade «Vuelve a calcular el ranking
+    enviando ranking_config.json a POST /api/universe/rank/replay».
 - **Fecha:** 2026-12-06
 
 ### H37 — Series del universo que no cargan
@@ -4406,4 +4539,71 @@ prueba estadística como ADF o Engle–Granger).
   y entonces los p de Engle–Granger de todos sus pares dejan de ser fiables a la vez; eso no
   lo corrige ningún ajuste por pruebas múltiples. BH sigue por defecto (E4) porque las demás
   comprobaciones filtran los rechazos en bloque.
+- **Fecha:** 2026-12-06
+
+### H40 — Contrato OpenAPI de las rutas de la fase 4 (complementa F45 y H25)
+- **Decisión:** dos etiquetas nuevas en OpenAPI: «ranking» (`/universe/rank`, `/replay`,
+  `/synthetic` y `/{job_id}/export`) y «avance por ventanas» (`/walkforward` y
+  `/walkforward/export`), esta delante de «estudios»; `/backtest/thresholds` va en
+  «backtest». Cada ruta lista en la descripción de su 400 los códigos que puede dar (H25) y,
+  si crea un trabajo, un párrafo «Errores del trabajo»; `POST /backtest/compare` gana el suyo.
+  Los errores comunes a todos los trabajos (`CARPETA_DATOS_SIN_PERMISOS`, `ERROR_INTERNO`)
+  se documentan una sola vez, en `GET /api/jobs/{job_id}`, que remite a cada ruta que crea
+  trabajos. El 422 solo se documenta en las rutas con entrada. El vocabulario promocional se
+  comprueba con una prueba que recorre las respuestas HTTP, los LEEME de los ZIP y todos los
+  esquemas de OpenAPI que alcanzan las 7 rutas nuevas; se admiten las negaciones de la forma
+  «nunca «…»».
+- **Alternativas:** las rutas bajo una etiqueta «universo» o «backtest»; repetir
+  `CARPETA_DATOS_SIN_PERMISOS` en cada ruta; revisar el vocabulario a mano.
+- **Justificación:** en `/docs` se navega por el mismo nombre que el tipo de trabajo; F45 dice
+  que `GET /jobs/{id}` documenta los errores de los trabajos, y una sola mención evita
+  duplicados que se desincronizan; una prueba no se olvida en el siguiente cambio de texto.
+- **Fecha:** 2026-12-06
+
+### H41 — Resultado del avance por ventanas en la API
+- **Decisión:** `WalkForwardWindowOut` añade a lo que pedía el diseño `eg_p_adjusted` (el de
+  la dirección elegida), `spread_units`, `estimation_label` y `evaluation_label` (H17), los
+  avisos ilustrativos y `warnings`; `WalkForwardResult` añade `note`, `metric_help`,
+  `execution_convention`, `time_unit`, `periods_per_year`, `initial_capital` y `split`. La
+  serie diaria no se repite dentro de cada ventana: vive solo en `aggregate.daily`, con las
+  columnas `ventana`, `dependiente` e `independiente`. La regla de §17 es también un validador
+  del DTO: si `ou_valid` es falso y `lam`, `mu`, `sigma_eq` o `half_life` no son nulos, el
+  modelo lanza `ValueError` y la ruta de trabajos lo trata como error de programación (500).
+- **Alternativas:** un DTO mínimo sin esos campos; una tabla diaria por ventana; confiar solo
+  en `walkforward_window_out` para anular los parámetros del OU.
+- **Justificación:** el cliente pinta las ventanas y el agregado con el mismo vocabulario y
+  las mismas explicaciones que el backtest, sin recalcular nada; el JSON es más pequeño
+  (unos 184 KB con KO/PEP) y el agregado tiene la forma de `Pick<BacktestSegmentOut, 'daily' |
+  'trades'>`; y la regla «sin OU válido no hay vida media ni bandas» queda defendida en dos
+  sitios.
+- **Fecha:** 2026-12-06
+
+### H42 — Memoria de los rankings retenidos (modifica H11)
+- **Decisión:** se acepta la memoria medida de los 10 resultados de ranking retenidos. Una fila
+  ocupa unos 4 KB de JSON sin comprimir (medido con el universo SINTÉTICO: 4,1 KB de media,
+  1,5 KB comprimida), sobre todo por los textos educativos de las causas y del desglose del
+  puntaje. Con 30 series (435 pares) un resultado ronda los 2 MB y los 10 retenidos, unos
+  20 MB, frente a los ≈ 0,8 MB por resultado y 8 MB en total que estimaba H11. No se recorta
+  nada.
+- **Alternativas:** retener menos resultados; quitar de las filas los textos y reconstruirlos
+  en el cliente; comprimir los resultados en memoria; guardarlos en disco.
+- **Justificación:** 20 MB es poco para un servidor local de uso educativo. Los textos vienen
+  del servidor para que la interfaz, el LEEME y el informe digan lo mismo (H38), y las
+  respuestas viajan comprimidas con gzip (el resultado del universo SINTÉTICO pasa de 449 KB
+  a 21 KB). Reiniciar la API libera todo; un resultado que ya no está se recupera con
+  `POST /universe/rank/replay` y su `ranking_config.json`. Guardar en disco cambiaría el
+  contrato de los trabajos, que viven en memoria (F1 e I2).
+- **Fecha:** 2026-12-06
+
+### H43 — Vocabulario neutro de las métricas por operación
+- **Decisión:** la interfaz llama «% con resultado positivo» a `win_rate` (antes «%
+  ganadoras», cambiado en la pestaña 6 al añadir el avance por ventanas). Las ayudas de
+  `avg_win` y `avg_loss`, también las del agregado del avance, dicen «operaciones cerradas con
+  resultado positivo/negativo», nunca «ganadoras/perdedoras». El informe HTML conserva su
+  rótulo «Aciertos».
+- **Alternativas:** mantener «% ganadoras»; cambiar también el rótulo del informe HTML.
+- **Justificación:** §17 prohíbe el lenguaje promocional, y «ganadora» sugiere una promesa
+  sobre la estrategia; el término neutro describe lo mismo (PnL neto > 0 de una operación
+  cerrada). El rótulo del informe no cambia porque con β fijo los bytes del ZIP deben seguir
+  siendo los de la fase 3 (H24).
 - **Fecha:** 2026-12-06
