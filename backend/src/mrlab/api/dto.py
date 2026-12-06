@@ -35,6 +35,18 @@ Universo (fase 4, WP8b; sección «universo» al final del módulo):
   (``JobOut.result`` cuando ``kind = «ranking»``). Las filas no llevan metadatos de series:
   ``config_parts`` solo tiene ``pair``, ``frozen_split`` y ``selection_record`` (H36).
 - ``synthetic_universe_out()`` → ``SyntheticUniverseOut`` (GET /universe/synthetic, H21).
+
+Avance por ventanas (fase 4, WP8c; sección «avance por ventanas» al final del módulo):
+- ``WalkForwardRequest`` (POST /walkforward) y ``WalkForwardExportRequest`` (más ``excel_es``):
+  la configuración base. ``extra="forbid"``: las ventanas son fijas (504/126, H13) y un cuerpo
+  con E o V (``estimation_obs``, ``evaluation_obs``, ``step``, «E», «V») responde 422, también
+  dentro de ``config``. ``core_config()`` → ``RunConfig`` del núcleo tras
+  ``check_walkforward_config`` (los 400 síncronos de B.1 y B.6, sin cargar datos).
+- ``walkforward_result(run)`` → ``WalkForwardResult`` (``JobOut.result`` cuando
+  ``kind = «avance_por_ventanas»``): no pasa por ``backtest_segment_out`` ni por
+  ``SEGMENT_LABELS`` (el tramo tiene ``segment = None``, H34) y no expone ``segment``.
+  Vocabulario (H17): «ventana de estimación k» y «tramo de evaluación k», nunca «prueba».
+  Una ventana con el OU no válido no lleva λ, μ, σ_eq ni vida media (§17).
 """
 
 from __future__ import annotations
@@ -77,6 +89,21 @@ from mrlab.analysis.ranking import (
 )
 from mrlab.analysis.ranking import RankingResult as CoreRankingResult
 from mrlab.analysis.runner import RunResult
+from mrlab.analysis.walkforward import (
+    AGGREGATE_EXTRA_COLUMNS,
+    AGGREGATE_METRIC_HELP,
+    WALKFORWARD_KIND,
+    WF_ESTIMATION_OBS,
+    WF_EVALUATION_OBS,
+    WF_STEP,
+    WINDOW_DAILY_COLUMNS,
+    AggregateMetrics,
+    WalkForwardRange,
+    WalkForwardRun,
+    WalkForwardTrade,
+    WalkForwardWindow,
+    check_walkforward_config,
+)
 from mrlab.api.errors import RequestValueError
 from mrlab.api.openapi_models import EducationalOut, ValidationReportOut, describe
 from mrlab.api.schemas import (
@@ -1308,4 +1335,490 @@ def synthetic_universe_out() -> SyntheticUniverseOut:
         true_pairs=[UniverseTruePairOut(**p.model_dump()) for p in truth.true_pairs],
         note=truth.note,
         notice=SYNTHETIC_UNIVERSE_NOTICE,
+    )
+
+
+# --------------------------------------------------------------------------- avance por ventanas
+#
+# Avance por ventanas de un par (walk-forward 504/126/126; sección B.6, decisiones H13–H17, H30 y
+# H34). El DTO tiene sus propios modelos: un tramo de evaluación no es un segmento de la división
+# (``segment = None`` en el motor), así que no pasa por ``backtest_segment_out`` ni por
+# ``SEGMENT_LABELS`` y no expone ``segment``. Vocabulario (H17): «ventana de estimación k» (las
+# 504 observaciones con las que se decide) y «tramo de evaluación k» (las 126 siguientes); nunca
+# «prueba», que es solo el periodo reservado a los estudios.
+
+#: Campos de los tamaños de ventana que la petición NO admite (fijos en la v1, H13): un cuerpo
+#: que los trae responde 422, también dentro de ``config``, ``config.analysis`` o
+#: ``config.strategy``.
+WALKFORWARD_FIXED_FIELDS = ("estimation_obs", "evaluation_obs", "step", "E", "V")
+WALKFORWARD_FIXED_MESSAGE = (
+    "«{field}» no se admite: el avance por ventanas usa siempre {e} observaciones de estimación "
+    "y {v} de evaluación (paso {v}). Son fijos en esta versión para que nadie pruebe tamaños de "
+    "ventana sobre los mismos datos hasta encontrar uno favorable (decisión H13)."
+)
+
+WALKFORWARD_FIELDS = {
+    "config": (
+        "Configuración base del par: la misma que en POST /api/backtest. Las ventanas recorren "
+        "solo formación y validación de su división (o todos los datos si la fracción de prueba "
+        "es 0); include_test debe ser false, la recalibración de β debe ser null y "
+        "analysis.min_train_obs y analysis.stability_window no pueden superar 504."
+    ),
+}
+WALKFORWARD_EXPORT_FIELDS = {
+    **WALKFORWARD_FIELDS,
+    "excel_es": (
+        "CSV para Excel en español: separador «;», coma decimal y UTF-8 con BOM. Por defecto, "
+        "separador «,» y punto decimal."
+    ),
+}
+WALKFORWARD_EXAMPLE: dict[str, Any] = {"config": RUN_CONFIG_EXAMPLE}
+
+WALKFORWARD_NOTE = (
+    "Cada ventana decide con sus 504 observaciones de estimación: vuelve a elegir la dirección "
+    "(salvo que la configuración la fije) y re-estima α, β, el spread y el OU. El tramo de "
+    "evaluación siguiente (126 observaciones) se simula con esos parámetros fijos: ningún dato "
+    "del tramo interviene en la decisión. Cada tramo empieza sin posición y con el capital "
+    "inicial y cierra la posición abierta su último día (motivo «fin_de_ventana»); la curva "
+    "agregada suma el PnL neto de los tramos sin reinvertir. Una ventana sin operar dice por "
+    "qué y aporta días con PnL 0."
+)
+
+WALKFORWARD_TRADE_FIELDS = {
+    "trade_id": (
+        "Número GLOBAL de la operación en el avance: las operaciones de las ventanas anteriores "
+        "más su número dentro del tramo (local_trade_id). Es el número de la columna trade_id "
+        "del diario y de los eventos."
+    ),
+    "side": (
+        "«largo_spread» (largo y, corto β·x) o «corto_spread» (corto y, largo β·x), con las "
+        "piernas y y x de SU ventana."
+    ),
+    "entry_signal_date": "Fecha de la señal de entrada (cierre de t).",
+    "entry_date": "Fecha de ejecución de la entrada (cierre de t+1).",
+    "entry_z": "z en el cierre de la señal de entrada, con μ y σ_eq de la ventana de estimación.",
+    "exit_signal_date": "Fecha de la señal de salida.",
+    "exit_date": "Fecha de ejecución de la salida: como muy tarde, el último día del tramo.",
+    "exit_z": "z en el cierre de la señal de salida.",
+    "exit_reason": (
+        "Condición de salida aplicada (prioridad de la sección 7.5); «fin_de_ventana» si la "
+        "posición se cerró al acabar el tramo de evaluación."
+    ),
+    "active_exit_conditions": "Todas las condiciones de salida activas en la señal.",
+    "bars_held": "Observaciones con la posición abierta.",
+    "q_y": (
+        "Cantidad de la pierna y: la ejecutable de la serie dependiente de ESTA ventana (ver "
+        "«dependiente»; la dirección puede cambiar entre ventanas). Positiva = larga."
+    ),
+    "q_x": "Cantidad de la pierna x: la de la serie independiente de esta ventana.",
+    "price_y_entry": "Precio de ejecución de la pierna y en la entrada.",
+    "price_x_entry": "Precio de ejecución de la pierna x en la entrada.",
+    "price_y_exit": "Precio de ejecución de la pierna y en la salida.",
+    "price_x_exit": "Precio de ejecución de la pierna x en la salida.",
+    "gross_pnl": "PnL bruto de la operación (antes de costes).",
+    "commission": "Comisiones pagadas.",
+    "slippage": "Coste de bid-ask / slippage.",
+    "borrow": "Coste de préstamo de los cortos.",
+    "financing": "Coste de financiación del apalancamiento.",
+    "total_costs": "Costes totales de la operación.",
+    "net_pnl": "PnL neto = bruto − costes.",
+    "return_on_capital": "PnL neto / capital inicial (cada ventana empieza con el mismo capital).",
+    "notional_traded": "Nocional operado (entrada, salida y ajustes).",
+    "open_at_end": "Siempre false: cada tramo de evaluación cierra su posición el último día.",
+}
+
+
+class WalkForwardRequest(BaseModel):
+    """Avance por ventanas de un par: la configuración base (sección B). Las ventanas son fijas:
+    504 observaciones de estimación y 126 de evaluación, con paso 126 (decisión H13)."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        allow_inf_nan=False,
+        json_schema_extra=_with_example(WALKFORWARD_FIELDS, WALKFORWARD_EXAMPLE),
+    )
+
+    config: RunConfigIn
+
+    @model_validator(mode="before")
+    @classmethod
+    def _fixed_windows(cls, data: Any) -> Any:
+        """E y V no se envían (B.1, H13): 422 con un mensaje que explica por qué."""
+        if not isinstance(data, dict):
+            return data
+        config = data.get("config")
+        places: list[Any] = [data, config]
+        if isinstance(config, dict):
+            places += [config.get("analysis"), config.get("strategy")]
+        for place in places:
+            if not isinstance(place, dict):
+                continue
+            for name in WALKFORWARD_FIXED_FIELDS:
+                if name in place:
+                    raise RequestValueError(
+                        WALKFORWARD_FIXED_MESSAGE.format(
+                            field=name, e=WF_ESTIMATION_OBS, v=WF_EVALUATION_OBS
+                        )
+                    )
+        return data
+
+    def core_config(self) -> RunConfig:
+        """``RunConfig`` del núcleo tras ``check_walkforward_config``: las comprobaciones que no
+        dependen de los datos lanzan ConfigError en español (400) ANTES de crear el trabajo o de
+        cargar una serie: PRUEBA_SOLO_EN_ESTUDIO, RECALIBRACION_NO_DISPONIBLE_EN_AVANCE y
+        CONFIGURACION_ANALISIS_INVALIDA (mínimo de formación o ventana de estabilidad > 504)."""
+        config = core_config(self.config)
+        check_walkforward_config(config)
+        return config
+
+
+class WalkForwardExportRequest(WalkForwardRequest):
+    """Exportación del avance por ventanas: la misma petición que POST /walkforward y el formato
+    de los CSV."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        allow_inf_nan=False,
+        json_schema_extra=_with_example(WALKFORWARD_EXPORT_FIELDS, WALKFORWARD_EXAMPLE),
+    )
+
+    excel_es: bool = False
+
+
+class WalkForwardTradeOut(WalkForwardTrade):
+    """Operación del avance por ventanas: número global, su ventana y los símbolos de la
+    dirección de esa ventana (decisión H16)."""
+
+    model_config = ConfigDict(
+        from_attributes=True, json_schema_extra=describe(WALKFORWARD_TRADE_FIELDS)
+    )
+
+
+class WalkForwardWindowOut(BaseModel):
+    """Una ventana del avance: la ventana de estimación k (504 observaciones con las que se
+    decide) y el tramo de evaluación k (las 126 siguientes, simuladas con los parámetros ya
+    estimados). Con el OU no válido no hay λ, μ, σ_eq ni vida media."""
+
+    k: int = Field(description="Número de la ventana (1 = la más antigua).")
+    estimation_label: str = Field(description="Nombre de la estimación: «Ventana de estimación k».")
+    evaluation_label: str = Field(description="Nombre del tramo: «Tramo de evaluación k».")
+    estimation_start: date = Field(description="Primera fecha de la ventana de estimación.")
+    estimation_end: date = Field(description="Última fecha de la ventana de estimación.")
+    evaluation_start: date = Field(description="Primera fecha del tramo de evaluación.")
+    evaluation_end: date = Field(description="Última fecha del tramo de evaluación.")
+    n_estimation: int = Field(description="Observaciones de la ventana de estimación (504).")
+    n_evaluation: int = Field(description="Observaciones del tramo de evaluación (126).")
+    direction: Direction | None = Field(
+        None,
+        description=(
+            "Dirección de Engle–Granger de ESTA ventana: la de menor p sin ajustar, elegida de "
+            "nuevo en cada ventana salvo que la configuración la fije. Null si la ventana no "
+            "llegó a Engle–Granger y la dirección es automática."
+        ),
+    )
+    dependent: str | None = Field(
+        None,
+        description=(
+            "Símbolo dependiente (y) de la ventana: puede cambiar de una ventana a otra (null "
+            "sin dirección)."
+        ),
+    )
+    independent: str | None = Field(
+        None, description="Símbolo independiente (x) de la ventana (null sin dirección)."
+    )
+    status: PairStatus = Field(
+        description=(
+            "Estado de la ventana, con la corrección por pruebas múltiples de sus dos "
+            "direcciones (m = 2; nunca la familia de un ranking)."
+        )
+    )
+    status_label: str = Field(description="Etiqueta del estado en español, con su símbolo.")
+    causes: list[Cause] = Field(
+        default_factory=list, description="Causas del estado de la ventana, por precedencia."
+    )
+    discard_reasons: list[Cause] = Field(
+        default_factory=list,
+        description=(
+            "Panel «¿Por qué no operó esta ventana?»: los motivos de descarte de la estimación y, "
+            "si el tramo no se pudo simular, SIMULACION_NO_POSIBLE."
+        ),
+    )
+    illustrative: bool = Field(
+        description=(
+            "True si el resultado del tramo es solo ilustrativo: estado ⚠️ (opera igual, O5) o "
+            "tramo que no se pudo simular."
+        )
+    )
+    illustrative_reasons: list[str] = Field(
+        default_factory=list, description="Motivos por los que el tramo es solo ilustrativo."
+    )
+    traded: bool = Field(
+        description=(
+            "True si el tramo de evaluación se simuló (OU válido y sin motivos que bloqueen la "
+            "estrategia). False = «sin operar»: PnL 0 y capital plano."
+        )
+    )
+    not_traded_code: str | None = Field(
+        None,
+        description=(
+            "Código de por qué la ventana no operó (p. ej. «OU_NO_VALIDO», "
+            "«SIMULACION_NO_POSIBLE» o el de los datos insuficientes); null si operó."
+        ),
+    )
+    not_traded_reason: str | None = Field(
+        None, description="Por qué la ventana no operó, en español; null si operó."
+    )
+    eg_p_raw: float | None = Field(
+        None, description="p-value de Engle–Granger sin ajustar de la dirección de la ventana."
+    )
+    eg_p_adjusted: float | None = Field(
+        None,
+        description=(
+            "p-value ajustado de la dirección de la ventana (corrección de sus dos direcciones, "
+            "m = 2): es el que decide la evidencia."
+        ),
+    )
+    alpha: float | None = Field(
+        None, description="α de la ventana (MCO con sus 504 observaciones)."
+    )
+    beta: float | None = Field(None, description="β de la ventana (MCO con sus 504 observaciones).")
+    spread_units: str | None = Field(None, description="Unidades del spread de la ventana.")
+    ou_valid: bool = Field(
+        description="True si el OU de la ventana es válido (0 < b < 1 y la ADF rechaza, O7)."
+    )
+    lam: float | None = Field(None, description="λ de la ventana; null si el OU no es válido.")
+    mu: float | None = Field(None, description="μ de la ventana; null si el OU no es válido.")
+    sigma_eq: float | None = Field(
+        None, description="σ_eq de la ventana; null si el OU no es válido."
+    )
+    half_life: float | None = Field(
+        None,
+        description=(
+            "Vida media de la ventana, en la unidad «time_unit» del resultado; null si el OU no "
+            "es válido (nunca se muestra con un OU no válido)."
+        ),
+    )
+    metrics: Metrics | None = Field(
+        None,
+        description=(
+            "Métricas del tramo de evaluación (el capital evoluciona desde el inicial dentro del "
+            "tramo); null si la ventana no operó."
+        ),
+    )
+    n_trades: int = Field(description="Operaciones del tramo.")
+    n_end_of_window_exits: int = Field(
+        description="Operaciones cerradas por «fin_de_ventana» el último día del tramo."
+    )
+    gross_pnl: float = Field(description="PnL bruto del tramo (0 si no operó).")
+    total_costs: float = Field(description="Costes del tramo (0 si no operó).")
+    net_pnl: float = Field(description="PnL neto del tramo (0 si no operó).")
+    insufficient_sample: bool = Field(
+        description="True con menos de 10 operaciones: muestra insuficiente para conclusiones."
+    )
+    warnings: list[str] = Field(default_factory=list, description="Avisos del motor en el tramo.")
+
+    @model_validator(mode="after")
+    def _no_ou_without_valid_ou(self) -> WalkForwardWindowOut:
+        """Prohibición de la sección 17: sin un OU válido no hay λ, μ, σ_eq ni vida media."""
+        if not self.ou_valid and any(
+            v is not None for v in (self.lam, self.mu, self.sigma_eq, self.half_life)
+        ):
+            raise ValueError(
+                f"La ventana {self.k} tiene el OU no válido y aun así lleva sus parámetros."
+            )
+        return self
+
+
+class WalkForwardAggregateOut(BaseModel):
+    """Agregado del avance: los tramos de evaluación uno tras otro, cada uno con el capital
+    inicial, y la curva aditiva capital inicial + Σ PnL neto (decisiones H16 y H30)."""
+
+    daily: ColumnsOut = Field(
+        description=(
+            f"Serie diaria de todos los tramos de evaluación, en columnas: {', '.join(DAILY_COLUMNS)}; "
+            f"además {', '.join(WINDOW_DAILY_COLUMNS)} (la dirección puede cambiar de una "
+            f"ventana a otra) y {', '.join(AGGREGATE_EXTRA_COLUMNS)} (caída desde el máximo, en "
+            "moneda y como fracción del capital inicial). equity es la curva aditiva; trade_id "
+            "es el número global; un tramo sin operar aporta días con PnL 0."
+        )
+    )
+    trades: list[WalkForwardTradeOut] = Field(
+        default_factory=list, description="Operaciones de todos los tramos, con número global."
+    )
+    events: list[Event] = Field(
+        default_factory=list,
+        description="Eventos del motor de todos los tramos (details.ventana dice de cuál).",
+    )
+    metrics: AggregateMetrics = Field(
+        description=(
+            "Métricas del agregado (H30): rendimiento diario = PnL neto / capital inicial, "
+            "retorno anualizado aritmético y Sharpe sin capitalizar."
+        )
+    )
+    metric_help: dict[str, str] = Field(
+        default_factory=lambda: dict(AGGREGATE_METRIC_HELP),
+        description="Ayuda de una línea por métrica del agregado.",
+    )
+    gross_pnl: float = Field(description="Suma del PnL bruto de los tramos.")
+    total_costs: float = Field(description="Suma de los costes de los tramos.")
+    net_pnl: float = Field(description="Suma del PnL neto de los tramos.")
+    n_windows_traded: int = Field(description="Ventanas que operaron.")
+    n_windows_not_traded: int = Field(description="Ventanas sin operar.")
+
+
+class WalkForwardResult(EducationalOut):
+    """Resultado del avance por ventanas de un par (sección B.6), en GET /api/jobs/{job_id} →
+    result cuando kind = «avance_por_ventanas». Cada ventana re-estima la dirección, α, β y el
+    OU con sus 504 observaciones de estimación y simula el tramo de evaluación siguiente (126)
+    con esos parámetros. Recorre solo formación y validación: el periodo reservado a los
+    estudios no se usa."""
+
+    kind: Literal["avance_por_ventanas"] = Field(
+        WALKFORWARD_KIND,
+        description=(
+            "Tipo de resultado: siempre «avance_por_ventanas». Distingue este resultado de los "
+            "demás en JobOut.result (decisión H12)."
+        ),
+    )
+    data_origin: DataOrigin = Field(description="HISTORICO o SINTETICO.")
+    config: RunConfig = Field(
+        description=(
+            "Configuración base fijada (instantáneas, división congelada, semillas y hash): "
+            "reenviarla a POST /api/walkforward reproduce el avance. No lleva los tamaños de "
+            "ventana: son fijos."
+        )
+    )
+    symbol_a: str = Field(description="Símbolo de la serie A.")
+    symbol_b: str = Field(description="Símbolo de la serie B.")
+    exec_symbol_a: str | None = Field(
+        None, description="Instrumento ejecutable de A (proxy); null = se opera la propia serie."
+    )
+    exec_symbol_b: str | None = Field(
+        None, description="Instrumento ejecutable de B (proxy); null = se opera la propia serie."
+    )
+    estimation_obs: int = Field(
+        WF_ESTIMATION_OBS, description="Observaciones de cada ventana de estimación (fijo: 504)."
+    )
+    evaluation_obs: int = Field(
+        WF_EVALUATION_OBS, description="Observaciones de cada tramo de evaluación (fijo: 126)."
+    )
+    step: int = Field(WF_STEP, description="Paso entre ventanas (= 126: tramos sin solapes).")
+    split: SampleSplit = Field(
+        description="División de la configuración: el rango termina al final de su validación."
+    )
+    range: WalkForwardRange = Field(
+        description=(
+            "Rango que recorren las ventanas: formación + validación (o todos los datos si la "
+            "fracción de prueba es 0), y las observaciones más antiguas que no se usan."
+        )
+    )
+    calendar: CalendarType = Field(description="Calendario efectivo del par.")
+    time_unit: str = Field(description="Unidad de tiempo del OU y de la vida media.")
+    periods_per_year: int = Field(description="Periodos por año para anualizar (252 o 365).")
+    initial_capital: float = Field(description="Capital inicial con que empieza cada ventana.")
+    windows: list[WalkForwardWindowOut] = Field(
+        description="Ventanas, de la más antigua a la última."
+    )
+    aggregate: WalkForwardAggregateOut = Field(description="Agregado de todos los tramos.")
+    notes: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Avisos obligatorios del avance: rango (el periodo de prueba sigue reservado), "
+            "potencia con 504 observaciones, reutilización de la selección, observaciones sin "
+            "usar, z móvil, familia del ranking no aplicada, datos SINTÉTICOS y procedencia."
+        ),
+    )
+    note: str = Field(WALKFORWARD_NOTE, description="Cómo leer el avance por ventanas.")
+    metric_help: dict[str, str] = Field(
+        default_factory=lambda: dict(METRIC_HELP),
+        description="Ayuda de una línea por métrica de cada tramo (windows[].metrics).",
+    )
+    execution_convention: str = Field(EXECUTION_CONVENTION, description="Convención t → t+1.")
+
+
+def walkforward_window_out(w: WalkForwardWindow) -> WalkForwardWindowOut:
+    """Una ventana del núcleo → ``WalkForwardWindowOut`` (sin series diarias: van en el
+    agregado, con la columna ``ventana``)."""
+    an = w.analysis
+    p_adjusted = None
+    if an is not None and w.direction is not None:
+        p_adjusted = clean_float(an.eg_p_adjusted.get(w.direction))
+    ou = w.ou_valid  # sin OU válido, nada de sus parámetros (§17)
+    return WalkForwardWindowOut(
+        k=w.k,
+        estimation_label=f"Ventana de estimación {w.k}",
+        evaluation_label=f"Tramo de evaluación {w.k}",
+        estimation_start=w.estimation_start,
+        estimation_end=w.estimation_end,
+        evaluation_start=w.evaluation_start,
+        evaluation_end=w.evaluation_end,
+        n_estimation=w.n_estimation,
+        n_evaluation=w.n_evaluation,
+        direction=w.direction,
+        dependent=w.dependent,
+        independent=w.independent,
+        status=w.status,
+        status_label=w.status_label,
+        causes=list(w.causes),
+        discard_reasons=list(w.discard_reasons),
+        illustrative=w.illustrative,
+        illustrative_reasons=list(w.illustrative_reasons),
+        traded=w.traded,
+        not_traded_code=w.not_traded_code,
+        not_traded_reason=w.not_traded_reason,
+        eg_p_raw=clean_float(w.eg_p_raw),
+        eg_p_adjusted=p_adjusted,
+        alpha=clean_float(w.alpha),
+        beta=clean_float(w.beta),
+        spread_units=an.hedge.units if an is not None and an.hedge is not None else None,
+        ou_valid=ou,
+        lam=clean_float(w.lam) if ou else None,
+        mu=clean_float(w.mu) if ou else None,
+        sigma_eq=clean_float(w.sigma_eq) if ou else None,
+        half_life=clean_float(w.half_life) if ou else None,
+        metrics=w.metrics,
+        n_trades=w.n_trades,
+        n_end_of_window_exits=w.n_end_of_window_exits,
+        gross_pnl=w.gross_pnl,
+        total_costs=w.total_costs,
+        net_pnl=w.net_pnl,
+        insufficient_sample=w.insufficient_sample,
+        warnings=list(w.warnings),
+    )
+
+
+def walkforward_result(run: WalkForwardRun) -> WalkForwardResult:
+    """``WalkForwardRun`` del núcleo → ``WalkForwardResult`` (JSON-seguro: NaN → null)."""
+    agg = run.aggregate
+    pair = run.config.pair
+    return WalkForwardResult(
+        synthetic=run.is_synthetic,
+        data_origin=run.data_origin,
+        config=run.config,
+        symbol_a=run.symbol_a,
+        symbol_b=run.symbol_b,
+        exec_symbol_a=pair.exec_a.symbol if pair.exec_a is not None else None,
+        exec_symbol_b=pair.exec_b.symbol if pair.exec_b is not None else None,
+        estimation_obs=run.estimation_obs,
+        evaluation_obs=run.evaluation_obs,
+        step=run.step,
+        split=run.split,
+        range=run.range,
+        calendar=run.calendar,
+        time_unit=time_unit_label(run.calendar),
+        periods_per_year=run.periods_per_year,
+        initial_capital=run.config.strategy.initial_capital,
+        windows=[walkforward_window_out(w) for w in run.windows],
+        aggregate=WalkForwardAggregateOut(
+            daily=frame_columns(agg.daily),
+            trades=[WalkForwardTradeOut.model_validate(t) for t in agg.trades],
+            events=[e.model_copy(update={"details": json_safe(e.details)}) for e in agg.events],
+            metrics=AggregateMetrics.model_validate(json_safe(agg.metrics)),
+            gross_pnl=agg.gross_pnl,
+            total_costs=agg.total_costs,
+            net_pnl=agg.net_pnl,
+            n_windows_traded=agg.n_windows_traded,
+            n_windows_not_traded=agg.n_windows_not_traded,
+        ),
+        notes=list(run.notes),
     )

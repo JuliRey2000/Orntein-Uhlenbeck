@@ -41,6 +41,7 @@ from mrlab.api.routers import (
     simulation,
     studies,
     universe,
+    walkforward,
 )
 from mrlab.api.state import AppState, build_state
 from mrlab.config import Settings, configure_logging, get_settings
@@ -87,6 +88,14 @@ TAGS = [
         "description": (
             "Ranking de un universo de series con corrección por pruebas múltiples (nunca por "
             "PnL), su reproducción y exportación, y el universo SINTÉTICO de demostración."
+        ),
+    },
+    {
+        "name": "avance por ventanas",
+        "description": (
+            "Avance por ventanas (walk-forward) de un par: re-estima α, β y el OU en ventanas de "
+            "504 observaciones y simula los tramos de evaluación de 126 siguientes, solo dentro "
+            "de formación y validación; y su exportación (ZIP)."
         ),
     },
     {
@@ -154,6 +163,7 @@ def create_app(
         simulation,
         backtest,
         universe,
+        walkforward,
         studies,
         exports,
         jobs,

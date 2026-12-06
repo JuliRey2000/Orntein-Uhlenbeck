@@ -465,6 +465,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/walkforward": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Avance por ventanas de un par (en segundo plano)
+         * @description Crea un trabajo de tipo «avance_por_ventanas» que recorre la formación y la validación de la configuración (todos los datos si la fracción de prueba es 0) con ventanas fijas ancladas al final: cada ventana de estimación de 504 observaciones vuelve a elegir la dirección y re-estima α, β y el OU, y el tramo de evaluación siguiente, de 126 observaciones, se simula con esos parámetros, sin posición inicial, con el capital inicial y cerrando la posición su último día. La prueba fuera de muestra nunca se usa: solo se ejecuta en un estudio. Consulta el progreso (ventana a ventana) y el resultado (WalkForwardResult) en GET /api/jobs/{job_id}; cancélalo con DELETE /api/jobs/{job_id}. Las ventanas son fijas (504 observaciones de estimación y 126 de evaluación, paso 126): un cuerpo con estimation_obs, evaluation_obs, step, E o V (también dentro de config) responde 422. Errores del trabajo (estado «error»; su código está en GET /api/jobs/{job_id} → error.code): PERIODO_DE_PRUEBA_RESERVADO (un estudio del mismo par, con la prueba aún sin ejecutar, reserva fechas de formación + validación de esta configuración: decisión F25), VENTANAS_INSUFICIENTES (el rango tiene menos de 504 + 126 = 630 observaciones comunes; el mensaje dice cuántas hay), DIVISION_INCOHERENTE (config.frozen_split no coincide con las fechas del par: F39), SIMBOLO_SIN_DATOS (el proveedor no tiene datos del símbolo), SIN_DATOS_EN_RANGO (no hay datos en el rango pedido), SNAPSHOT_NO_ENCONTRADO (la instantánea fijada no está en la caché), PROVEEDOR_DESCONOCIDO (el proveedor no existe o no está habilitado), DATOS_INSUFICIENTES (las fechas comunes no alcanzan para la división), ERROR_RED (sin conexión con el proveedor), LIMITE_PETICIONES (el proveedor limitó las peticiones) y ERROR_INTERNO (error inesperado del servidor, sin trazas). Una ventana que no opera no es un error: lleva su causa (not_traded_code).
+         */
+        post: operations["walkforward_api_walkforward_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/walkforward/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Exportar un avance por ventanas (ZIP)
+         * @description Recalcula el avance por ventanas con la misma petición que POST /api/walkforward (más el formato de los CSV) y devuelve un ZIP determinista: LEEME.txt, ventanas.csv, diario.csv, operaciones.csv y avance_config.json (la configuración base con su hash y, como dato informativo, los tamaños fijos 504/126). Fecha, permisos y orden fijos: la misma configuración con los mismos datos da los mismos bytes. Repite las comprobaciones previas y la guarda del periodo de prueba reservado (F25); como es síncrona, los errores que en el trabajo serían del trabajo responden aquí 400: PERIODO_DE_PRUEBA_RESERVADO (un estudio del mismo par, con la prueba aún sin ejecutar, reserva fechas de formación + validación de esta configuración: decisión F25), VENTANAS_INSUFICIENTES (el rango tiene menos de 504 + 126 = 630 observaciones comunes; el mensaje dice cuántas hay) y DIVISION_INCOHERENTE (config.frozen_split no coincide con las fechas del par: F39). Las ventanas son fijas (504 observaciones de estimación y 126 de evaluación, paso 126): un cuerpo con estimation_obs, evaluation_obs, step, E o V (también dentro de config) responde 422.
+         */
+        post: operations["export_walkforward_api_walkforward_export_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/studies": {
         parameters: {
             query?: never;
@@ -721,6 +761,184 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AggregateMetrics
+         * @description Métricas del agregado del avance (H30): capital inicial fijo, curva aditiva.
+         */
+        AggregateMetrics: {
+            /**
+             * Initial Capital
+             * @description Capital inicial con que empieza cada ventana (C₀).
+             */
+            initial_capital: number;
+            /**
+             * Final Equity
+             * @description C₀ + suma del PnL neto de todas las ventanas (curva aditiva, sin reinvertir).
+             */
+            final_equity: number;
+            /**
+             * Net Pnl
+             * @description Suma del PnL neto de todas las ventanas.
+             */
+            net_pnl: number;
+            /**
+             * Gross Pnl
+             * @description Suma del PnL bruto (antes de costes) de todas las ventanas.
+             */
+            gross_pnl: number;
+            /**
+             * Total Costs
+             * @description Suma de comisiones, slippage, préstamo de cortos y financiación.
+             */
+            total_costs: number;
+            /**
+             * Costs By Type
+             * @description Costes desglosados: comisión, slippage, préstamo de cortos y financiación.
+             */
+            costs_by_type: {
+                [key: string]: number;
+            };
+            /**
+             * Costs Pct Of Gross
+             * @description Costes / PnL bruto; no aplica si el PnL bruto es ≤ 0.
+             */
+            costs_pct_of_gross: number | null;
+            /**
+             * Total Return
+             * @description Suma del PnL neto / C₀ (sin capitalizar).
+             */
+            total_return: number;
+            /**
+             * Annualized Return
+             * @description Media del rendimiento diario (PnL neto / C₀) × periodos por año: aritmético, sin capitalizar.
+             */
+            annualized_return: number | null;
+            /**
+             * Volatility
+             * @description Desviación típica del rendimiento diario (PnL neto / C₀) × √periodos por año.
+             */
+            volatility: number | null;
+            /**
+             * Sharpe
+             * @description Media / desviación del rendimiento diario (PnL neto / C₀) × √periodos por año.
+             */
+            sharpe: number | null;
+            /**
+             * Sharpe Convention
+             * @description Convención del Sharpe del agregado: capital inicial fijo, sin capitalizar.
+             */
+            sharpe_convention: string;
+            /**
+             * Periods Per Year
+             * @description Observaciones por año para anualizar: 252 (acciones, ETF, mixtos) o 365.
+             */
+            periods_per_year: number;
+            /**
+             * Max Drawdown Amount
+             * @description Mayor caída de la curva aditiva desde un máximo previo, en moneda.
+             */
+            max_drawdown_amount: number;
+            /**
+             * Max Drawdown Capital
+             * @description Esa misma caída como fracción de C₀.
+             */
+            max_drawdown_capital: number;
+            /**
+             * Max Drawdown Duration
+             * @description Observaciones desde el máximo previo hasta recuperarlo (o el final).
+             */
+            max_drawdown_duration: number;
+            /**
+             * Max Drawdown Start
+             * @description Fecha del máximo previo a la peor caída.
+             */
+            max_drawdown_start?: string | null;
+            /**
+             * Max Drawdown End
+             * @description Fecha en que se recuperó el máximo, o el último día si no se recuperó.
+             */
+            max_drawdown_end?: string | null;
+            /**
+             * Max Drawdown Recovered
+             * @description Indica si la curva aditiva volvió a su máximo previo.
+             */
+            max_drawdown_recovered?: boolean | null;
+            /**
+             * N Observations
+             * @description Días de todos los tramos de evaluación (incluidos los no operados).
+             */
+            n_observations: number;
+            /**
+             * N Trades
+             * @description Operaciones cerradas en todos los tramos.
+             */
+            n_trades: number;
+            /**
+             * N Open At End
+             * @description Operaciones abiertas al final de un tramo (siempre 0: el tramo cierra todo).
+             */
+            n_open_at_end: number;
+            /**
+             * Win Rate
+             * @description Fracción de operaciones cerradas con PnL neto positivo.
+             */
+            win_rate: number | null;
+            /**
+             * Avg Win
+             * @description PnL neto medio de las operaciones ganadoras.
+             */
+            avg_win: number | null;
+            /**
+             * Avg Loss
+             * @description PnL neto medio de las operaciones perdedoras (valor negativo).
+             */
+            avg_loss: number | null;
+            /**
+             * Profit Factor
+             * @description Suma de ganancias / suma de pérdidas; no definido si no hubo pérdidas.
+             */
+            profit_factor: number | null;
+            /**
+             * Avg Holding Bars
+             * @description Duración media de las operaciones cerradas, en observaciones.
+             */
+            avg_holding_bars: number | null;
+            /**
+             * Turnover
+             * @description Nocional total operado / C₀.
+             */
+            turnover: number;
+            /**
+             * Turnover Annual
+             * @description Rotación expresada por año.
+             */
+            turnover_annual: number | null;
+            /**
+             * Avg Gross Exposure
+             * @description Exposición bruta media diaria / C₀, incluidos los días sin posición.
+             */
+            avg_gross_exposure: number;
+            /**
+             * Max Leverage Used
+             * @description Mayor apalancamiento observado al cierre dentro de alguna ventana.
+             */
+            max_leverage_used: number;
+            /**
+             * Realized Pnl
+             * @description PnL neto de las operaciones cerradas de todas las ventanas.
+             */
+            realized_pnl: number;
+            /**
+             * Unrealized Pnl
+             * @description PnL no realizado al final (0: cada tramo cierra su posición).
+             */
+            unrealized_pnl: number;
+            /**
+             * Warnings
+             * @description Avisos sobre la fiabilidad de las métricas (p. ej. pocas operaciones).
+             */
+            warnings?: string[];
+        };
         /**
          * AnalysisConfig
          * @description Parámetros del análisis estadístico del par.
@@ -2996,9 +3214,9 @@ export interface components {
             cancel_requested?: boolean;
             /**
              * Result
-             * @description Resultado (solo si está completado), discriminado por su campo «kind», igual al del trabajo: «comparacion» → CompareResult (una fila por par, en el orden de la petición); «ranking» → RankingResult (pares clasificados, descartados y no evaluados, con la familia de la corrección por pruebas múltiples). Null mientras no termina, si se canceló o si terminó con error.
+             * @description Resultado (solo si está completado), discriminado por su campo «kind», igual al del trabajo: «comparacion» → CompareResult (una fila por par, en el orden de la petición); «ranking» → RankingResult (pares clasificados, descartados y no evaluados, con la familia de la corrección por pruebas múltiples); «avance_por_ventanas» → WalkForwardResult (ventanas de estimación, tramos de evaluación y su agregado). Null mientras no termina, si se canceló o si terminó con error.
              */
-            result?: (components["schemas"]["CompareResult"] | components["schemas"]["RankingResult"]) | null;
+            result?: (components["schemas"]["CompareResult"] | components["schemas"]["RankingResult"] | components["schemas"]["WalkForwardResult"]) | null;
             /** @description Error en español {code, message, details} si terminó con error (sin trazas). */
             error?: components["schemas"]["ErrorBody"] | null;
             /**
@@ -7674,6 +7892,656 @@ export interface components {
              */
             insufficient_sample: boolean;
         };
+        /**
+         * WalkForwardAggregateOut
+         * @description Agregado del avance: los tramos de evaluación uno tras otro, cada uno con el capital
+         *     inicial, y la curva aditiva capital inicial + Σ PnL neto (decisiones H16 y H30).
+         */
+        WalkForwardAggregateOut: {
+            /** @description Serie diaria de todos los tramos de evaluación, en columnas: date, z, state, q_y, q_x, price_y, price_x, pnl_gross, cost_commission, cost_slippage, cost_borrow, cost_financing, cost_total, pnl_net, equity, gross_exposure, net_exposure, leverage, realized_cum, unrealized, trade_id, event; además ventana, dependiente, independiente (la dirección puede cambiar de una ventana a otra) y drawdown, drawdown_capital (caída desde el máximo, en moneda y como fracción del capital inicial). equity es la curva aditiva; trade_id es el número global; un tramo sin operar aporta días con PnL 0. */
+            daily: components["schemas"]["ColumnsOut"];
+            /**
+             * Trades
+             * @description Operaciones de todos los tramos, con número global.
+             */
+            trades?: components["schemas"]["WalkForwardTradeOut"][];
+            /**
+             * Events
+             * @description Eventos del motor de todos los tramos (details.ventana dice de cuál).
+             */
+            events?: components["schemas"]["Event"][];
+            /** @description Métricas del agregado (H30): rendimiento diario = PnL neto / capital inicial, retorno anualizado aritmético y Sharpe sin capitalizar. */
+            metrics: components["schemas"]["AggregateMetrics"];
+            /**
+             * Metric Help
+             * @description Ayuda de una línea por métrica del agregado.
+             */
+            metric_help?: {
+                [key: string]: string;
+            };
+            /**
+             * Gross Pnl
+             * @description Suma del PnL bruto de los tramos.
+             */
+            gross_pnl: number;
+            /**
+             * Total Costs
+             * @description Suma de los costes de los tramos.
+             */
+            total_costs: number;
+            /**
+             * Net Pnl
+             * @description Suma del PnL neto de los tramos.
+             */
+            net_pnl: number;
+            /**
+             * N Windows Traded
+             * @description Ventanas que operaron.
+             */
+            n_windows_traded: number;
+            /**
+             * N Windows Not Traded
+             * @description Ventanas sin operar.
+             */
+            n_windows_not_traded: number;
+        };
+        /**
+         * WalkForwardExportRequest
+         * @description Exportación del avance por ventanas: la misma petición que POST /walkforward y el formato
+         *     de los CSV.
+         * @example {
+         *       "config": {
+         *         "pair": {
+         *           "a": {
+         *             "end": "2021-12-31",
+         *             "provider": "yahoo",
+         *             "start": "2016-01-04",
+         *             "symbol": "KO"
+         *           },
+         *           "b": {
+         *             "end": "2021-12-31",
+         *             "provider": "yahoo",
+         *             "start": "2016-01-04",
+         *             "symbol": "PEP"
+         *           }
+         *         },
+         *         "strategy": {
+         *           "entry_z": 2,
+         *           "exit_z": 0.5,
+         *           "stop_z": 3.5
+         *         }
+         *       }
+         *     }
+         */
+        WalkForwardExportRequest: {
+            /** @description Configuración base del par: la misma que en POST /api/backtest. Las ventanas recorren solo formación y validación de su división (o todos los datos si la fracción de prueba es 0); include_test debe ser false, la recalibración de β debe ser null y analysis.min_train_obs y analysis.stability_window no pueden superar 504. */
+            config: components["schemas"]["RunConfigIn"];
+            /**
+             * Excel Es
+             * @description CSV para Excel en español: separador «;», coma decimal y UTF-8 con BOM. Por defecto, separador «,» y punto decimal.
+             * @default false
+             */
+            excel_es?: boolean;
+        };
+        /**
+         * WalkForwardRange
+         * @description Rango del avance: formación + validación (o todos los datos sin prueba).
+         */
+        WalkForwardRange: {
+            /**
+             * Start
+             * Format: date
+             * @description Primera fecha del rango mostrado
+             */
+            start: string;
+            /**
+             * End
+             * Format: date
+             * @description Última fecha del rango (final de la validación)
+             */
+            end: string;
+            /**
+             * N Obs
+             * @description Observaciones comunes del par en el rango
+             */
+            n_obs: number;
+            /**
+             * N Unused Start
+             * @description Observaciones más antiguas sin usar (r)
+             */
+            n_unused_start: number;
+            /**
+             * Unused Start
+             * @description Primera fecha sin usar (null si r = 0)
+             */
+            unused_start?: string | null;
+            /**
+             * Unused End
+             * @description Última fecha sin usar (null si r = 0)
+             */
+            unused_end?: string | null;
+        };
+        /**
+         * WalkForwardRequest
+         * @description Avance por ventanas de un par: la configuración base (sección B). Las ventanas son fijas:
+         *     504 observaciones de estimación y 126 de evaluación, con paso 126 (decisión H13).
+         * @example {
+         *       "config": {
+         *         "pair": {
+         *           "a": {
+         *             "end": "2021-12-31",
+         *             "provider": "yahoo",
+         *             "start": "2016-01-04",
+         *             "symbol": "KO"
+         *           },
+         *           "b": {
+         *             "end": "2021-12-31",
+         *             "provider": "yahoo",
+         *             "start": "2016-01-04",
+         *             "symbol": "PEP"
+         *           }
+         *         },
+         *         "strategy": {
+         *           "entry_z": 2,
+         *           "exit_z": 0.5,
+         *           "stop_z": 3.5
+         *         }
+         *       }
+         *     }
+         */
+        WalkForwardRequest: {
+            /** @description Configuración base del par: la misma que en POST /api/backtest. Las ventanas recorren solo formación y validación de su división (o todos los datos si la fracción de prueba es 0); include_test debe ser false, la recalibración de β debe ser null y analysis.min_train_obs y analysis.stability_window no pueden superar 504. */
+            config: components["schemas"]["RunConfigIn"];
+        };
+        /**
+         * WalkForwardResult
+         * @description Resultado del avance por ventanas de un par (sección B.6), en GET /api/jobs/{job_id} →
+         *     result cuando kind = «avance_por_ventanas». Cada ventana re-estima la dirección, α, β y el
+         *     OU con sus 504 observaciones de estimación y simula el tramo de evaluación siguiente (126)
+         *     con esos parámetros. Recorre solo formación y validación: el periodo reservado a los
+         *     estudios no se usa.
+         */
+        WalkForwardResult: {
+            /**
+             * Disclaimer
+             * @description Aviso educativo obligatorio.
+             * @default Herramienta educativa. No constituye asesoría de inversión. Resultados históricos y simulados no garantizan resultados futuros.
+             */
+            disclaimer?: string;
+            /**
+             * Synthetic
+             * @description True si algún dato usado es SINTÉTICO.
+             * @default false
+             */
+            synthetic?: boolean;
+            /**
+             * @description Tipo de resultado: siempre «avance_por_ventanas». Distingue este resultado de los demás en JobOut.result (decisión H12). (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "avance_por_ventanas";
+            /** @description HISTORICO o SINTETICO. */
+            data_origin: components["schemas"]["DataOrigin"];
+            /** @description Configuración base fijada (instantáneas, división congelada, semillas y hash): reenviarla a POST /api/walkforward reproduce el avance. No lleva los tamaños de ventana: son fijos. */
+            config: components["schemas"]["RunConfig"];
+            /**
+             * Symbol A
+             * @description Símbolo de la serie A.
+             */
+            symbol_a: string;
+            /**
+             * Symbol B
+             * @description Símbolo de la serie B.
+             */
+            symbol_b: string;
+            /**
+             * Exec Symbol A
+             * @description Instrumento ejecutable de A (proxy); null = se opera la propia serie.
+             */
+            exec_symbol_a?: string | null;
+            /**
+             * Exec Symbol B
+             * @description Instrumento ejecutable de B (proxy); null = se opera la propia serie.
+             */
+            exec_symbol_b?: string | null;
+            /**
+             * Estimation Obs
+             * @description Observaciones de cada ventana de estimación (fijo: 504).
+             * @default 504
+             */
+            estimation_obs?: number;
+            /**
+             * Evaluation Obs
+             * @description Observaciones de cada tramo de evaluación (fijo: 126).
+             * @default 126
+             */
+            evaluation_obs?: number;
+            /**
+             * Step
+             * @description Paso entre ventanas (= 126: tramos sin solapes).
+             * @default 126
+             */
+            step?: number;
+            /** @description División de la configuración: el rango termina al final de su validación. */
+            split: components["schemas"]["SampleSplit"];
+            /** @description Rango que recorren las ventanas: formación + validación (o todos los datos si la fracción de prueba es 0), y las observaciones más antiguas que no se usan. */
+            range: components["schemas"]["WalkForwardRange"];
+            /** @description Calendario efectivo del par. */
+            calendar: components["schemas"]["CalendarType"];
+            /**
+             * Time Unit
+             * @description Unidad de tiempo del OU y de la vida media.
+             */
+            time_unit: string;
+            /**
+             * Periods Per Year
+             * @description Periodos por año para anualizar (252 o 365).
+             */
+            periods_per_year: number;
+            /**
+             * Initial Capital
+             * @description Capital inicial con que empieza cada ventana.
+             */
+            initial_capital: number;
+            /**
+             * Windows
+             * @description Ventanas, de la más antigua a la última.
+             */
+            windows: components["schemas"]["WalkForwardWindowOut"][];
+            /** @description Agregado de todos los tramos. */
+            aggregate: components["schemas"]["WalkForwardAggregateOut"];
+            /**
+             * Notes
+             * @description Avisos obligatorios del avance: rango (el periodo de prueba sigue reservado), potencia con 504 observaciones, reutilización de la selección, observaciones sin usar, z móvil, familia del ranking no aplicada, datos SINTÉTICOS y procedencia.
+             */
+            notes?: string[];
+            /**
+             * Note
+             * @description Cómo leer el avance por ventanas.
+             * @default Cada ventana decide con sus 504 observaciones de estimación: vuelve a elegir la dirección (salvo que la configuración la fije) y re-estima α, β, el spread y el OU. El tramo de evaluación siguiente (126 observaciones) se simula con esos parámetros fijos: ningún dato del tramo interviene en la decisión. Cada tramo empieza sin posición y con el capital inicial y cierra la posición abierta su último día (motivo «fin_de_ventana»); la curva agregada suma el PnL neto de los tramos sin reinvertir. Una ventana sin operar dice por qué y aporta días con PnL 0.
+             */
+            note?: string;
+            /**
+             * Metric Help
+             * @description Ayuda de una línea por métrica de cada tramo (windows[].metrics).
+             */
+            metric_help?: {
+                [key: string]: string;
+            };
+            /**
+             * Execution Convention
+             * @description Convención t → t+1.
+             * @default La señal se calcula con el cierre del día t usando solo información disponible hasta t, y se ejecuta al cierre del día t+1 (siguiente observación disponible). Con datos diarios no se afirma ninguna ejecución intradía.
+             */
+            execution_convention?: string;
+        };
+        /**
+         * WalkForwardTradeOut
+         * @description Operación del avance por ventanas: número global, su ventana y los símbolos de la
+         *     dirección de esa ventana (decisión H16).
+         */
+        WalkForwardTradeOut: {
+            /**
+             * Trade Id
+             * @description Número GLOBAL de la operación en el avance: las operaciones de las ventanas anteriores más su número dentro del tramo (local_trade_id). Es el número de la columna trade_id del diario y de los eventos.
+             */
+            trade_id: number;
+            /** @description «largo_spread» (largo y, corto β·x) o «corto_spread» (corto y, largo β·x), con las piernas y y x de SU ventana. */
+            side: components["schemas"]["Side"];
+            /**
+             * Entry Signal Date
+             * Format: date
+             * @description Fecha de la señal de entrada (cierre de t).
+             */
+            entry_signal_date: string;
+            /**
+             * Entry Date
+             * Format: date
+             * @description Fecha de ejecución de la entrada (cierre de t+1).
+             */
+            entry_date: string;
+            /**
+             * Entry Z
+             * @description z en el cierre de la señal de entrada, con μ y σ_eq de la ventana de estimación.
+             */
+            entry_z: number;
+            /**
+             * Exit Signal Date
+             * @description Fecha de la señal de salida.
+             */
+            exit_signal_date?: string | null;
+            /**
+             * Exit Date
+             * @description Fecha de ejecución de la salida: como muy tarde, el último día del tramo.
+             */
+            exit_date?: string | null;
+            /**
+             * Exit Z
+             * @description z en el cierre de la señal de salida.
+             */
+            exit_z?: number | null;
+            /** @description Condición de salida aplicada (prioridad de la sección 7.5); «fin_de_ventana» si la posición se cerró al acabar el tramo de evaluación. */
+            exit_reason?: components["schemas"]["ExitReason"] | null;
+            /**
+             * Active Exit Conditions
+             * @description Todas las condiciones de salida activas en la señal.
+             * @default []
+             */
+            active_exit_conditions?: components["schemas"]["ExitReason"][];
+            /**
+             * Bars Held
+             * @description Observaciones con la posición abierta.
+             * @default 0
+             */
+            bars_held?: number;
+            /**
+             * Q Y
+             * @description Cantidad de la pierna y: la ejecutable de la serie dependiente de ESTA ventana (ver «dependiente»; la dirección puede cambiar entre ventanas). Positiva = larga.
+             */
+            q_y: number;
+            /**
+             * Q X
+             * @description Cantidad de la pierna x: la de la serie independiente de esta ventana.
+             */
+            q_x: number;
+            /**
+             * Price Y Entry
+             * @description Precio de ejecución de la pierna y en la entrada.
+             */
+            price_y_entry: number;
+            /**
+             * Price X Entry
+             * @description Precio de ejecución de la pierna x en la entrada.
+             */
+            price_x_entry: number;
+            /**
+             * Price Y Exit
+             * @description Precio de ejecución de la pierna y en la salida.
+             */
+            price_y_exit?: number | null;
+            /**
+             * Price X Exit
+             * @description Precio de ejecución de la pierna x en la salida.
+             */
+            price_x_exit?: number | null;
+            /**
+             * Gross Pnl
+             * @description PnL bruto de la operación (antes de costes).
+             * @default 0
+             */
+            gross_pnl?: number;
+            /**
+             * Commission
+             * @description Comisiones pagadas.
+             * @default 0
+             */
+            commission?: number;
+            /**
+             * Slippage
+             * @description Coste de bid-ask / slippage.
+             * @default 0
+             */
+            slippage?: number;
+            /**
+             * Borrow
+             * @description Coste de préstamo de los cortos.
+             * @default 0
+             */
+            borrow?: number;
+            /**
+             * Financing
+             * @description Coste de financiación del apalancamiento.
+             * @default 0
+             */
+            financing?: number;
+            /**
+             * Total Costs
+             * @description Costes totales de la operación.
+             * @default 0
+             */
+            total_costs?: number;
+            /**
+             * Net Pnl
+             * @description PnL neto = bruto − costes.
+             * @default 0
+             */
+            net_pnl?: number;
+            /**
+             * Return On Capital
+             * @description PnL neto / capital inicial (cada ventana empieza con el mismo capital).
+             * @default 0
+             */
+            return_on_capital?: number;
+            /**
+             * Notional Traded
+             * @description Nocional operado (entrada, salida y ajustes).
+             * @default 0
+             */
+            notional_traded?: number;
+            /**
+             * Open At End
+             * @description Siempre false: cada tramo de evaluación cierra su posición el último día.
+             * @default false
+             */
+            open_at_end?: boolean;
+            /**
+             * Ventana
+             * @description Ventana k a la que pertenece la operación
+             */
+            ventana: number;
+            /**
+             * Dependiente
+             * @description Símbolo dependiente (y) de la ventana
+             */
+            dependiente?: string | null;
+            /**
+             * Independiente
+             * @description Símbolo independiente (x) de la ventana
+             */
+            independiente?: string | null;
+            /**
+             * Local Trade Id
+             * @description Número de la operación dentro de su tramo
+             */
+            local_trade_id: number;
+        };
+        /**
+         * WalkForwardWindowOut
+         * @description Una ventana del avance: la ventana de estimación k (504 observaciones con las que se
+         *     decide) y el tramo de evaluación k (las 126 siguientes, simuladas con los parámetros ya
+         *     estimados). Con el OU no válido no hay λ, μ, σ_eq ni vida media.
+         */
+        WalkForwardWindowOut: {
+            /**
+             * K
+             * @description Número de la ventana (1 = la más antigua).
+             */
+            k: number;
+            /**
+             * Estimation Label
+             * @description Nombre de la estimación: «Ventana de estimación k».
+             */
+            estimation_label: string;
+            /**
+             * Evaluation Label
+             * @description Nombre del tramo: «Tramo de evaluación k».
+             */
+            evaluation_label: string;
+            /**
+             * Estimation Start
+             * Format: date
+             * @description Primera fecha de la ventana de estimación.
+             */
+            estimation_start: string;
+            /**
+             * Estimation End
+             * Format: date
+             * @description Última fecha de la ventana de estimación.
+             */
+            estimation_end: string;
+            /**
+             * Evaluation Start
+             * Format: date
+             * @description Primera fecha del tramo de evaluación.
+             */
+            evaluation_start: string;
+            /**
+             * Evaluation End
+             * Format: date
+             * @description Última fecha del tramo de evaluación.
+             */
+            evaluation_end: string;
+            /**
+             * N Estimation
+             * @description Observaciones de la ventana de estimación (504).
+             */
+            n_estimation: number;
+            /**
+             * N Evaluation
+             * @description Observaciones del tramo de evaluación (126).
+             */
+            n_evaluation: number;
+            /** @description Dirección de Engle–Granger de ESTA ventana: la de menor p sin ajustar, elegida de nuevo en cada ventana salvo que la configuración la fije. Null si la ventana no llegó a Engle–Granger y la dirección es automática. */
+            direction?: components["schemas"]["Direction"] | null;
+            /**
+             * Dependent
+             * @description Símbolo dependiente (y) de la ventana: puede cambiar de una ventana a otra (null sin dirección).
+             */
+            dependent?: string | null;
+            /**
+             * Independent
+             * @description Símbolo independiente (x) de la ventana (null sin dirección).
+             */
+            independent?: string | null;
+            /** @description Estado de la ventana, con la corrección por pruebas múltiples de sus dos direcciones (m = 2; nunca la familia de un ranking). */
+            status: components["schemas"]["PairStatus"];
+            /**
+             * Status Label
+             * @description Etiqueta del estado en español, con su símbolo.
+             */
+            status_label: string;
+            /**
+             * Causes
+             * @description Causas del estado de la ventana, por precedencia.
+             */
+            causes?: components["schemas"]["Cause"][];
+            /**
+             * Discard Reasons
+             * @description Panel «¿Por qué no operó esta ventana?»: los motivos de descarte de la estimación y, si el tramo no se pudo simular, SIMULACION_NO_POSIBLE.
+             */
+            discard_reasons?: components["schemas"]["Cause"][];
+            /**
+             * Illustrative
+             * @description True si el resultado del tramo es solo ilustrativo: estado ⚠️ (opera igual, O5) o tramo que no se pudo simular.
+             */
+            illustrative: boolean;
+            /**
+             * Illustrative Reasons
+             * @description Motivos por los que el tramo es solo ilustrativo.
+             */
+            illustrative_reasons?: string[];
+            /**
+             * Traded
+             * @description True si el tramo de evaluación se simuló (OU válido y sin motivos que bloqueen la estrategia). False = «sin operar»: PnL 0 y capital plano.
+             */
+            traded: boolean;
+            /**
+             * Not Traded Code
+             * @description Código de por qué la ventana no operó (p. ej. «OU_NO_VALIDO», «SIMULACION_NO_POSIBLE» o el de los datos insuficientes); null si operó.
+             */
+            not_traded_code?: string | null;
+            /**
+             * Not Traded Reason
+             * @description Por qué la ventana no operó, en español; null si operó.
+             */
+            not_traded_reason?: string | null;
+            /**
+             * Eg P Raw
+             * @description p-value de Engle–Granger sin ajustar de la dirección de la ventana.
+             */
+            eg_p_raw?: number | null;
+            /**
+             * Eg P Adjusted
+             * @description p-value ajustado de la dirección de la ventana (corrección de sus dos direcciones, m = 2): es el que decide la evidencia.
+             */
+            eg_p_adjusted?: number | null;
+            /**
+             * Alpha
+             * @description α de la ventana (MCO con sus 504 observaciones).
+             */
+            alpha?: number | null;
+            /**
+             * Beta
+             * @description β de la ventana (MCO con sus 504 observaciones).
+             */
+            beta?: number | null;
+            /**
+             * Spread Units
+             * @description Unidades del spread de la ventana.
+             */
+            spread_units?: string | null;
+            /**
+             * Ou Valid
+             * @description True si el OU de la ventana es válido (0 < b < 1 y la ADF rechaza, O7).
+             */
+            ou_valid: boolean;
+            /**
+             * Lam
+             * @description λ de la ventana; null si el OU no es válido.
+             */
+            lam?: number | null;
+            /**
+             * Mu
+             * @description μ de la ventana; null si el OU no es válido.
+             */
+            mu?: number | null;
+            /**
+             * Sigma Eq
+             * @description σ_eq de la ventana; null si el OU no es válido.
+             */
+            sigma_eq?: number | null;
+            /**
+             * Half Life
+             * @description Vida media de la ventana, en la unidad «time_unit» del resultado; null si el OU no es válido (nunca se muestra con un OU no válido).
+             */
+            half_life?: number | null;
+            /** @description Métricas del tramo de evaluación (el capital evoluciona desde el inicial dentro del tramo); null si la ventana no operó. */
+            metrics?: components["schemas"]["Metrics"] | null;
+            /**
+             * N Trades
+             * @description Operaciones del tramo.
+             */
+            n_trades: number;
+            /**
+             * N End Of Window Exits
+             * @description Operaciones cerradas por «fin_de_ventana» el último día del tramo.
+             */
+            n_end_of_window_exits: number;
+            /**
+             * Gross Pnl
+             * @description PnL bruto del tramo (0 si no operó).
+             */
+            gross_pnl: number;
+            /**
+             * Total Costs
+             * @description Costes del tramo (0 si no operó).
+             */
+            total_costs: number;
+            /**
+             * Net Pnl
+             * @description PnL neto del tramo (0 si no operó).
+             */
+            net_pnl: number;
+            /**
+             * Insufficient Sample
+             * @description True con menos de 10 operaciones: muestra insuficiente para conclusiones.
+             */
+            insufficient_sample: boolean;
+            /**
+             * Warnings
+             * @description Avisos del motor en el tramo.
+             */
+            warnings?: string[];
+        };
     };
     responses: never;
     parameters: never;
@@ -7681,6 +8549,7 @@ export interface components {
     headers: never;
     pathItems: never;
 }
+export type AggregateMetrics = components['schemas']['AggregateMetrics'];
 export type AnalysisConfig = components['schemas']['AnalysisConfig'];
 export type AnalysisConfigIn = components['schemas']['AnalysisConfigIn'];
 export type AnalysisOut = components['schemas']['AnalysisOut'];
@@ -7827,6 +8696,13 @@ export type ValidationIssueOut = components['schemas']['ValidationIssueOut'];
 export type ValidationOut = components['schemas']['ValidationOut'];
 export type ValidationReportOut = components['schemas']['ValidationReportOut'];
 export type ValidationSummary = components['schemas']['ValidationSummary'];
+export type WalkForwardAggregateOut = components['schemas']['WalkForwardAggregateOut'];
+export type WalkForwardExportRequest = components['schemas']['WalkForwardExportRequest'];
+export type WalkForwardRange = components['schemas']['WalkForwardRange'];
+export type WalkForwardRequest = components['schemas']['WalkForwardRequest'];
+export type WalkForwardResult = components['schemas']['WalkForwardResult'];
+export type WalkForwardTradeOut = components['schemas']['WalkForwardTradeOut'];
+export type WalkForwardWindowOut = components['schemas']['WalkForwardWindowOut'];
 export type $defs = Record<string, never>;
 export interface operations {
     health_api_health_get: {
@@ -9411,6 +10287,180 @@ export interface operations {
             };
             /** @description Error interno inesperado */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    walkforward_api_walkforward_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WalkForwardRequest"];
+            };
+        };
+        responses: {
+            /** @description Trabajo creado. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobAccepted"];
+                };
+            };
+            /** @description Configuración o petición inválida. Códigos propios del avance: PRUEBA_SOLO_EN_ESTUDIO (include_test = true: el avance recorre solo formación y validación; la prueba se ejecuta una vez, dentro de un estudio), RECALIBRACION_NO_DISPONIBLE_EN_AVANCE (strategy.beta_recalibration no es null: el avance ya re-estima α y β en cada ventana) y CONFIGURACION_ANALISIS_INVALIDA (analysis.min_train_obs o analysis.stability_window mayores que 504: cada ventana estima con 504 observaciones y todas saldrían ⛔ o sin estabilidad; o analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Se comprueban antes de crear el trabajo y sin cargar ninguna serie. Los errores que dependen de los datos terminan el trabajo (ver la descripción de la ruta). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CUERPO_DEMASIADO_GRANDE: el cuerpo JSON supera 1 MB (decisión F30). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Datos no válidos o análisis bloqueado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    export_walkforward_api_walkforward_export_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WalkForwardExportRequest"];
+            };
+        };
+        responses: {
+            /** @description Archivo ZIP determinista con LEEME.txt, ventanas.csv, diario.csv, operaciones.csv y avance_config.json (nombre avance_<A>_<B>.zip, o SINTETICO_avance_<A>_<B>.zip con datos SINTÉTICOS; también los archivos llevan el prefijo). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            /** @description Configuración o petición inválida. Códigos propios del avance: PRUEBA_SOLO_EN_ESTUDIO (include_test = true: el avance recorre solo formación y validación; la prueba se ejecuta una vez, dentro de un estudio), RECALIBRACION_NO_DISPONIBLE_EN_AVANCE (strategy.beta_recalibration no es null: el avance ya re-estima α y β en cada ventana) y CONFIGURACION_ANALISIS_INVALIDA (analysis.min_train_obs o analysis.stability_window mayores que 504: cada ventana estima con 504 observaciones y todas saldrían ⛔ o sin estabilidad; o analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1). Códigos que dependen de los datos (aquí síncronos): PERIODO_DE_PRUEBA_RESERVADO (un estudio del mismo par, con la prueba aún sin ejecutar, reserva fechas de formación + validación de esta configuración: decisión F25), VENTANAS_INSUFICIENTES (el rango tiene menos de 504 + 126 = 630 observaciones comunes; el mensaje dice cuántas hay) y DIVISION_INCOHERENTE (config.frozen_split no coincide con las fechas del par: F39). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Los errores al cargar las series responden con su código HTTP habitual: SIMBOLO_SIN_DATOS y SNAPSHOT_NO_ENCONTRADO 404, SIN_DATOS_EN_RANGO y DATOS_INSUFICIENTES 422, PROVEEDOR_DESCONOCIDO 400, LIMITE_PETICIONES 429, ERROR_RED 503 y otros fallos del proveedor 502. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Recurso no encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CUERPO_DEMASIADO_GRANDE: el cuerpo JSON supera 1 MB (decisión F30). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Datos no válidos o análisis bloqueado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description El proveedor limitó las peticiones */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Fallo del proveedor de datos externo */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Sin conexión con el proveedor de datos */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

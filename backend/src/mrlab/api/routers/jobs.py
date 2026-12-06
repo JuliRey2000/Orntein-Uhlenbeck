@@ -10,14 +10,14 @@ CONTRATO:
 Los resultados nunca contienen NaN ni infinitos (se envían como null).
 
 ``JobOut.result`` es una unión DISCRIMINADA por el campo ``kind`` del resultado (decisión H12,
-modifica F41): «comparacion» → ``CompareResult``, «ranking» → ``RankingResult``. Con la unión
+modifica F41): «comparacion» → ``CompareResult``, «ranking» → ``RankingResult`` y
+«avance_por_ventanas» → ``WalkForwardResult``. Con la unión
 evaluada en orden, un resultado de ranking con una clave ``items`` se convertía en
 ``CompareResult`` y perdía sus campos. El resultado de un trabajo de un tipo con modelo
 (``TYPED_RESULT_KINDS``) tiene que validar como ese modelo y llevar su mismo ``kind``; si no, es un
 error de programación (500). Los trabajos de otros tipos (internos o de prueba) devuelven su
-resultado tal cual, fuera del esquema. Para añadir un tipo de resultado (p. ej. el avance por
-ventanas): su modelo con ``kind: Literal[...]`` entra en ``JobResult`` y su tipo en
-``TYPED_RESULT_KINDS``.
+resultado tal cual, fuera del esquema. Para añadir un tipo de resultado: su modelo con
+``kind: Literal[...]`` entra en ``JobResult`` y su tipo en ``TYPED_RESULT_KINDS``.
 """
 
 from __future__ import annotations
@@ -28,7 +28,8 @@ from fastapi import APIRouter, Depends, HTTPException, Path
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
-from mrlab.api.dto import RankingResult
+from mrlab.analysis.walkforward import WALKFORWARD_KIND
+from mrlab.api.dto import RankingResult, WalkForwardResult
 from mrlab.api.errors import json_safe, redact_paths, server_path_replacements
 from mrlab.api.jobs import COMPARE_KIND, RANKING_KIND, Job, JobSummary
 from mrlab.api.openapi_models import describe
@@ -63,8 +64,9 @@ JOB_FIELDS = {
         "Resultado (solo si está completado), discriminado por su campo «kind», igual al del "
         "trabajo: «comparacion» → CompareResult (una fila por par, en el orden de la petición); "
         "«ranking» → RankingResult (pares clasificados, descartados y no evaluados, con la familia "
-        "de la corrección por pruebas múltiples). Null mientras no termina, si se canceló o si "
-        "terminó con error."
+        "de la corrección por pruebas múltiples); «avance_por_ventanas» → WalkForwardResult "
+        "(ventanas de estimación, tramos de evaluación y su agregado). Null mientras no termina, "
+        "si se canceló o si terminó con error."
     ),
     "error": "Error en español {code, message, details} si terminó con error (sin trazas).",
     "synthetic": "True si el resultado usa datos SINTÉTICOS (null mientras no termina).",
@@ -72,9 +74,11 @@ JOB_FIELDS = {
 
 
 #: Resultado de un trabajo según su campo ``kind`` (decisión H12).
-JobResult = Annotated[CompareResult | RankingResult, Field(discriminator="kind")]
+JobResult = Annotated[
+    CompareResult | RankingResult | WalkForwardResult, Field(discriminator="kind")
+]
 #: Tipos de trabajo cuyo resultado tiene modelo en ``JobResult``.
-TYPED_RESULT_KINDS = frozenset({COMPARE_KIND, RANKING_KIND})
+TYPED_RESULT_KINDS = frozenset({COMPARE_KIND, RANKING_KIND, WALKFORWARD_KIND})
 
 
 class JobOut(Job):

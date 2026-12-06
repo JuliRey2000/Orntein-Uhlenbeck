@@ -254,10 +254,16 @@ def test_comparison_result_is_described_in_the_schema(client) -> None:
     """Regresión: JobOut.result no tenía tipo y CompareResult/CompareItem no estaban en el esquema
     (la fase 3 genera sus tipos desde backend/openapi.json).
 
-    Fase 4 (H12): el resultado es una unión DISCRIMINADA por ``kind`` (CompareResult y
-    RankingResult), sin el diccionario libre de antes en el esquema."""
+    Fase 4 (H12): el resultado es una unión DISCRIMINADA por ``kind`` (CompareResult,
+    RankingResult y WalkForwardResult), sin el diccionario libre de antes en el esquema."""
     schemas = client.get("/openapi.json").json()["components"]["schemas"]
-    assert {"CompareResult", "CompareItem", "RankingResult", "ErrorBody"} <= set(schemas)
+    assert {
+        "CompareResult",
+        "CompareItem",
+        "RankingResult",
+        "WalkForwardResult",
+        "ErrorBody",
+    } <= set(schemas)
     result = schemas["JobOut"]["properties"]["result"]
     union, null = result["anyOf"]
     assert null == {"type": "null"}
@@ -266,16 +272,20 @@ def test_comparison_result_is_described_in_the_schema(client) -> None:
         "mapping": {
             "comparacion": "#/components/schemas/CompareResult",
             "ranking": "#/components/schemas/RankingResult",
+            "avance_por_ventanas": "#/components/schemas/WalkForwardResult",
         },
     }
     assert [option["$ref"] for option in union["oneOf"]] == [
         "#/components/schemas/CompareResult",
         "#/components/schemas/RankingResult",
+        "#/components/schemas/WalkForwardResult",
     ]
     assert "CompareResult" in result["description"]
     assert "RankingResult" in result["description"]
+    assert "WalkForwardResult" in result["description"]
     assert schemas["CompareResult"]["properties"]["kind"]["const"] == "comparacion"
     assert schemas["RankingResult"]["properties"]["kind"]["const"] == "ranking"
+    assert schemas["WalkForwardResult"]["properties"]["kind"]["const"] == "avance_por_ventanas"
     error = schemas["JobOut"]["properties"]["error"]
     assert {"$ref": "#/components/schemas/ErrorBody"} in error["anyOf"]
     assert "synthetic" in schemas["JobSummaryOut"]["properties"]
