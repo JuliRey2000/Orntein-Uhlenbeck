@@ -106,9 +106,12 @@ export interface EstadoLab {
   // -------------------------------------------------------------- datos
   par: ParElegido;
   series: SeriesCargadas;
-  /** Avisos en español de la última carga (índices sin proxy, SINTÉTICO, cripto…). */
+  /**
+   * Avisos en español de las cargas de las series que siguen en el par (índices sin proxy,
+   * SINTÉTICO, cripto, ejecutable quitado…; G118).
+   */
   avisosCarga: string[];
-  /** Símbolos que fallaron en la última carga, con su error en español. */
+  /** Símbolos que no se pudieron cargar (mientras su hueco no tenga otra serie; G118). */
   erroresCarga: SymbolErrorOut[];
   /** Último par SINTÉTICO generado (escenario, parámetros, nota). */
   sintetico: SyntheticOut | null;
@@ -216,6 +219,12 @@ export interface AccionesLab {
    */
   cancelarOperacion: (op: Operacion) => void;
   alternarPanelDescarte: (abierto?: boolean) => void;
+  /**
+   * Borra el último análisis y el backtest (y la configuración fijada) sin tocar el par, la
+   * configuración ni los estudios; cancela los que estén en curso. Lo usa «Volver a
+   * intentarlo» en la cabecera y el panel lateral (decisión G114).
+   */
+  descartarAnalisis: () => void;
   /** Vuelve al estado inicial (conserva salud, glosario y catálogos). */
   reiniciar: () => void;
 }

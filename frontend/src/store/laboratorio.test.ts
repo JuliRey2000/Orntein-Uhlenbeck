@@ -9,7 +9,7 @@ import type {
   SyntheticOut,
 } from '@/api/schema';
 
-import { crearLabStore } from './laboratorio';
+import { construirRunConfig as construirRunConfigDe, crearLabStore } from './laboratorio';
 import {
   selectEsSintetico,
   selectEstadoPar,
@@ -109,6 +109,7 @@ function crearApiFalsa() {
     proxies: vi.fn(() => Promise.resolve([])),
     generarSintetico: vi.fn(() => Promise.resolve(SINTETICO)),
     cargarDatos: vi.fn(),
+    subirCsv: vi.fn(),
     validar: vi.fn(),
     analizar: vi.fn((_config: unknown, _o?: { signal?: AbortSignal }) =>
       Promise.resolve(analisis()),
@@ -377,6 +378,344 @@ describe('store del laboratorio', () => {
     expect(s().par.a?.symbol).toBe('SINT-A');
     expect(s().analisis).not.toBeNull();
     expect(s().operaciones.cargar).toEqual({ cargando: false, error: null });
+  });
+
+  it('una respuesta con una forma inesperada no entra en el store (G110)', async () => {
+    // Revisión de la fase 3 (ronda 2): /api/pairs/analyze respondiendo 200 «{}» se guardaba
+    // tal cual y rompía la cabecera.
+    const { s, api } = await conParSintetico();
+    await s().analizar();
+    const previo = s().analisis;
+    expect(previo).not.toBeNull();
+    api.analizar.mockResolvedValueOnce({} as AnalysisOut);
+    expect(await s().analizar()).toBeNull();
+    expect(s().analisis).toBe(previo);
+    const error = s().operaciones.analizar.error;
+    expect(error?.code).toBe(CODIGOS_CLIENTE.RESPUESTA_INESPERADA);
+    expect(error?.message).toMatch(
+      /^La API respondió al análisis del par con datos que la interfaz no reconoce \(falta «config»\)/,
+    );
+    // Un estado que no es uno de los cinco tampoco.
+    api.analizar.mockResolvedValueOnce({
+      ...analisis(),
+      analysis: { ...analisis().analysis, status: 'rentable' },
+    } as unknown as AnalysisOut);
+    expect(await s().analizar()).toBeNull();
+    expect(s().operaciones.analizar.error?.message).toContain('no es uno de los cinco estados');
+    // Ni unas razones de descarte que no son una lista (las lee el panel lateral; G114).
+    api.analizar.mockResolvedValueOnce({
+      ...analisis(),
+      analysis: { ...analisis().analysis, discard_reasons: 'x' },
+    } as unknown as AnalysisOut);
+    expect(await s().analizar()).toBeNull();
+    expect(s().operaciones.analizar.error?.message).toContain(
+      '«analysis.discard_reasons» no es una lista',
+    );
+    expect(s().analisis).toBe(previo);
+    // Ni un par SINTÉTICO sin series, ni una carga cuyas series no son metadatos.
+    api.generarSintetico.mockResolvedValueOnce({} as SyntheticOut);
+    expect(await s().generarSintetico({ scenario: 'cointegrado', seed: 1 })).toBeNull();
+    expect(s().par.a?.symbol).toBe('SINT-A');
+    api.cargarDatos.mockResolvedValueOnce({ series: [{}], notices: [], errors: [] });
+    expect(
+      await s().cargarPar({
+        provider: 'yahoo',
+        symbolA: 'KO',
+        symbolB: 'PEP',
+        start: '2018-01-01',
+        end: '2023-12-29',
+      }),
+    ).toBeNull();
+    expect(s().operaciones.cargar.error?.message).toContain('«series.0»');
+    expect(s().par.a?.symbol).toBe('SINT-A');
+    // Una forma correcta sigue funcionando.
+    expect(await s().analizar()).not.toBeNull();
+    expect(s().operaciones.analizar.error).toBeNull();
+  });
+
+  it('«Cargar solo A» sigue en curso al subir un CSV para B; cancelar A lo avisa (G109)', async () => {
+    // Revisión de la fase 3 (ronda 2): subir un CSV para B cancelaba en silencio la carga de
+    // A y la cabecera quedaba «Par: ¿? / BETA».
+    const { s, api } = preparar();
+    const lenta = diferida<unknown>();
+    api.cargarDatos.mockImplementationOnce(() => lenta.promesa);
+    const cargaA = s().cargarSerie('a', {
+      provider: 'yahoo',
+      symbol: 'KO',
+      start: '2018-01-01',
+      end: '2023-12-29',
+    });
+    expect(s().operaciones.cargar.cargando).toBe(true);
+    api.subirCsv.mockImplementationOnce(() =>
+      Promise.resolve({ series: meta('BETA'), notices: ['CSV leído.'] }),
+    );
+    await s().subirCsv('b', { archivo: new File(['x'], 'beta.csv') } as never);
+    expect(s().par.b?.symbol).toBe('BETA');
+    // La carga de A no se canceló: sigue en curso y, al llegar, completa el par.
+    expect(s().operaciones.cargar.cargando).toBe(true);
+    lenta.resolver({ series: [meta('KO')], notices: [], errors: [] });
+    expect((await cargaA)?.asset.symbol).toBe('KO');
+    expect(s().par.a?.symbol).toBe('KO');
+    expect(s().par.b?.symbol).toBe('BETA');
+    expect(s().avisosCarga.filter((a) => a.startsWith('Se canceló'))).toEqual([]);
+
+    // Sustituir el MISMO hueco sí cancela la carga, y el alumno lo ve.
+    const otra = diferida<unknown>();
+    api.cargarDatos.mockImplementationOnce(() => otra.promesa);
+    const cargaA2 = s().cargarSerie('a', {
+      provider: 'yahoo',
+      symbol: 'PEP',
+      start: '2018-01-01',
+      end: '2023-12-29',
+    });
+    s().usarSerie('a', meta('XOM'));
+    expect(s().operaciones.cargar.cargando).toBe(false);
+    otra.resolver({ series: [meta('PEP')], notices: [], errors: [] });
+    expect(await cargaA2).toBeNull();
+    expect(s().par.a?.symbol).toBe('XOM');
+    expect(s().avisosCarga).toContain(
+      'Se canceló la carga de PEP para A, que seguía en curso, porque elegiste XOM para A.',
+    );
+
+    // Un par nuevo entero cancela cualquier carga y el aviso sobrevive a sus propios avisos.
+    const tercera = diferida<unknown>();
+    api.cargarDatos.mockImplementationOnce(() => tercera.promesa);
+    void s().cargarSerie('b', {
+      provider: 'yahoo',
+      symbol: 'CVX',
+      start: '2018-01-01',
+      end: '2023-12-29',
+    });
+    await s().generarSintetico({ scenario: 'cointegrado', seed: 7 });
+    expect(s().par.a?.symbol).toBe('SINT-A');
+    expect(s().avisosCarga).toEqual([
+      SINTETICO.note,
+      'Se canceló la carga de CVX para B, que seguía en curso, porque empezó la generación del par SINTÉTICO.',
+    ]);
+  });
+
+  it('el aviso de una carga cancelada nombra la elección nueva y lo que no se cargó (G112)', async () => {
+    // Revisión de la fase 3 (ronda 3): con «Cargar A y B» en curso, subir un CSV para B
+    // avisaba «una elección posterior sustituye A y B y el ejecutable de A y el ejecutable
+    // de B», aunque solo sustituía B (A quedaba vacía).
+    const { s, api } = preparar();
+    const lenta = diferida<unknown>();
+    api.cargarDatos.mockImplementationOnce(() => lenta.promesa);
+    const carga = s().cargarPar({
+      provider: 'yahoo',
+      symbolA: 'KO',
+      symbolB: 'PEP',
+      start: '2018-01-01',
+      end: '2023-12-29',
+    });
+    api.subirCsv.mockImplementationOnce(() =>
+      Promise.resolve({ series: meta('BETA'), notices: ['CSV leído.'] }),
+    );
+    await s().subirCsv('b', { archivo: new File(['x'], 'beta.csv') } as never);
+    lenta.resolver({ series: [meta('KO'), meta('PEP')], notices: [], errors: [] });
+    expect(await carga).toBeNull();
+    expect(s().par.a).toBeNull();
+    expect(s().par.b?.symbol).toBe('BETA');
+    expect(s().avisosCarga).toEqual([
+      'CSV leído.',
+      'Se canceló la carga de KO y PEP, que seguía en curso, porque empezó la subida del CSV para B. La serie A no se cargó: vuelve a elegirla si la necesitas.',
+    ]);
+
+    // Elegir el ejecutable de A también cancela un par entero (lo vaciaría): ninguna de las
+    // dos series se cargó, y la enumeración usa una sola «y».
+    const otra = diferida<unknown>();
+    api.cargarDatos.mockImplementationOnce(() => otra.promesa);
+    const carga2 = s().cargarPar({
+      provider: 'yahoo',
+      symbolA: 'XOM',
+      symbolB: 'CVX',
+      start: '2018-01-01',
+      end: '2023-12-29',
+    });
+    s().usarSerie('execA', meta('SPY'));
+    otra.resolver({ series: [meta('XOM'), meta('CVX')], notices: [], errors: [] });
+    expect(await carga2).toBeNull();
+    expect(s().par.execA?.symbol).toBe('SPY');
+    expect(s().avisosCarga.at(-1)).toBe(
+      'Se canceló la carga de XOM y CVX, que seguía en curso, porque elegiste SPY para el ejecutable de A. Las series A y B no se cargaron: vuelve a elegirlas si las necesitas.',
+    );
+
+    // Vaciar el par cancela la carga que sigue en curso y el aviso dice por qué.
+    const sola = diferida<unknown>();
+    api.cargarDatos.mockImplementationOnce(() => sola.promesa);
+    void s().cargarSerie('b', {
+      provider: 'yahoo',
+      symbol: 'CVX',
+      start: '2018-01-01',
+      end: '2023-12-29',
+    });
+    s().limpiarPar();
+    expect(s().avisosCarga).toEqual([
+      'Se canceló la carga de CVX para B, que seguía en curso, porque vaciaste el par.',
+    ]);
+    for (const aviso of s().avisosCarga) expect(aviso).not.toMatch(/ y [^,.]* y /);
+  });
+
+  it('cambiar la serie A por otro activo quita el ejecutable elegido para la anterior (G117)', async () => {
+    // Revisión de la fase 3 (ronda 4): con A = IDXA (índice) operada con ETFPROXY, subir otra
+    // serie A dejaba ETFPROXY como ejecutable de la nueva A, sin el aviso de riesgo de base.
+    const { s, api } = preparar();
+    const csv = (symbol: string, clase: SeriesMetaOut['asset']['asset_class'] = 'accion') =>
+      api.subirCsv.mockImplementationOnce(() =>
+        Promise.resolve({ series: meta(symbol, { asset_class: clase }), notices: [] }),
+      );
+    const archivo = { archivo: new File(['x'], 'x.csv') } as never;
+    csv('IDXA', 'indice');
+    await s().subirCsv('a', archivo);
+    csv('ACCB');
+    await s().subirCsv('b', archivo);
+    csv('ETFPROXY', 'etf');
+    await s().subirCsv('execA', archivo);
+    expect(s().par.execA?.symbol).toBe('ETFPROXY');
+    expect(selectEtiquetaPar(s())).toBe('IDXA (opera ETFPROXY) / ACCB');
+
+    csv('OTRAACCION');
+    await s().subirCsv('a', archivo);
+    expect(s().par.a?.symbol).toBe('OTRAACCION');
+    expect(s().par.execA).toBeNull();
+    expect(s().series.execA).toBeNull();
+    expect(selectEtiquetaPar(s())).toBe('OTRAACCION / ACCB');
+    expect(s().avisosCarga).toContain(
+      'Se quitó el ejecutable ETFPROXY elegido para IDXA: elige uno para OTRAACCION si lo necesitas.',
+    );
+    expect(construirRunConfigDe(s()).pair.exec_a).toBeNull();
+
+    // Volver a cargar el MISMO activo (otras fechas) conserva su ejecutable.
+    s().usarSerie('execA', meta('SPY', { asset_class: 'etf' }));
+    api.cargarDatos.mockResolvedValueOnce({
+      series: [meta('OTRAACCION')],
+      notices: [],
+      errors: [],
+    });
+    await s().cargarSerie('a', {
+      provider: 'yahoo',
+      symbol: 'otraaccion',
+      start: '2019-01-01',
+      end: '2023-12-29',
+    });
+    expect(s().par.execA?.symbol).toBe('SPY');
+
+    // Elegir otra A de la caché o quitarla también lo quita.
+    s().usarSerie('a', meta('KO'));
+    expect(s().par.execA).toBeNull();
+    expect(s().avisosCarga).toContain(
+      'Se quitó el ejecutable SPY elegido para OTRAACCION: elige uno para KO si lo necesitas.',
+    );
+    s().usarSerie('execA', meta('SPY', { asset_class: 'etf' }));
+    s().quitarSerie('a');
+    expect(s().par.execA).toBeNull();
+    expect(s().avisosCarga).toContain('Se quitó también el ejecutable SPY elegido para KO.');
+    // El ejecutable de B no se toca al cambiar A.
+    s().usarSerie('execB', meta('XLE', { asset_class: 'etf' }));
+    s().usarSerie('a', meta('PEP'));
+    expect(s().par.execB?.symbol).toBe('XLE');
+
+    // Una carga de ejecutable en curso para la A anterior se cancela al cargar otra A.
+    const lenta = diferida<unknown>();
+    api.subirCsv.mockImplementationOnce(() => lenta.promesa);
+    const ejecutable = s().subirCsv('execA', archivo);
+    api.cargarDatos.mockResolvedValueOnce({ series: [meta('CVX')], notices: [], errors: [] });
+    await s().cargarSerie('a', {
+      provider: 'yahoo',
+      symbol: 'CVX',
+      start: '2018-01-01',
+      end: '2023-12-29',
+    });
+    lenta.resolver({ series: meta('ETF2', { asset_class: 'etf' }), notices: [] });
+    expect(await ejecutable).toBeNull();
+    expect(s().par.a?.symbol).toBe('CVX');
+    expect(s().par.execA).toBeNull();
+    expect(s().avisosCarga).toContain(
+      'Se canceló la subida del CSV para el ejecutable de A, que seguía en curso, porque empezó la carga de CVX para A.',
+    );
+  });
+
+  it('dos cargas de huecos distintos: la que termina después no borra los avisos de la otra (G118)', async () => {
+    // Revisión de la fase 3 (ronda 4): con «Cargar solo A» y la subida de un CSV para B a la
+    // vez, los avisos de B desaparecían al terminar la carga de A (B seguía en el par).
+    const { s, api } = preparar();
+    const lenta = diferida<unknown>();
+    api.cargarDatos.mockImplementationOnce(() => lenta.promesa);
+    const cargaA = s().cargarSerie('a', {
+      provider: 'synthetic',
+      symbol: 'SINT-X-A',
+      start: '2018-01-01',
+      end: '2023-12-29',
+    });
+    api.subirCsv.mockImplementationOnce(() =>
+      Promise.resolve({
+        series: meta('SINT-COI-B'),
+        notices: [
+          'Los datos se tratan como SINTÉTICOS aunque el formulario declaraba datos históricos.',
+        ],
+      }),
+    );
+    await s().subirCsv('b', { archivo: new File(['x'], 'SINTETICO_SINT-COI-B.csv') } as never);
+    lenta.resolver({
+      series: [meta('SINT-X-A')],
+      notices: ['«SINT-X-A» es una serie SINTÉTICA.'],
+      errors: [{ symbol: 'OTRO', error: { code: 'X', message: 'falló' } }],
+    });
+    await cargaA;
+    expect(s().par.a?.symbol).toBe('SINT-X-A');
+    expect(s().par.b?.symbol).toBe('SINT-COI-B');
+    expect(s().avisosCarga).toEqual([
+      'Los datos se tratan como SINTÉTICOS aunque el formulario declaraba datos históricos.',
+      '«SINT-X-A» es una serie SINTÉTICA.',
+    ]);
+    expect(s().erroresCarga.map((e) => e.symbol)).toEqual(['OTRO']);
+    // Al intercambiar, cada aviso sigue a su serie; al sustituir una, se van los suyos.
+    s().intercambiarPiernas();
+    expect(s().avisosCarga).toHaveLength(2);
+    s().usarSerie('a', meta('KO'));
+    expect(s().avisosCarga).toEqual(['«SINT-X-A» es una serie SINTÉTICA.']);
+    expect(s().erroresCarga.map((e) => e.symbol)).toEqual(['OTRO']);
+    s().quitarSerie('b');
+    expect(s().avisosCarga).toEqual([]);
+    expect(s().erroresCarga).toEqual([]);
+    // Un par entero sustituye todo; el error de una serie que no se cargó se va al cargarla.
+    api.cargarDatos.mockResolvedValueOnce({
+      series: [meta('KO')],
+      notices: ['Aviso del par.'],
+      errors: [{ symbol: 'PEP', error: { code: 'SIN_DATOS', message: 'sin datos' } }],
+    });
+    await s().cargarPar({
+      provider: 'yahoo',
+      symbolA: 'KO',
+      symbolB: 'pep',
+      start: '2018-01-01',
+      end: '2023-12-29',
+    });
+    expect(s().avisosCarga).toEqual(['Aviso del par.']);
+    expect(s().erroresCarga.map((e) => e.symbol)).toEqual(['PEP']);
+    s().usarSerie('b', meta('PEP'));
+    expect(s().erroresCarga).toEqual([]);
+    expect(s().avisosCarga).toEqual(['Aviso del par.']);
+    // Reiniciar el laboratorio lo vacía todo.
+    s().reiniciar();
+    expect(s().avisosCarga).toEqual([]);
+    s().usarSerie('a', meta('KO'));
+    expect(s().avisosCarga).toEqual([]);
+  });
+
+  it('descartarAnalisis borra el análisis y el backtest, no el par ni la configuración (G114)', async () => {
+    const { s } = await conParSintetico();
+    s().setEstrategia({ entry_z: 2.5 });
+    await s().analizar();
+    await s().ejecutarBacktest();
+    expect(s().analisis).not.toBeNull();
+    expect(s().backtest).not.toBeNull();
+    s().descartarAnalisis();
+    expect(s().analisis).toBeNull();
+    expect(s().backtest).toBeNull();
+    expect(s().configFijada).toBeNull();
+    expect(s().par.a?.symbol).toBe('SINT-A');
+    expect(s().config.strategy).toEqual({ entry_z: 2.5 });
   });
 
   it('elegir una serie a mano o subir un CSV cancela la generación SINTÉTICA pendiente', async () => {

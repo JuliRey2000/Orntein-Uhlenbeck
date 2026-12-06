@@ -13,6 +13,8 @@
 # una sola vez al arrancar: si se recreaba solo el backend (otra IP), respondía 503 con los
 # dos servicios «healthy», y si arrancaba con el backend parado, ni siquiera arrancaba
 # («host not found in upstream»). Sin ruta en la variable, la URI original pasa tal cual.
+# El `resolver` solo pregunta al DNS: un nombre que está en /etc/hosts (extra_hosts,
+# --add-host, «localhost») lo sustituye antes 05-mrlab.envsh por su IP (decisión G111).
 
 server {
     listen 8080;

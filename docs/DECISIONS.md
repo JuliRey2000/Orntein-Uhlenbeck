@@ -3093,3 +3093,264 @@ pestañas.
   CSV de ejemplo subido de nuevo recibe otro `snapshot_id` (nunca sustituye en silencio
   a uno anterior: las instantáneas guardadas siguen reproduciéndose igual).
 - **Fecha:** 2026-12-05
+
+### G107 — La reserva de los estudios se aplica siempre en `/api/correlations` (modifica G91)
+- **Decisión:** `POST /api/correlations` corta todas las series justo antes de la prueba aún
+  no ejecutada de un estudio de **cualquier** par de las series pedidas (en cualquier
+  orden), con o sin `split`, y responde `shown_end` y `reserved_note`; si esa prueba empieza
+  antes que las fechas comunes del par, responde 400 `PERIODO_DE_PRUEBA_RESERVADO`, como el
+  análisis. `split` sigue siendo opcional y solo añade el corte al final de la validación.
+  `StudyStore.reserved_tests_of_pairs` lee los estudios una sola vez para todos los pares.
+  El ejemplo pedagógico de la pestaña 2 envía la división por defecto (la misma que usa su
+  análisis), recorta a `shown_end` (y al `chart_end` de su análisis) y sombrea la prueba
+  reservada, como el explorador (si la prueba del estudio empieza antes del final de esa
+  validación, el análisis del ejemplo responde 400 y la columna lo explica: G119); la
+  leyenda de sus precios va debajo del gráfico. La línea
+  de referencia de la correlación móvil se rotula «formación y validación: ρ» cuando hay
+  recorte (antes decía «toda la muestra»).
+- **Alternativas:** Hacer `split` obligatorio (rompe a quien llama a la API sin él y no
+  protege las series añadidas); recortar solo en el cliente; mirar solo el par A/B.
+- **Justificación:** Revisión de la fase 3 (ronda 2): el ejemplo pedía la API sin `split` y
+  dibujaba hasta el final de los datos aunque el par tuviera un estudio con la prueba sin
+  ejecutar. La reserva protege el periodo de prueba (F25), no depende de lo que pida el
+  cliente; y las series añadidas al explorador también forman pares (matriz, correlación
+  móvil y rendimientos del par elegido).
+- **Fecha:** 2026-12-05
+
+### G108 — `CampoNumero`: «2,125» solo es ambiguo si las dos lecturas caben (modifica G94)
+- **Decisión:** `CampoNumero` no comprueba nada si el texto confirmado es el que el propio
+  campo mostraba (entrar y salir no cambia el valor, aunque se vea redondeado). Un texto
+  como «10,000» o «2,125» solo se rechaza si sus dos lecturas (coma de miles y coma
+  decimal, `lecturasAmbiguas`) caben en el campo (entero, mínimo y máximo); si solo cabe
+  una, se usa esa; si no cabe ninguna, se muestra el error de rango. El mensaje propone
+  dos formas inequívocas («Escribe «2.125» si son miles o «2,1250» si es un decimal»;
+  «10.000» o «10,0»), nunca el mismo texto ambiguo. `parseNumero` sigue devolviendo null
+  para un texto ambiguo (sin contexto no se puede decidir).
+- **Alternativas:** Aceptar siempre la coma decimal (vuelve el error ×1000 de G94); no
+  mostrar nunca tres decimales.
+- **Justificación:** Revisión de la fase 3 (ronda 2): el campo mostraba «2,125», al entrar y
+  salir lo rechazaba como ambiguo y «2,125» escrito a mano no se podía introducir; la
+  sugerencia proponía el mismo texto. Con el contexto del campo, en un umbral de 0 a 10
+  «2,125» solo puede ser 2,125 y en una ventana entera «1,500» solo puede ser 1.500.
+- **Fecha:** 2026-12-05
+
+### G109 — Las cargas solo se cancelan si sustituyen el mismo hueco del par (modifica G98)
+- **Decisión:** Cada carga del store declara los huecos que sustituye: «Cargar solo A/B» y
+  «Subir un CSV» para A, B o un ejecutable, solo ese hueco; cargar dos series y generar un
+  par SINTÉTICO, el par entero. Empezar una carga, o cualquier otro cambio del par (usar o
+  quitar una serie: su hueco; intercambiar, vaciar, aplicar un run_config: todo), cancela
+  solo las cargas en curso de los mismos huecos. Cada cancelación se añade a «Avisos de la
+  última carga» («Se canceló la carga de KO para A, que seguía en curso: …») y el aviso se
+  conserva al aplicar la carga que la provocó.
+- **Alternativas:** Cancelar siempre toda la familia (G98: perdía en silencio «Cargar solo
+  A» al subir un CSV para B); permitir cargas paralelas de una misma operación (otro
+  controlador por hueco: cambia el estado de carga que leen las pestañas).
+- **Justificación:** Revisión de la fase 3 (ronda 2): con la carga de A en curso, subir un
+  CSV para B la abortaba sin mensaje y la cabecera quedaba «Par: ¿? / BETA». La regla de
+  G98 (una carga lenta no sustituye en silencio lo que el alumno eligió después) se
+  mantiene para el mismo hueco.
+- **Fecha:** 2026-12-05
+
+### G110 — Forma de las respuestas en el store y límites de errores de la cabecera y el panel lateral (complementa G102)
+- **Decisión:** El store comprueba la forma mínima de cada respuesta que guarda
+  (`store/forma.ts`: análisis con `config.pair` y uno de los cinco estados, backtest,
+  par SINTÉTICO, cargas, CSV, estudios, prueba, salud) antes de aplicarla; si no la tiene,
+  la operación termina con `RESPUESTA_INESPERADA` y un mensaje en español, y no cambia
+  nada. La cabecera y el panel lateral tienen su propio `LimiteError` (`ambito="zona"`): el
+  aviso educativo y las pestañas siguen debajo. El límite de toda la App
+  (`ambito="raiz"`) tiene su propio texto (sin «ir a otra pestaña») y su «Volver a
+  intentarlo» vacía antes el estado del laboratorio (`reiniciar`), avisándolo en el texto.
+- **Alternativas:** Validar cada respuesta entera con un esquema (Zod u otra dependencia, no
+  instalada; duplicaría `schema.d.ts`); solo límites, sin comprobar la forma.
+- **Justificación:** Revisión de la fase 3 (ronda 2): con `/api/pairs/analyze` respondiendo
+  200 «{}», la cabecera fallaba fuera de los límites de las pestañas, saltaba el límite raíz
+  con cero pestañas y un texto falso («puedes ir a otra pestaña»), y reintentar volvía a
+  fallar porque el dato seguía en el store. El resto de cada respuesta lo protege el
+  límite de su pestaña.
+- **Fecha:** 2026-12-05
+
+### G111 — nginx: un upstream que está en /etc/hosts se usa por su IP (complementa G105)
+- **Decisión:** `05-mrlab.envsh` busca el nombre de `MRLAB_API_UPSTREAM` en `/etc/hosts`
+  (`MRLAB_HOSTS_FILE` en las pruebas); si está, lo sustituye por su IP (la primera IPv4; si
+  no hay, la primera IPv6 entre corchetes) y lo escribe en el registro del contenedor. Los
+  nombres que solo están en el DNS (el servicio `backend` de compose) siguen con
+  `resolver` y `proxy_pass` con variable (G105); las IP literales no cambian.
+- **Alternativas:** Volver a `proxy_pass` con el nombre fijo (pierde G105); solo
+  documentarlo.
+- **Justificación:** Revisión de la fase 3 (ronda 2): el `resolver` de nginx solo pregunta
+  al DNS y no lee `/etc/hosts`, así que un nombre de `extra_hosts`/`--add-host` (o
+  `localhost` con `--network host`), que funcionaba antes de G105, daba 503 «could not be
+  resolved». Las entradas de `/etc/hosts` son fijas: resolverlas una vez al arrancar es lo
+  que hace el sistema.
+- **Fecha:** 2026-12-05
+
+### G112 — El aviso de una carga cancelada nombra la elección nueva y lo que no se cargó (complementa G109)
+- **Decisión:** El aviso de «Avisos de la última carga» dice qué elección canceló la carga
+  y por qué, en vez de repetir los huecos de la carga cancelada: «Se canceló la carga de KO
+  y PEP, que seguía en curso, porque empezó la subida del CSV para B. La serie A no se
+  cargó: vuelve a elegirla si la necesitas.» Cada carga declara, además de los huecos que
+  sustituye, las series que trae (`trae`: A y B en «Cargar A y B» y en el SINTÉTICO); las
+  que no sustituye la elección nueva se nombran como «no se cargó». Los motivos son
+  «empezó …» (otra carga), «elegiste X para A», «quitaste la serie B», «intercambiaste A y
+  B», «vaciaste el par» y «cargaste una configuración guardada como par actual». Las
+  enumeraciones usan comas y una sola «y» (`enumerar` de `@/lib/format`).
+- **Alternativas:** Nombrar solo la intersección de huecos («sustituye B»; no dice que A
+  quedó sin cargar); no cancelar la carga del par entero y aplicar solo A (cambia G109: una
+  carga lenta sustituiría después, en silencio, los ejecutables que el alumno eligió).
+- **Justificación:** Revisión de la fase 3 (ronda 3): con «Cargar A y B» en curso, subir un
+  CSV para B avisaba «una elección posterior sustituye A y B y el ejecutable de A y el
+  ejecutable de B», aunque solo sustituía B y A quedaba vacía («¿?» en la cabecera).
+- **Fecha:** 2026-12-05
+
+### G113 — `CampoNumero`: «25,000» por encima del máximo no es 25 (modifica G108)
+- **Decisión:** Si un texto como «25,000» tiene una lectura de miles que no cabe en el
+  campo y una lectura decimal que sí cabe pero no tiene decimales (tres ceros tras la coma:
+  25), `CampoNumero` no toma 25: muestra el error de rango de la lectura de miles y cómo
+  escribir la otra («"25,000" se lee como 25.000 (la coma separa los miles). Debe estar
+  entre 2 y 20.000. Si quieres 25, escribe «25».»). La lectura decimal se sigue usando
+  cuando tiene decimales de verdad («2,125» en un umbral de 0 a 10) y la de miles cuando es
+  la única que cabe («1,500» en una ventana entera); si caben las dos, se pide aclararlo
+  (G94 y G108).
+- **Alternativas:** Leer siempre «x,000» como miles en los campos enteros (sin preguntar
+  cuando caben las dos, contra G94); volver a rechazar como ambiguo todo «d,ddd» (G94: no se
+  podía escribir «2,125»).
+- **Justificación:** Revisión de la fase 3 (ronda 3): en Observaciones (2 a 20.000),
+  Trayectorias, Horizonte, Ventana de la correlación móvil, Base de días o Rezagos
+  máximos, «25,000» o «1,000» se tomaban en silencio como 25 o 1 (la petición salía con
+  `window: 3`): el error ×1000 que G94 quería evitar. Nadie escribe 25 como «25,000» en un
+  campo de conteo, y quien lo hace ve cómo escribirlo.
+- **Fecha:** 2026-12-05
+
+### G114 — Límites de la cabecera y del panel lateral: texto sin posición y reintento que borra el análisis (complementa G110)
+- **Decisión:** El texto de un límite de zona dice «El aviso educativo y las pestañas
+  siguen funcionando» (sin «debajo»: el panel lateral va al lado en escritorio y encima en
+  un móvil). Una zona solo ofrece «Volver a intentarlo» si tiene `alReintentar`, y su
+  texto dice qué hace (`textoReintento`); sin él, solo «Recargar la página», porque volver a
+  dibujar con los mismos datos fallaría igual. La cabecera y el panel lateral reintentan
+  con `descartarAnalisis` (nueva acción del store: borra el análisis, el backtest y la
+  configuración fijada; conserva el par, los parámetros y los estudios). Además,
+  `store/forma.ts` comprueba que `analysis.discard_reasons` e
+  `analysis.illustrative_reasons` (si vienen) sean listas, y `problems` de la salud.
+- **Alternativas:** Quitar siempre el botón de las zonas (el alumno no tendría cómo
+  recuperar el panel sin recargar y perder el par); reiniciar todo el laboratorio como el
+  límite raíz (pierde el par y los parámetros).
+- **Justificación:** Revisión de la fase 3 (ronda 3): con un análisis cuyo
+  `discard_reasons` no era una lista, el panel lateral decía «Las pestañas siguen
+  funcionando debajo» (estaban al lado) y su «Volver a intentarlo» repetía el mismo error.
+- **Fecha:** 2026-12-05
+
+### G115 — Pestaña 2: el corte de un estudio pendiente se sombrea y se rotula como tal (complementa G91 y G107)
+- **Decisión:** `POST /api/correlations` devuelve `reserved_study` (id, nombre, par del
+  estudio con las etiquetas de `symbols`, inicio y fin de su prueba) cuando el corte lo
+  impone la prueba pendiente de un estudio, y `reserved_note` nombra ese par. La interfaz
+  (explorador y ejemplo pedagógico) pasa ese corte a `segmentosMuestra(split, desde,
+  corte)`: la formación y la validación se sombrean solo hasta el último dato mostrado y la
+  prueba reservada empieza en la del estudio (o en la de la división, si es antes) y llega
+  hasta la última de las dos. n, la ρ de referencia y las descripciones dicen «hasta el
+  AAAA-MM-DD» y nombran el estudio, en vez de «formación y validación».
+- **Alternativas:** Cortar el sombreado y el eje X en `shown_end` (la prueba reservada
+  dejaría de verse sombreada, contra 8.3 de CONVENCIONES y F25); deducirlo en el cliente
+  comparando `shown_end` con la división (no sabría qué estudio ni desde cuándo).
+- **Justificación:** Revisión de la fase 3 (ronda 3): con un estudio 50/20/30 pendiente
+  (del par o, desde G107, de una serie añadida), los datos terminaban bien antes de su
+  prueba, pero se sombreaba «Validación» un tramo sin datos, «Prueba (reservada)» empezaba
+  en la fecha de la división del análisis, la nota y la descripción daban dos periodos de
+  prueba distintos y n y la ρ se rotulaban «de formación y validación».
+- **Fecha:** 2026-12-05
+
+### G116 — Etiquetas de los segmentos que no caben en su franja (complementa G95 y G115)
+- **Decisión:** `Grafico` mide su ancho y aplica `formasEtiquetasPeriodo`/
+  `ajustarEtiquetasPeriodo` (`@/lib/plotly`): por debajo de 640 px abrevia las etiquetas de
+  los segmentos (G95) y, si el eje X tiene el rango fijado en fechas (`segmentosMuestra`),
+  cada etiqueta debe caber entre el inicio de su segmento y el de la siguiente (estimación
+  de 6,5 px por carácter de 11 px más 6 px de separación). Si no cabe, se abrevia; si ni
+  abreviada cabe, se oculta. La última (la prueba reservada) siempre se dibuja. Las ocultas
+  se nombran debajo del gráfico con su color: «Franja sin rótulo por falta de espacio: ▮
+  Validación». El gráfico solo se vuelve a dibujar cuando cambia la forma de alguna
+  etiqueta, no en cada píxel de ancho.
+- **Alternativas:** Desplazar en vertical las etiquetas que se pisan (el margen superior es
+  de 28 px, 8 o 24 en el ejemplo pedagógico, y la segunda fila se cortaba o tapaba la barra
+  de Plotly); medir las etiquetas ya dibujadas y volver a dibujar (dos dibujos por cambio y
+  sin forma de probarlo en jsdom); omitir siempre la etiqueta de validación con un corte
+  (sobra en escritorio, donde cabe).
+- **Justificación:** Revisión de la fase 3 (ronda 4): con el corte de G115 y la división por
+  defecto, la validación sombreada dura unos 7 meses; a 390 px «Valid.» era más ancha que su
+  franja y se leía «ValidPrueba» en los precios base 100, la correlación móvil y los
+  rendimientos de la pestaña 2.
+- **Fecha:** 2026-12-05
+
+### G117 — El ejecutable de una serie pertenece a esa serie (complementa D1, A2 y G109)
+- **Decisión:** Cargar, subir o elegir otra serie A (otro proveedor o símbolo) quita el
+  ejecutable de A (`execA`) y lo avisa en «Avisos de la carga de las series»: «Se quitó el
+  ejecutable ETFPROXY elegido para IDXA: elige uno para OTRAACCION si lo necesitas.» Quitar
+  la serie A lo quita también («Se quitó también el ejecutable SPY elegido para KO.»). Igual
+  con B y `execB`. Volver a cargar el mismo activo (otras fechas) lo conserva, y un
+  ejecutable elegido cuando A estaba vacía se conserva al cargar A. Al empezar una carga de
+  A se cancelan las cargas de `execA` en curso (eran para la A anterior) con el aviso de
+  G112; una carga de `execA` que empieza después no cancela la de A. Además, si una serie
+  ejecutable tiene ejecutable, «Par actual» muestra el aviso de riesgo de base («se analiza
+  una serie y se opera otra»), como con un índice.
+- **Alternativas:** Conservar el ejecutable y pedir confirmación (un paso más en cada
+  cambio de serie, y la carga de la nueva A ya es una elección explícita); que cada carga de
+  A sustituya los huecos A y `execA` también a efectos de G109 (elegir el ejecutable mientras
+  carga la nueva A cancelaba esa carga).
+- **Justificación:** Revisión de la fase 3 (ronda 4): tras operar el índice IDXA con
+  ETFPROXY, subir otra serie A dejaba ETFPROXY como ejecutable de la nueva A; el análisis
+  y el backtest operaban un instrumento elegido para otra serie y desaparecía el aviso de
+  riesgo de base (§17: no sustituir un instrumento en silencio).
+- **Fecha:** 2026-12-05
+
+### G118 — Los avisos de cada carga se ligan a los huecos que trajo (complementa G109 y G112)
+- **Decisión:** El store guarda los avisos y errores de cada carga con los huecos del par
+  cuyas series trajo (`registrarCarga`): un cambio que sustituye unos huecos quita solo los
+  avisos de esos huecos y conserva los de las series que siguen en el par, aunque otra
+  carga termine después. En «Cargar A y B», cada error va con la serie que no se cargó (se
+  va al cargarla). Intercambiar A y B mueve los avisos con su serie; cargar un par entero,
+  generar uno SINTÉTICO, vaciar el par, aplicar un `run_config` o reiniciar los reinician.
+  El título pasa de «Avisos de la última carga» a «Avisos de la carga de las series».
+- **Alternativas:** Añadir en vez de reemplazar cuando la carga es de un solo hueco (los
+  avisos de la serie sustituida se quedaban para siempre); volver a impedir dos cargas a la
+  vez (G98, cambiado por G109).
+- **Justificación:** Revisión de la fase 3 (ronda 4): con «Cargar solo A» y la subida de un
+  CSV para B a la vez, la que terminaba después sustituía la lista entera y se perdían los
+  avisos de B (p. ej. «Los datos se tratan como SINTÉTICOS aunque el formulario declaraba
+  datos históricos»), que solo se ven ahí.
+- **Fecha:** 2026-12-05
+
+### G119 — Ejemplo pedagógico: cada par por separado y la prueba reservada explicada (complementa G29, G107 y G115)
+- **Decisión:** El ejemplo de la pestaña 2 prepara los dos escenarios por separado
+  (`Promise.allSettled`): si falla uno, el otro se muestra; si fallan los dos, un solo
+  mensaje con «Reintentar». En cada par, la correlación y el análisis también fallan por
+  separado. Si el análisis responde 400 `PERIODO_DE_PRUEBA_RESERVADO` (un estudio pendiente
+  cuya prueba empieza antes del final de la validación por defecto), la columna muestra la
+  correlación y los gráficos recortados con la prueba del estudio sombreada (G115) y, en
+  vez de cointegración y OU, un aviso propio: qué estudio, desde cuándo, que el análisis
+  usaría ese periodo, y que se pruebe con otra semilla o se ejecute la prueba del estudio en
+  «6. Backtest y riesgo». No muestra el mensaje de la API (habla de rangos y de
+  `POST /api/studies/…/test`, que el ejemplo no ofrece).
+- **Alternativas:** Pedir el análisis con un rango que termine antes de la prueba del
+  estudio (otra división que la del explorador y la del análisis del par, contra G107);
+  ocultar la columna (no se vería por qué).
+- **Justificación:** Revisión de la fase 3 (ronda 4): con un estudio 50/20/30 pendiente
+  sobre uno de los pares, `/api/correlations` cortaba bien pero el análisis respondía 400 y,
+  con `Promise.all`, el ejemplo fallaba entero (también la columna sin estudio); el recorte
+  que describían G107, G115 y la guía nunca se veía.
+- **Fecha:** 2026-12-05
+
+### G120 — Límites de errores: detalle en español y foco tras reintentar (complementa G102, G110 y G114)
+- **Decisión:** `LimiteError` describe el fallo en español según su tipo («Qué falló: un
+  dato no tenía la forma que la interfaz esperaba (por ejemplo, faltaba un campo).» para un
+  `TypeError`; un `ApiError` ya trae su mensaje en español) y deja el mensaje original del
+  navegador, en inglés, dentro de un `<details>` plegado («Mensaje técnico del navegador
+  (en inglés), para informar del fallo», con `lang="en"`). Tras «Volver a intentarlo», si el
+  foco se perdió (el botón desaparece con el mensaje y el panel lateral sin análisis no
+  dibuja nada), pasa a `idFoco` (por defecto `#contenido`, el área de trabajo, la misma
+  que usa «Saltar al contenido»).
+- **Alternativas:** Dejar el mensaje solo en la consola (quien informa del fallo no lo
+  encuentra); anunciar el reintento con `role="status"` sin mover el foco (el foco seguía en
+  `<body>`); mover el foco al botón «Analizar el par» (está en otra pestaña).
+- **Justificación:** Revisión de la fase 3 (ronda 4): el aviso en español terminaba con
+  «Detalle: Cannot read properties of undefined (reading 'texto')» (CONVENCIONES §1), y con
+  el teclado, tras reintentar en el panel lateral, el foco caía en `<body>` (WCAG 2.4.3, lo
+  que G101 quería evitar).
+- **Fecha:** 2026-12-05

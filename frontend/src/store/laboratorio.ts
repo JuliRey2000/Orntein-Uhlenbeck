@@ -7,10 +7,19 @@
  * - Cambiar el par (cargar, generar, subir, usar, quitar, intercambiar, aplicar un
  *   run_config) → se borran validación, análisis, backtest, configuración fijada y el
  *   estudio activo; las peticiones en curso de esas operaciones se cancelan.
- * - Las operaciones que traen un par nuevo ('cargar', 'sintetico', 'csv') son una sola
- *   familia (decisión G98): empezar una cancela las demás en curso, y cualquier otro
- *   cambio del par las cancela también. Así una carga lenta no sustituye después, en
- *   silencio, el par que el alumno ya eligió (ni borra su análisis).
+ * - Las operaciones que traen series ('cargar', 'sintetico', 'csv') son una sola familia
+ *   (decisiones G98 y G109): cada carga sabe qué huecos del par sustituye (A, B, sus
+ *   ejecutables o el par entero). Empezar una carga, o cualquier otro cambio del par, cancela
+ *   las cargas en curso que sustituyen alguno de los MISMOS huecos; las de otros huecos
+ *   siguen («Cargar solo A» no se pierde al subir un CSV para B). Así una carga lenta no
+ *   sustituye después, en silencio, lo que el alumno ya eligió (ni borra su análisis), y si
+ *   se cancela una carga por otra elección, «Avisos de la carga de las series» lo dice.
+ * - El ejecutable (proxy) de A o de B pertenece a la serie para la que se eligió (G117):
+ *   cambiar esa serie por otro activo, o quitarla, quita también su ejecutable (y cancela las
+ *   cargas de ejecutable en curso para la serie anterior) y lo avisa.
+ * - Los avisos y errores de cada carga quedan ligados a los huecos que trajo (G118): se
+ *   muestran mientras sus series sigan en el par, aunque después termine otra carga de otro
+ *   hueco.
  * - Cambiar parámetros del análisis → se borran validación, análisis, backtest y
  *   configuración fijada.
  * - Cambiar estrategia o costes → se borra el backtest y la configuración fijada; el
@@ -29,9 +38,11 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 
 import { api as apiPorDefecto, type ApiLab, type ClaveSerie } from '@/api';
 import { ApiError, CODIGOS_CLIENTE, aApiError } from '@/api/errores';
-import type { RunConfigIn, SeriesMetaOut, SeriesRefIn } from '@/api/schema';
+import type { RunConfigIn, SeriesMetaOut, SeriesRefIn, SymbolErrorOut } from '@/api/schema';
 import { refDesdeMeta } from '@/api/tipos';
+import { enumerar } from '@/lib/format';
 
+import { comprobada, FORMA } from './forma';
 import type {
   ConfigEdicion,
   EstadoLab,
@@ -65,8 +76,86 @@ const OPS_DEL_PAR: Operacion[] = ['validar', 'analizar', 'backtest', 'estudio', 
 /** Cada cuánto se vuelve a comprobar GET /api/health mientras la API no responde (G99). */
 export const INTERVALO_SALUD_MS = 15_000;
 
-/** Operaciones que traen un par nuevo: una cancela a las demás (G98). */
+/** Operaciones que traen series del par: se cancelan entre sí si sustituyen un mismo hueco. */
 const CARGAS_DEL_PAR: Operacion[] = ['cargar', 'sintetico', 'csv'];
+
+/** Nombre de cada hueco del par en los avisos («la carga de KO para A»). */
+const NOMBRE_HUECO: Record<ClaveSerie, string> = {
+  a: 'A',
+  b: 'B',
+  execA: 'el ejecutable de A',
+  execB: 'el ejecutable de B',
+};
+
+/** Ejecutable (proxy) de cada serie del par (G117). */
+const EJECUTABLE_DE: Partial<Record<ClaveSerie, ClaveSerie>> = { a: 'execA', b: 'execB' };
+
+/** Hueco que ocupa cada uno al intercambiar A y B. */
+const INTERCAMBIO: Record<ClaveSerie, ClaveSerie> = {
+  a: 'b',
+  b: 'a',
+  execA: 'execB',
+  execB: 'execA',
+};
+
+/** True si dos referencias son el mismo activo (proveedor y símbolo; la instantánea da igual). */
+function mismoActivo(x: SeriesRefIn | null, y: SeriesRefIn | null): boolean {
+  return (
+    !!x &&
+    !!y &&
+    x.provider === y.provider &&
+    x.symbol.trim().toUpperCase() === y.symbol.trim().toUpperCase()
+  );
+}
+
+/**
+ * Avisos y errores de una carga, ligados a los huecos del par cuyas series trajo (G118). Se
+ * muestran mientras alguna de esas series siga en el par.
+ */
+interface EntradaCarga {
+  huecos: ClaveSerie[];
+  avisos: string[];
+  errores: SymbolErrorOut[];
+}
+
+/** El hueco como objeto de una acción («quitaste la serie A»). */
+const OBJETO_HUECO: Record<ClaveSerie, string> = {
+  a: 'la serie A',
+  b: 'la serie B',
+  execA: 'el ejecutable de A',
+  execB: 'el ejecutable de B',
+};
+
+/** Una carga en curso: qué huecos sustituye y cómo se nombra en un aviso (G109). */
+interface CargaEnCurso {
+  /** Huecos del par que sustituye (la carga de un par entero también vacía los ejecutables). */
+  huecos: readonly ClaveSerie[];
+  /** Huecos para los que trae una serie (en «Cargar A y B» y en el SINTÉTICO, A y B). */
+  trae: readonly ClaveSerie[];
+  descripcion: string;
+  /** Avisos de las cargas que canceló al empezar (se conservan al aplicar su resultado). */
+  avisos?: string[];
+}
+
+/**
+ * Aviso de una carga cancelada (decisión G112). `motivo` es la elección que la sustituye,
+ * redactada para seguir a «porque» («empezó la subida del CSV para B», «elegiste XOM para
+ * A»); `sustituye`, los huecos que cambia esa elección. Si la carga cancelada traía series
+ * para otros huecos, el aviso dice que esas no se cargaron (no que se sustituyeron).
+ */
+function avisoCancelacion(
+  cancelada: CargaEnCurso,
+  motivo: string,
+  sustituye: readonly ClaveSerie[],
+): string {
+  const sinCargar = cancelada.trae.filter((h) => !sustituye.includes(h));
+  const aviso = `Se canceló ${cancelada.descripcion}, que seguía en curso, porque ${motivo}.`;
+  if (sinCargar.length === 0) return aviso;
+  const series = enumerar(sinCargar.map((h) => NOMBRE_HUECO[h]));
+  return sinCargar.length === 1
+    ? `${aviso} La serie ${series} no se cargó: vuelve a elegirla si la necesitas.`
+    : `${aviso} Las series ${series} no se cargaron: vuelve a elegirlas si las necesitas.`;
+}
 
 function operacionesIniciales(): Record<Operacion, EstadoOperacion> {
   return Object.fromEntries(
@@ -184,6 +273,10 @@ export type LabStore = StoreApi<LabState>;
 export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
   /** Controladores de las peticiones en curso, por operación. */
   const controladores = new Map<Operacion, AbortController>();
+  /** Huecos que sustituye cada carga en curso de la familia (G109). */
+  const cargasEnCurso = new Map<Operacion, CargaEnCurso>();
+  /** Avisos y errores de las cargas cuyas series siguen en el par (G118). */
+  let registroCarga: EntradaCarga[] = [];
   /** Se incrementa cuando cambia el par o el análisis: invalida resultados en curso. */
   let genPar = 0;
   /** Se incrementa cuando cambian la estrategia o los costes. */
@@ -200,6 +293,7 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
       for (const op of ops) {
         controladores.get(op)?.abort();
         controladores.delete(op);
+        cargasEnCurso.delete(op);
         if (get().operaciones[op].cargando) setOp(op, { cargando: false });
       }
     }
@@ -245,28 +339,112 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
     }
 
     /**
-     * Cambia el par y borra todo lo que dependía de él. Cancela también las cargas de otro
-     * par que sigan en curso (salvo `origen`, la carga que trae este par).
+     * Cancela las cargas en curso (salvo `excepto`) que sustituyen alguno de `huecos` y
+     * devuelve un aviso por cada una que dice qué elección la sustituyó (`motivo`; G109 y
+     * G112). Las cargas de otros huecos siguen.
+     */
+    function cancelarCargasDe(
+      huecos: readonly ClaveSerie[],
+      motivo: string,
+      excepto?: Operacion,
+    ): string[] {
+      const avisos: string[] = [];
+      for (const op of CARGAS_DEL_PAR) {
+        const carga = cargasEnCurso.get(op);
+        if (op === excepto || !carga || !carga.huecos.some((h) => huecos.includes(h))) continue;
+        cancelar([op]);
+        avisos.push(avisoCancelacion(carga, motivo, huecos));
+      }
+      return avisos;
+    }
+
+    /**
+     * Actualiza los avisos y errores de carga (G118): los de los huecos `sustituidos` dejan de
+     * mostrarse (sus series ya no están en el par), los de los demás huecos se conservan y se
+     * añaden `nuevas`. Devuelve lo que muestra «Avisos de la carga de las series».
+     */
+    function registrarCarga(
+      sustituidos: readonly ClaveSerie[],
+      nuevas: EntradaCarga[],
+    ): Pick<EstadoLab, 'avisosCarga' | 'erroresCarga'> {
+      registroCarga = [
+        ...registroCarga.map((e) => ({
+          ...e,
+          huecos: e.huecos.filter((h) => !sustituidos.includes(h)),
+        })),
+        ...nuevas,
+      ].filter((e) => e.huecos.length > 0 && (e.avisos.length > 0 || e.errores.length > 0));
+      const avisosCarga: string[] = [];
+      const erroresCarga: SymbolErrorOut[] = [];
+      for (const e of registroCarga) {
+        for (const a of e.avisos) if (!avisosCarga.includes(a)) avisosCarga.push(a);
+        erroresCarga.push(...e.errores);
+      }
+      return { avisosCarga, erroresCarga };
+    }
+
+    /**
+     * Cambia los `huecos` del par (por defecto, todos) y borra todo lo que dependía de él.
+     * Cancela también las cargas en curso que sustituyen alguno de esos huecos (salvo
+     * `origen`, la carga que trae este cambio) y lo avisa con `motivo` (G109 y G112).
+     * `carga` trae los avisos y errores de este cambio y qué huecos dejan de tener los suyos
+     * (por defecto, `huecos`; G118).
      */
     function cambiarPar(
       par: ParElegido,
       series: SeriesCargadas,
-      extra: Partial<EstadoLab> = {},
-      origen?: Operacion,
+      extra: Partial<EstadoLab>,
+      cambio:
+        | { motivo: string; huecos?: readonly ClaveSerie[] }
+        | { origen: Operacion; huecos?: readonly ClaveSerie[] },
+      carga: { entradas?: EntradaCarga[]; sustituidos?: readonly ClaveSerie[] } = {},
     ) {
       genPar += 1;
-      cancelar([...OPS_DEL_PAR, ...CARGAS_DEL_PAR.filter((op) => op !== origen)]);
-      set({ par, series, ...sinResultadosDelPar(), ...extra });
+      cancelar(OPS_DEL_PAR);
+      const huecos = cambio.huecos ?? CLAVES;
+      const origen = 'origen' in cambio ? cambio.origen : undefined;
+      const propia = origen ? cargasEnCurso.get(origen) : undefined;
+      const motivo =
+        'motivo' in cambio ? cambio.motivo : `terminó ${propia?.descripcion ?? 'otra carga'}`;
+      const avisos = [...(propia?.avisos ?? []), ...cancelarCargasDe(huecos, motivo, origen)];
+      const mostrados = registrarCarga(carga.sustituidos ?? huecos, [
+        ...(carga.entradas ?? []),
+        { huecos: [...huecos], avisos, errores: [] },
+      ]);
+      set({ par, series, ...sinResultadosDelPar(), ...extra, ...mostrados });
     }
 
-    /** Carga de un par nuevo: cancela antes las otras cargas de la familia en curso. */
-    function cargaDelPar<T>(
+    /**
+     * Carga de series del par que sustituye `huecos`: cancela antes las otras cargas en curso
+     * de esos mismos huecos (no las de otros; decisiones G98 y G109).
+     */
+    async function cargaDelPar<T>(
       op: Operacion,
+      carga: CargaEnCurso,
       tarea: (signal: AbortSignal) => Promise<T>,
       aplicar: (resultado: T) => void,
     ): Promise<T | null> {
-      cancelar(CARGAS_DEL_PAR.filter((otra) => otra !== op));
-      return ejecutar(op, tarea, aplicar);
+      const anterior = cargasEnCurso.get(op);
+      const motivo = `empezó ${carga.descripcion}`;
+      // Cambiar A (o B) quita su ejecutable (G117): las cargas de ejecutable en curso, elegidas
+      // para la serie anterior, también se cancelan.
+      const afectados = conEjecutables(carga.huecos);
+      const avisos = cancelarCargasDe(afectados, motivo, op);
+      // La misma operación en curso se cancela siempre (un controlador por operación): si
+      // sustituía otros huecos, también se avisa.
+      if (anterior && anterior.huecos.some((h) => !afectados.includes(h))) {
+        avisos.push(avisoCancelacion(anterior, motivo, afectados));
+      }
+      if (avisos.length > 0) {
+        set(registrarCarga([], [{ huecos: [...carga.huecos], avisos, errores: [] }]));
+      }
+      const enCurso: CargaEnCurso = { ...carga, avisos };
+      cargasEnCurso.set(op, enCurso);
+      try {
+        return await ejecutar(op, tarea, aplicar);
+      } finally {
+        if (cargasEnCurso.get(op) === enCurso) cargasEnCurso.delete(op);
+      }
     }
 
     /**
@@ -282,12 +460,49 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
       if (repetir('estudios', false)) void s.cargarEstudios();
     }
 
-    function conSerie(clave: ClaveSerie, meta: SeriesMetaOut | null) {
+    /**
+     * `huecos` más los ejecutables de las series de `huecos` que hoy tienen una serie: cambiar
+     * esa serie quita su ejecutable (G117).
+     */
+    function conEjecutables(huecos: readonly ClaveSerie[]): ClaveSerie[] {
+      const par = get().par;
+      const r = [...huecos];
+      for (const h of huecos) {
+        const exec = EJECUTABLE_DE[h];
+        if (exec && par[h] && !r.includes(exec)) r.push(exec);
+      }
+      return r;
+    }
+
+    /**
+     * El par con `meta` en el hueco `clave` (null = quitarla). Si `clave` es A o B y cambia
+     * de activo, su ejecutable se quita y se avisa (G117): se eligió para la serie anterior.
+     * `huecos`: lo que sustituye el cambio (la serie y, si cambia, su ejecutable).
+     */
+    function sustituirSerie(clave: ClaveSerie, meta: SeriesMetaOut | null) {
       const s = get();
-      return {
-        par: { ...s.par, [clave]: meta ? refDesdeMeta(meta) : null },
-        series: { ...s.series, [clave]: meta },
-      };
+      const nueva = meta ? refDesdeMeta(meta) : null;
+      const par: ParElegido = { ...s.par, [clave]: nueva };
+      const series: SeriesCargadas = { ...s.series, [clave]: meta };
+      const huecos: ClaveSerie[] = [clave];
+      const avisos: string[] = [];
+      const exec = EJECUTABLE_DE[clave];
+      const anterior = s.par[clave];
+      if (exec && anterior && !mismoActivo(anterior, nueva)) {
+        huecos.push(exec);
+        const ejecutable = s.par[exec];
+        if (ejecutable) {
+          par[exec] = null;
+          series[exec] = null;
+          const quitado = `el ejecutable ${ejecutable.symbol.trim()} elegido para ${anterior.symbol.trim()}`;
+          avisos.push(
+            nueva
+              ? `Se quitó ${quitado}: elige uno para ${nueva.symbol.trim()} si lo necesitas.`
+              : `Se quitó también ${quitado}.`,
+          );
+        }
+      }
+      return { par, series, huecos, avisos };
     }
 
     return {
@@ -302,7 +517,7 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
         const estabaCaida = get().operaciones.salud.error !== null;
         return ejecutar(
           'salud',
-          (signal) => api.salud({ signal }),
+          comprobada((signal) => api.salud({ signal }), FORMA.salud, 'a la comprobación de salud'),
           (salud) => {
             set({ salud });
             if (estabaCaida) recuperarCargas();
@@ -334,23 +549,39 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
       cargarPar: (p) =>
         cargaDelPar(
           'cargar',
-          (signal) =>
-            api.cargarDatos(
-              {
-                provider: p.provider,
-                symbols: [p.symbolA, p.symbolB],
-                start: p.start,
-                end: p.end,
-                refresh: p.refresh ?? false,
-              },
-              { signal },
-            ),
+          {
+            huecos: CLAVES,
+            trae: ['a', 'b'],
+            descripcion: `la carga de ${p.symbolA.trim()} y ${p.symbolB.trim()}`,
+          },
+          comprobada(
+            (signal) =>
+              api.cargarDatos(
+                {
+                  provider: p.provider,
+                  symbols: [p.symbolA, p.symbolB],
+                  start: p.start,
+                  end: p.end,
+                  refresh: p.refresh ?? false,
+                },
+                { signal },
+              ),
+            FORMA.carga,
+            'a la carga de datos',
+          ),
           (r) => {
             const buscar = (sym: string) =>
               r.series.find((m) => m.asset.symbol.toUpperCase() === sym.trim().toUpperCase()) ??
               null;
             const a = buscar(p.symbolA);
             const b = buscar(p.symbolB);
+            // Cada error, con la serie que no se cargó (deja de mostrarse al cargarla; G118).
+            const errores = r.errors ?? [];
+            const deSimbolo = (sym: string) =>
+              errores.filter((e) => e.symbol.trim().toUpperCase() === sym.trim().toUpperCase());
+            const otros = errores.filter(
+              (e) => !deSimbolo(p.symbolA).includes(e) && !deSimbolo(p.symbolB).includes(e),
+            );
             cambiarPar(
               {
                 a: a ? refDesdeMeta(a) : null,
@@ -359,8 +590,15 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
                 execB: null,
               },
               { a, b, execA: null, execB: null },
-              { avisosCarga: r.notices ?? [], erroresCarga: r.errors ?? [], sintetico: null },
-              'cargar',
+              { sintetico: null },
+              { origen: 'cargar' },
+              {
+                entradas: [
+                  { huecos: ['a', 'b'], avisos: r.notices ?? [], errores: otros },
+                  { huecos: ['a'], avisos: [], errores: deSimbolo(p.symbolA) },
+                  { huecos: ['b'], avisos: [], errores: deSimbolo(p.symbolB) },
+                ],
+              },
             );
           },
         ),
@@ -368,29 +606,44 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
       cargarSerie: async (clave, p) => {
         const r = await cargaDelPar(
           'cargar',
-          (signal) =>
-            api.cargarDatos(
-              {
-                provider: p.provider,
-                symbols: [p.symbol],
-                start: p.start,
-                end: p.end,
-                refresh: p.refresh ?? false,
-              },
-              { signal },
-            ),
+          {
+            huecos: [clave],
+            trae: [clave],
+            descripcion: `la carga de ${p.symbol.trim()} para ${NOMBRE_HUECO[clave]}`,
+          },
+          comprobada(
+            (signal) =>
+              api.cargarDatos(
+                {
+                  provider: p.provider,
+                  symbols: [p.symbol],
+                  start: p.start,
+                  end: p.end,
+                  refresh: p.refresh ?? false,
+                },
+                { signal },
+              ),
+            FORMA.carga,
+            'a la carga de datos',
+          ),
           (r) => {
             const meta = r.series[0] ?? null;
+            const entrada = (avisos: string[] = []): EntradaCarga => ({
+              huecos: [clave],
+              avisos: [...(r.notices ?? []), ...avisos],
+              errores: r.errors ?? [],
+            });
             if (meta) {
-              const { par, series } = conSerie(clave, meta);
+              const { par, series, huecos, avisos } = sustituirSerie(clave, meta);
               cambiarPar(
                 par,
                 series,
-                { avisosCarga: r.notices ?? [], erroresCarga: r.errors ?? [] },
-                'cargar',
+                {},
+                { origen: 'cargar', huecos: [clave] },
+                { entradas: [entrada(avisos)], sustituidos: huecos },
               );
             } else {
-              set({ avisosCarga: r.notices ?? [], erroresCarga: r.errors ?? [] });
+              set(registrarCarga([], [entrada()]));
             }
           },
         );
@@ -400,50 +653,92 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
       generarSintetico: (p) =>
         cargaDelPar(
           'sintetico',
-          (signal) => api.generarSintetico(p, { signal }),
+          { huecos: CLAVES, trae: ['a', 'b'], descripcion: 'la generación del par SINTÉTICO' },
+          comprobada(
+            (signal) => api.generarSintetico(p, { signal }),
+            FORMA.sintetico,
+            'a la generación del par SINTÉTICO',
+          ),
           (r) =>
             cambiarPar(
               { a: refDesdeMeta(r.a), b: refDesdeMeta(r.b), execA: null, execB: null },
               { a: r.a, b: r.b, execA: null, execB: null },
-              { avisosCarga: [r.note], erroresCarga: [], sintetico: r },
-              'sintetico',
+              { sintetico: r },
+              { origen: 'sintetico' },
+              { entradas: [{ huecos: ['a', 'b'], avisos: [r.note], errores: [] }] },
             ),
         ),
 
       subirCsv: (clave, campos) =>
         cargaDelPar(
           'csv',
-          (signal) => api.subirCsv(campos, { signal }),
+          {
+            huecos: [clave],
+            trae: [clave],
+            descripcion: `la subida del CSV para ${NOMBRE_HUECO[clave]}`,
+          },
+          comprobada(
+            (signal) => api.subirCsv(campos, { signal }),
+            FORMA.csv,
+            'a la subida del CSV',
+          ),
           (r) => {
-            const { par, series } = conSerie(clave, r.series);
-            cambiarPar(par, series, { avisosCarga: r.notices ?? [], erroresCarga: [] }, 'csv');
+            const { par, series, huecos, avisos } = sustituirSerie(clave, r.series);
+            cambiarPar(
+              par,
+              series,
+              {},
+              { origen: 'csv', huecos: [clave] },
+              {
+                entradas: [
+                  { huecos: [clave], avisos: [...(r.notices ?? []), ...avisos], errores: [] },
+                ],
+                sustituidos: huecos,
+              },
+            );
           },
         ),
 
       usarSerie: (clave, meta) => {
-        const { par, series } = conSerie(clave, meta);
-        cambiarPar(par, series);
+        const { par, series, huecos, avisos } = sustituirSerie(clave, meta);
+        cambiarPar(
+          par,
+          series,
+          {},
+          { motivo: `elegiste ${meta.asset.symbol.trim()} para ${NOMBRE_HUECO[clave]}`, huecos },
+          { entradas: [{ huecos: [clave], avisos, errores: [] }] },
+        );
       },
 
       quitarSerie: (clave) => {
-        const { par, series } = conSerie(clave, null);
-        cambiarPar(par, series);
+        const { par, series, huecos, avisos } = sustituirSerie(clave, null);
+        cambiarPar(
+          par,
+          series,
+          {},
+          { motivo: `quitaste ${OBJETO_HUECO[clave]}`, huecos },
+          { entradas: [{ huecos: [...huecos], avisos, errores: [] }] },
+        );
       },
 
       intercambiarPiernas: () => {
         const { par, series } = get();
+        // Los avisos de cada serie la acompañan a su nuevo hueco (G118).
+        registroCarga = registroCarga.map((e) => ({
+          ...e,
+          huecos: e.huecos.map((h) => INTERCAMBIO[h]),
+        }));
         cambiarPar(
           { a: par.b, b: par.a, execA: par.execB, execB: par.execA },
           { a: series.b, b: series.a, execA: series.execB, execB: series.execA },
+          {},
+          { motivo: 'intercambiaste A y B' },
+          { sustituidos: [] },
         );
       },
 
       limpiarPar: () => {
-        cambiarPar(parVacio(), seriesVacias(), {
-          avisosCarga: [],
-          erroresCarga: [],
-          sintetico: null,
-        });
+        cambiarPar(parVacio(), seriesVacias(), { sintetico: null }, { motivo: 'vaciaste el par' });
       },
 
       validar: async () => {
@@ -570,16 +865,19 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
           CLAVES.map((k) => [k, metaDeRef(par[k], metas)]),
         ) as SeriesCargadas;
         genEstrategia += 1;
-        cambiarPar(par, series, {
-          config: {
-            analysis: { ...(config.analysis ?? {}) },
-            strategy: { ...(config.strategy ?? {}) },
-            costs: { ...(config.costs ?? {}) },
+        cambiarPar(
+          par,
+          series,
+          {
+            config: {
+              analysis: { ...(config.analysis ?? {}) },
+              strategy: { ...(config.strategy ?? {}) },
+              costs: { ...(config.costs ?? {}) },
+            },
+            sintetico: null,
           },
-          avisosCarga: [],
-          erroresCarga: [],
-          sintetico: null,
-        });
+          { motivo: 'cargaste una configuración guardada como par actual' },
+        );
       },
 
       runConfigActual: () => construirRunConfig(get()),
@@ -597,7 +895,11 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
         const gEst = genEstrategia;
         return ejecutar(
           'analizar',
-          (signal) => api.analizar(config, { signal }),
+          comprobada(
+            (signal) => api.analizar(config, { signal }),
+            FORMA.analisis,
+            'al análisis del par',
+          ),
           (analisis) => {
             const vigenteEstrategia = gEst === genEstrategia;
             set({
@@ -622,7 +924,7 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
         const gEst = genEstrategia;
         return ejecutar(
           'backtest',
-          (signal) => api.backtest(config, { signal }),
+          comprobada((signal) => api.backtest(config, { signal }), FORMA.backtest, 'al backtest'),
           (backtest) => set({ backtest, configFijada: backtest.config }),
           () => gPar === genPar && gEst === genEstrategia,
         );
@@ -632,7 +934,11 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
       cargarEstudios: () =>
         ejecutar(
           'estudios',
-          (signal) => api.estudios({ signal }),
+          comprobada(
+            (signal) => api.estudios({ signal }),
+            FORMA.estudios,
+            'a la lista de estudios',
+          ),
           (estudios) => set({ estudios }),
         ),
 
@@ -646,7 +952,11 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
         }
         const r = await ejecutar(
           'estudio',
-          (signal) => api.crearEstudio(config, nombre, { signal }),
+          comprobada(
+            (signal) => api.crearEstudio(config, nombre, { signal }),
+            FORMA.estudio,
+            'al crear el estudio',
+          ),
           (estudioActivo) => set({ estudioActivo, pruebaEstudio: null }),
         );
         if (r) void get().cargarEstudios();
@@ -656,7 +966,7 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
       abrirEstudio: (id) =>
         ejecutar(
           'estudio',
-          (signal) => api.estudio(id, { signal }),
+          comprobada((signal) => api.estudio(id, { signal }), FORMA.estudio, 'al abrir el estudio'),
           (estudioActivo) =>
             set((s) => ({
               estudioActivo,
@@ -674,7 +984,11 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
         }
         const r = await ejecutar(
           'estudio',
-          (signal) => api.actualizarEstudio(activo.study.id, cambios, { signal }),
+          comprobada(
+            (signal) => api.actualizarEstudio(activo.study.id, cambios, { signal }),
+            FORMA.estudio,
+            'al actualizar el estudio',
+          ),
           (estudioActivo) => set({ estudioActivo }),
         );
         if (r) void get().cargarEstudios();
@@ -691,7 +1005,11 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
         }
         const r = await ejecutar(
           'prueba',
-          (signal) => api.ejecutarPruebaEstudio(activo.study.id, { signal }),
+          comprobada(
+            (signal) => api.ejecutarPruebaEstudio(activo.study.id, { signal }),
+            FORMA.prueba,
+            'a la prueba del estudio',
+          ),
           (pruebaEstudio) => set({ pruebaEstudio, estudioActivo: pruebaEstudio.study }),
         );
         if (r) void get().cargarEstudios();
@@ -728,10 +1046,16 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
           ui: { ...s.ui, panelDescarteAbierto: abierto ?? !s.ui.panelDescarteAbierto },
         })),
 
+      descartarAnalisis: () => {
+        cancelar(['analizar', 'backtest']);
+        set({ analisis: null, analisisDesactualizado: false, configFijada: null, backtest: null });
+      },
+
       reiniciar: () => {
         genPar += 1;
         genEstrategia += 1;
         cancelar(OPERACIONES.filter((op) => !['salud', 'glosario', 'catalogos'].includes(op)));
+        registroCarga = [];
         const { salud, glosario, proveedores, ejemplos, proxies, operaciones } = get();
         set({
           ...estadoInicial(),

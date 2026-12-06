@@ -345,6 +345,31 @@ def _shown_by_older(target: _StoredStudy, same_pair: list[_StoredStudy]) -> _Sto
     return None
 
 
+def _pending_tests(
+    same_pair: list[_StoredStudy], start: date, end: date, exclude: str | None
+) -> list[Study]:
+    """Estudios de ``same_pair`` (un mismo par) cuya prueba, aún no ejecutada, se solapa con
+    ``start``–``end``, ordenados por el inicio de su prueba (ver ``reserved_tests``)."""
+    found: list[Study] = []
+    for stored in same_pair:
+        other = stored.study
+        if other.id == exclude or stored.deleted:
+            continue
+        split = other.config.frozen_split
+        if other.test_viewed or split is None:
+            continue
+        if split.test_start is None or split.test_end is None:
+            continue
+        if not (split.test_start <= end and start <= split.test_end):
+            continue
+        if _shown_by_older(stored, same_pair) is not None:
+            # Su prueba ya se mostró como formación/validación de un estudio anterior: no es
+            # fuera de muestra y reservarla no protege nada (solo bloquearía al anterior).
+            continue
+        found.append(other)
+    return sorted(found, key=_test_start)
+
+
 _locks: dict[tuple[str, str], threading.RLock] = {}
 _locks_guard = threading.Lock()
 
@@ -602,35 +627,44 @@ class StudyStore:
         no protegería nada. ``exclude``: el propio estudio."""
         with self._files_lock:
             same_pair = self._same_pair_studies(key)
-        found: list[Study] = []
-        for stored in same_pair:
-            other = stored.study
-            if other.id == exclude or stored.deleted:
-                continue
-            split = other.config.frozen_split
-            if other.test_viewed or split is None:
-                continue
-            if split.test_start is None or split.test_end is None:
-                continue
-            if not (split.test_start <= end and start <= split.test_end):
-                continue
-            if _shown_by_older(stored, same_pair) is not None:
-                # Su prueba ya se mostró como formación/validación de un estudio anterior: no es
-                # fuera de muestra y reservarla no protege nada (solo bloquearía al anterior).
-                continue
-            found.append(other)
-        return sorted(found, key=_test_start)
+        return _pending_tests(same_pair, start, end, exclude)
+
+    def reserved_tests_of_pairs(
+        self, ranges: dict[frozenset[tuple[str, str]], tuple[date, date]]
+    ) -> list[tuple[frozenset[tuple[str, str]], Study]]:
+        """``reserved_tests`` de varios pares a la vez (una sola lectura de los estudios): para
+        cada par, los estudios cuya prueba aún no ejecutada se solapa con sus fechas, ordenados
+        por el inicio de su prueba (el primero es el corte más temprano; decisión G107)."""
+        if not ranges:
+            return []
+        with self._files_lock:
+            by_pair = self._studies_by_pair(set(ranges))
+        found = [
+            (key, study)
+            for key, (start, end) in ranges.items()
+            for study in _pending_tests(by_pair.get(key, []), start, end, None)
+        ]
+        return sorted(found, key=lambda item: _test_start(item[1]))
 
     def _same_pair_studies(self, key: frozenset[tuple[str, str]]) -> list[_StoredStudy]:
         """Estudios del par (también los eliminados: sus fechas ya se mostraron)."""
-        found: list[_StoredStudy] = []
+        return self._studies_by_pair({key}).get(key, [])
+
+    def _studies_by_pair(
+        self, keys: set[frozenset[tuple[str, str]]]
+    ) -> dict[frozenset[tuple[str, str]], list[_StoredStudy]]:
+        """Estudios (también los eliminados) de cada par de ``keys``, en una sola pasada."""
+        found: dict[frozenset[tuple[str, str]], list[_StoredStudy]] = {}
         for path, other_id in self._study_files():
             try:
                 other = self._read(path, other_id)
             except DataError:
                 continue
-            if _pair_key(other.config) == key:
-                found.append(_StoredStudy(other, path.parent.name == DELETED_DIR))
+            key = _pair_key(other.config)
+            if key in keys:
+                found.setdefault(key, []).append(
+                    _StoredStudy(other, path.parent.name == DELETED_DIR)
+                )
         return found
 
     def _guard_test_not_shown(self, frozen: RunConfig) -> None:

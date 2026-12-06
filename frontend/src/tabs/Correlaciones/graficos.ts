@@ -5,8 +5,8 @@
 import type { Data } from 'plotly.js-dist-min';
 
 import type { CorrelationOut, SeriesMetaOut, SeriesQueryIn, SeriesRefIn } from '@/api/schema';
-import { formatEntero, formatNumber } from '@/lib/format';
-import { COLORES, COLORES_SERIES } from '@/lib/plotly';
+import { formatEntero, formatNumber, formatRangoFechas } from '@/lib/format';
+import { COLORES, COLORES_SERIES, type CorteReservado } from '@/lib/plotly';
 
 /** Máximo de series en el explorador: una por color de la paleta categórica (orden fijo). */
 export const MAX_SERIES = COLORES_SERIES.length;
@@ -210,7 +210,7 @@ export function trazaDispersion(r: CorrelationOut, tamano = 5): Data[] {
   ];
 }
 
-/** Correlación de Pearson del par elegido (toda la muestra común). */
+/** Correlación de Pearson del par elegido (todas las fechas comunes de la respuesta). */
 export function pearsonDelPar(r: CorrelationOut): number | null {
   const [i, j] = r.pair;
   if (i === undefined || j === undefined) return null;
@@ -280,6 +280,55 @@ export function recortarCorrelacion(r: CorrelationOut, hasta: string | null): Co
       b: r.returns.b.slice(0, nr),
     },
   };
+}
+
+/**
+ * Corte que impone la prueba pendiente de un estudio (`reserved_study`; decisión G115), para
+ * `segmentosMuestra`. null si el corte es el de la división o no hay corte.
+ */
+export function corteReservado(r: CorrelationOut): CorteReservado | null {
+  const estudio = r.reserved_study;
+  if (!estudio || !r.shown_end) return null;
+  return { ultimo: r.shown_end, inicio: estudio.test_start, fin: estudio.test_end };
+}
+
+/**
+ * Cómo se nombra el periodo que se muestra (G91, G107 y G115): el rótulo corto de la línea de
+ * la ρ de referencia y la frase de las descripciones. Si el corte lo impone un estudio, lo
+ * mostrado no es «formación y validación» (termina antes): se dice hasta cuándo llega.
+ */
+export function periodoMostrado(r: CorrelationOut): { rotulo: string; frase: string } {
+  if (!r.shown_end) return { rotulo: 'toda la muestra', frase: 'de toda la muestra' };
+  if (r.reserved_study) {
+    return { rotulo: `hasta el ${r.shown_end}`, frase: `hasta el ${r.shown_end}` };
+  }
+  return {
+    rotulo: 'formación y validación',
+    frase: `de formación y validación (hasta el ${r.shown_end})`,
+  };
+}
+
+/** El estudio que reserva la prueba: «el estudio «X» (KO y PEP)». */
+export function nombreEstudioReservado(r: CorrelationOut): string | null {
+  const e = r.reserved_study;
+  if (!e) return null;
+  const [a = 'A', b = 'B'] = e.pair;
+  return `el estudio «${e.name}» (${a} y ${b})`;
+}
+
+/**
+ * Frase que describe el sombreado de la prueba reservada en un gráfico de fechas («» si no
+ * hay prueba que sombrear).
+ */
+export function textoSombreadoReservado(r: CorrelationOut): string {
+  const estudio = nombreEstudioReservado(r);
+  if (estudio && r.reserved_study) {
+    return ` Desde el ${r.reserved_study.test_start} se sombrea como prueba reservada, sin datos: ${estudio} aún no ejecutó su prueba (${formatRangoFechas(r.reserved_study.test_start, r.reserved_study.test_end)}).`;
+  }
+  if (r.split?.test_start) {
+    return ` El periodo de prueba (${formatRangoFechas(r.split.test_start, r.split.test_end)}) se sombrea como reservado, sin datos.`;
+  }
+  return '';
 }
 
 /** La fecha anterior de dos (la más restrictiva); null si ninguna. */

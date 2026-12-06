@@ -808,7 +808,10 @@ docker compose up --build
 - `MRLAB_MAX_UPLOAD_MB` se aplica a los dos servicios: nginx admite 1 MB más, así
   que un CSV demasiado grande lo rechaza la API con su mensaje y el límite exacto.
   `MRLAB_API_UPSTREAM` (por defecto `http://backend:8000`) cambia la dirección de la
-  API que usa nginx.
+  API que usa nginx. Un nombre del DNS (como el servicio `backend`) se resuelve en cada
+  petición; uno que solo está en `/etc/hosts` del contenedor (`extra_hosts`,
+  `--add-host` o `localhost` con `--network host`) se sustituye por su IP al arrancar,
+  porque el DNS de nginx no lee ese archivo (lo dice el registro del contenedor).
 - `make docker-config` valida `docker-compose.yml` sin necesidad del daemon.
 
 ## Fuentes de datos
@@ -829,7 +832,9 @@ docker compose up --build
 - **Índices y futuros no son ejecutables.** Si eliges un índice (p. ej. `^GSPC`) o
   un futuro (`GC=F`), el laboratorio sugiere un instrumento ejecutable (`SPY`,
   `GLD`) y te pide confirmarlo; nunca lo sustituye en silencio. Sin instrumento
-  ejecutable, el análisis se muestra pero la estrategia no se simula. Ten en
+  ejecutable, el análisis se muestra pero la estrategia no se simula. El ejecutable
+  pertenece a la serie para la que lo elegiste: si cambias esa serie por otro activo, se
+  quita y la interfaz lo avisa. Ten en
   cuenta el riesgo de base: `^GSPC` no incluye dividendos y `SPY` ajustado sí
   (≈ 1,5 % anual de diferencia).
 

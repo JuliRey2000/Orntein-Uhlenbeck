@@ -252,6 +252,39 @@ export function esNumeroAmbiguo(texto: string | null | undefined): boolean {
   return /^[-+]?[1-9]\d{0,2},\d{3}$/.test(normalizarNumero(texto));
 }
 
+/** Las dos lecturas de un número ambiguo y cómo escribir cada una sin ambigüedad. */
+export interface LecturasAmbiguas {
+  /** Con la coma como separador de miles: «2,125» → 2125. */
+  miles: number;
+  /** Con la coma decimal: «2,125» → 2.125. */
+  decimal: number;
+  /** La lectura de miles escrita sin ambigüedad: «2.125». */
+  textoMiles: string;
+  /** La lectura decimal escrita sin ambigüedad: «2,1250» · «10,0» · «1,5». */
+  textoDecimal: string;
+}
+
+/**
+ * Las dos lecturas de un texto ambiguo (`esNumeroAmbiguo`), o null si no lo es. Las formas
+ * sugeridas nunca son ambiguas: los miles con punto («10.000») y el decimal con otro número
+ * de cifras («10,0», «1,5», «2,1250»). `CampoNumero` solo pide aclararlo si las dos lecturas
+ * caben en el campo (decisión G108).
+ */
+export function lecturasAmbiguas(texto: string | null | undefined): LecturasAmbiguas | null {
+  if (texto == null || !esNumeroAmbiguo(texto)) return null;
+  const s = normalizarNumero(texto);
+  const signo = s.startsWith('-') ? '-' : '';
+  const [entera = '', fraccion = ''] = s.replace(/^[-+]/, '').split(',');
+  const sinCeros = fraccion.replace(/0+$/, '');
+  const decimales = sinCeros === '' ? '0' : sinCeros.length < 3 ? sinCeros : `${sinCeros}0`;
+  return {
+    miles: Number(`${signo}${entera}${fraccion}`),
+    decimal: Number(`${signo}${entera}.${fraccion}`),
+    textoMiles: `${signo}${entera}.${fraccion}`,
+    textoDecimal: `${signo}${entera},${decimales}`,
+  };
+}
+
 /**
  * Lee un número escrito por el usuario. Acepta coma o punto decimal y puntos de miles:
  * "0,05" → 0.05 · "0.05" → 0.05 · "0.005" → 0.005 · "10.000" → 10000 · "1.500" → 1500 (como en
@@ -280,4 +313,10 @@ export function parseNumero(texto: string | null | undefined): number | null {
   if (!/^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(s)) return null;
   const n = Number(s);
   return Number.isFinite(n) ? n : null;
+}
+
+/** Enumeración en español: «A», «A y B», «A, B y C» (comas y una sola «y»). */
+export function enumerar(partes: readonly string[]): string {
+  if (partes.length <= 1) return partes.join('');
+  return `${partes.slice(0, -1).join(', ')} y ${partes.at(-1)}`;
 }

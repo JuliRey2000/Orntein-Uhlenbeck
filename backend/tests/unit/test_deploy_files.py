@@ -242,7 +242,11 @@ def test_nginx_resolver_comes_from_the_container_dns(tmp_path, resolv, env, expe
     """05-mrlab.envsh elige el DNS del contenedor para el `resolver` de nginx (G105)."""
     conf = tmp_path / "resolv.conf"
     conf.write_text(resolv, encoding="utf-8")
-    environ = {"PATH": os.environ.get("PATH", ""), "MRLAB_RESOLV_CONF": str(conf)}
+    environ = {
+        "PATH": os.environ.get("PATH", ""),
+        "MRLAB_RESOLV_CONF": str(conf),
+        "MRLAB_HOSTS_FILE": str(tmp_path / "sin-hosts"),
+    }
     if env:
         environ["MRLAB_NGINX_RESOLVER"] = env
     out = subprocess.run(
@@ -253,6 +257,53 @@ def test_nginx_resolver_comes_from_the_container_dns(tmp_path, resolv, env, expe
         check=True,
     )
     assert out.stdout == expected
+
+
+HOSTS = (
+    "127.0.0.1\tlocalhost\n"
+    "::1\tlocalhost ip6-localhost\n"
+    "# 10.9.9.9 apialias (comentado)\n"
+    "172.17.0.5\tapialias otro-nombre # extra_hosts\n"
+    "fd00::7\tsolo-ipv6\n"
+)
+
+
+@pytest.mark.skipif(shutil.which("sh") is None, reason="sin intérprete sh")
+@pytest.mark.parametrize(
+    ("upstream", "expected"),
+    [
+        # Revisión de la fase 3 (ronda 2): el `resolver` de nginx no lee /etc/hosts, así que un
+        # nombre de extra_hosts (o «localhost» con --network host) daba 503 «could not be
+        # resolved» desde G105. Se sustituye por su IP (G111).
+        ("http://apialias:8000", "http://172.17.0.5:8000"),
+        ("http://APIALIAS:8000/", "http://172.17.0.5:8000"),
+        ("https://otro-nombre", "https://172.17.0.5"),
+        ("http://localhost:8000", "http://127.0.0.1:8000"),
+        ("http://solo-ipv6:9000", "http://[fd00::7]:9000"),
+        # Solo en el DNS (el servicio de compose): se sigue resolviendo en cada petición.
+        ("http://backend:8000", "http://backend:8000"),
+        ("http://10.0.0.1:8000", "http://10.0.0.1:8000"),
+        ("http://[::1]:8000", "http://[::1]:8000"),
+    ],
+)
+def test_nginx_upstream_names_from_etc_hosts_become_ips(tmp_path, upstream, expected):
+    hosts = tmp_path / "hosts"
+    hosts.write_text(HOSTS, encoding="utf-8")
+    environ = {
+        "PATH": os.environ.get("PATH", ""),
+        "MRLAB_RESOLV_CONF": str(tmp_path / "resolv.conf"),
+        "MRLAB_HOSTS_FILE": str(hosts),
+        "MRLAB_API_UPSTREAM": upstream,
+    }
+    out = subprocess.run(
+        ["sh", "-c", f'. "{NGINX_ENVSH}" && printf %s "$MRLAB_API_UPSTREAM"'],
+        env=environ,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert out.stdout == expected
+    assert ("está en" in out.stderr) is (expected != upstream.rstrip("/"))
 
 
 def _vite_csp() -> str:

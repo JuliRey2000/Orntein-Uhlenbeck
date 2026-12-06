@@ -1696,7 +1696,7 @@ export interface components {
             split?: components["schemas"]["SampleSplit"] | null;
             /**
              * Shown End
-             * @description Última fecha incluida en todos los cálculos y gráficos (fin de la validación, o antes si un estudio reserva su prueba). None: no se recortó nada.
+             * @description Última fecha incluida en todos los cálculos y gráficos (fin de la validación con ``split``, o antes si un estudio de un par de las series reserva su prueba, también sin ``split``). None: no se recortó nada.
              */
             shown_end?: string | null;
             /**
@@ -1704,6 +1704,8 @@ export interface components {
              * @description Explicación en español del recorte del periodo de prueba reservado.
              */
             reserved_note?: string | null;
+            /** @description Estudio cuya prueba aún no ejecutada impone el corte: ``shown_end`` es la última fecha antes de ella, que empieza antes que la prueba de ``split`` (decisión G115). None si el corte es el de ``split`` o si no se corta nada. Con él, lo que va de ``test_start`` en adelante es la prueba reservada y lo mostrado no es toda la formación y validación de ``split``. */
+            reserved_study?: components["schemas"]["ReservedStudyOut"] | null;
         };
         /**
          * CorrelationRequest
@@ -1743,7 +1745,7 @@ export interface components {
              * @description Índices (desde 0) de las dos series para la correlación móvil, los rendimientos y la dispersión. Por defecto [0, 1].
              */
             pair?: number[] | null;
-            /** @description Proporciones de la división del análisis (formación, validación y prueba). Si se dan, la división se calcula sobre las fechas comunes de las dos primeras series (A y B, como en /api/pairs/analyze) y todas las series se cortan al final de la validación: el periodo de prueba queda reservado (y también la prueba aún no ejecutada de un estudio del par). La interfaz siempre lo envía. Sin él, se usan todos los datos. */
+            /** @description Proporciones de la división del análisis (formación, validación y prueba). Si se dan, la división se calcula sobre las fechas comunes de las dos primeras series (A y B, como en /api/pairs/analyze) y todas las series se cortan al final de la validación: el periodo de prueba queda reservado. La interfaz siempre lo envía. Con o sin él, la prueba aún no ejecutada de un estudio de cualquier par de las series pedidas nunca se muestra: todo termina antes de ella. */
             split?: components["schemas"]["SplitConfigIn"] | null;
         };
         /**
@@ -3759,6 +3761,39 @@ export interface components {
         ReportRequest: {
             /** @description Configuración (include_test debe ser false). */
             config: components["schemas"]["RunConfigIn"];
+        };
+        /**
+         * ReservedStudyOut
+         * @description Estudio cuya prueba aún no ejecutada impone el corte de /correlations (G107 y G115).
+         */
+        ReservedStudyOut: {
+            /**
+             * Id
+             * @description Identificador del estudio.
+             */
+            id: string;
+            /**
+             * Name
+             * @description Nombre del estudio.
+             */
+            name: string;
+            /**
+             * Pair
+             * @description Etiquetas de las dos series del par del estudio (como en ``symbols``).
+             */
+            pair: string[];
+            /**
+             * Test Start
+             * Format: date
+             * @description Primer día de su periodo de prueba reservado.
+             */
+            test_start: string;
+            /**
+             * Test End
+             * Format: date
+             * @description Último día de su periodo de prueba reservado.
+             */
+            test_end: string;
         };
         /**
          * ResidualDiagnostics
@@ -6041,6 +6076,7 @@ export type ReplayForm = components['schemas']['ReplayForm'];
 export type ReplayJsonForm = components['schemas']['ReplayJsonForm'];
 export type ReplayOut = components['schemas']['ReplayOut'];
 export type ReportRequest = components['schemas']['ReportRequest'];
+export type ReservedStudyOut = components['schemas']['ReservedStudyOut'];
 export type ResidualDiagnostics = components['schemas']['ResidualDiagnostics'];
 export type ReturnsOut = components['schemas']['ReturnsOut'];
 export type RunConfig = components['schemas']['RunConfig'];

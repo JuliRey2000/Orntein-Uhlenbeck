@@ -5,7 +5,9 @@
  *
  * Todo es EXPLORATORIO: nada de esto prueba la cointegración. Igual que el análisis, nada
  * llega más allá del final de la validación: el periodo de prueba se sombrea como reservado
- * y sin datos (la petición lleva la división del análisis; decisión G91).
+ * y sin datos (la petición lleva la división del análisis; decisión G91). Si la prueba
+ * pendiente de un estudio (del par o de una serie añadida) empieza antes, todo termina antes
+ * de ella, se sombrea desde ahí y los rótulos dicen hasta cuándo llegan los datos (G115).
  */
 import { useMemo, useState } from 'react';
 import type { Layout, PlotMouseEvent } from 'plotly.js-dist-min';
@@ -54,13 +56,17 @@ import {
   colorSerie,
   consultaDesdeMeta,
   consultaSerie,
+  corteReservado,
   fechaMasTemprana,
   filasPares,
   nDelPar,
+  nombreEstudioReservado,
   pearsonDelPar,
+  periodoMostrado,
   rangoMovil,
   recortarCorrelacion,
   spearmanDelPar,
+  textoSombreadoReservado,
   trazaDispersion,
   trazaMapaCalor,
   trazasNormalizados,
@@ -269,9 +275,11 @@ function ComoLeer({ r }: { r: CorrelationOut | null }) {
               Entre <code className="font-mono">{sa}</code> y{' '}
               <code className="font-mono">{sb}</code>, ρ = {formatNumber(pearsonDelPar(r), 2)} con n
               = {formatEntero(nDelPar(r))} días comunes
-              {r.shown_end
-                ? ` de formación y validación (hasta el ${r.shown_end}; la prueba queda reservada)`
-                : ''}
+              {r.reserved_study && r.shown_end
+                ? ` hasta el ${r.shown_end} (${nombreEstudioReservado(r) ?? ''} reserva su prueba desde el ${r.reserved_study.test_start})`
+                : r.shown_end
+                  ? ` de formación y validación (hasta el ${r.shown_end}; la prueba queda reservada)`
+                  : ''}
               . Eso dice cuánto se acompañan día a día, pero no si el spread vuelve: eso se evalúa
               en «3. Cointegración y ranking».
             </p>
@@ -300,7 +308,7 @@ function Resultados({
   const hasta = fechaMasTemprana(respuesta.shown_end, respuesta.split ? finAnalisis : null);
   const r = useMemo(() => recortarCorrelacion(respuesta, hasta), [respuesta, hasta]);
   const segmentos = useMemo(
-    () => segmentosMuestra(r.split, r.normalized.dates[0] ?? r.returns.dates[0]),
+    () => segmentosMuestra(r.split, r.normalized.dates[0] ?? r.returns.dates[0], corteReservado(r)),
     [r],
   );
   // La banda global ya avisa si el par es SINTÉTICO; aquí solo si lo es una serie añadida.
@@ -314,6 +322,10 @@ function Resultados({
   const spearman = spearmanDelPar(r);
   const n = nDelPar(r);
   const rango = rangoMovil(r.rolling.values);
+  // Periodo de la ρ de referencia: con la prueba reservada, solo formación y validación; si
+  // corta un estudio, solo hasta su prueba (G115).
+  const periodo = periodoMostrado(r);
+  const periodoRho = periodo.rotulo;
 
   const normalizados = useMemo(() => trazasNormalizados(r), [r]);
   const rendimientos = useMemo(() => trazasRendimientos(r), [r]);
@@ -355,7 +367,7 @@ function Resultados({
           : [
               etiquetaLinea(
                 pearson,
-                `toda la muestra: ${formatNumber(pearson, 2)}`,
+                `${periodoRho}: ${formatNumber(pearson, 2)}`,
                 COLORES.textoSecundario,
               ),
             ]),
@@ -370,7 +382,7 @@ function Resultados({
           : []),
       ],
     }),
-    [pearson, filtroActivo, minimo, segmentos],
+    [pearson, periodoRho, filtroActivo, minimo, segmentos],
   );
   const layoutNormalizados = useMemo<Partial<Layout>>(() => ({ ...segmentos }), [segmentos]);
   const layoutDispersion = useMemo<Partial<Layout>>(
@@ -398,8 +410,10 @@ function Resultados({
           <p data-testid="nota-prueba-reservada">{r.reserved_note}</p>
           <p className="mt-1">
             Las correlaciones, los precios base 100, la correlación móvil y los rendimientos usan
-            solo la formación y la validación: así nada de lo que ves aquí sirve para elegir
-            umbrales con la prueba.
+            {r.reserved_study && r.shown_end
+              ? ` solo los datos hasta el ${r.shown_end}, antes de la prueba de ese estudio`
+              : ' solo la formación y la validación'}
+            : así nada de lo que ves aquí sirve para elegir umbrales con la prueba.
           </p>
         </Aviso>
       )}
@@ -477,7 +491,7 @@ function Resultados({
 
       <Grafico
         titulo="Precios normalizados (base 100)"
-        descripcion={`Precio de cada serie dividido por su primer valor común y multiplicado por 100, de ${formatRangoFechas(r.normalized.dates[0], r.normalized.dates.at(-1))}. Permite comparar trayectorias con precios de distinta escala.${r.split?.test_start ? ` El periodo de prueba (${formatRangoFechas(r.split.test_start, r.split.test_end)}) se sombrea como reservado, sin datos.` : ''}`}
+        descripcion={`Precio de cada serie dividido por su primer valor común y multiplicado por 100, de ${formatRangoFechas(r.normalized.dates[0], r.normalized.dates.at(-1))}. Permite comparar trayectorias con precios de distinta escala.${textoSombreadoReservado(r)}`}
         datos={normalizados}
         layout={layoutNormalizados}
         tituloY="Base 100"
@@ -542,7 +556,7 @@ function Resultados({
           titulo={`Correlación móvil de ${formatEntero(r.window)} sesiones`}
           descripcion={
             rango
-              ? `Correlación de Pearson de ${sa} y ${sb} en ventanas móviles de ${formatEntero(r.window)} observaciones; oscila entre ${formatNumber(rango.min, 2)} y ${formatNumber(rango.max, 2)}. La línea discontinua es la correlación de toda la muestra (${formatNumber(pearson, 2)}).`
+              ? `Correlación de Pearson de ${sa} y ${sb} en ventanas móviles de ${formatEntero(r.window)} observaciones; oscila entre ${formatNumber(rango.min, 2)} y ${formatNumber(rango.max, 2)}. La línea discontinua es la correlación ${periodo.frase} (${formatNumber(pearson, 2)}).`
               : 'Sin correlación móvil: la ventana es mayor que las observaciones comunes.'
           }
           datos={movil}

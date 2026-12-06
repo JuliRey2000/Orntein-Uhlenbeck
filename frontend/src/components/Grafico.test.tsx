@@ -1,7 +1,8 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import type { Layout } from 'plotly.js-dist-min';
 
 import type * as ModuloPlotly from '@/lib/plotly';
+import { segmentosMuestra } from '@/lib/plotly';
 
 import { Grafico } from './Grafico';
 
@@ -79,6 +80,72 @@ describe('Grafico', () => {
     render(<Grafico descripcion="x" datos={[]} vacio="Todavía no hay operaciones." />);
     expect(screen.getByText('Todavía no hay operaciones.')).toBeInTheDocument();
     expect(plotly.react).not.toHaveBeenCalled();
+  });
+
+  it('en un móvil oculta la etiqueta que no cabe en su franja y la nombra debajo (G116)', async () => {
+    // Revisión de la fase 3 (ronda 4): con el corte de un estudio, «Valid.» y «Prueba» se
+    // pisaban a 390 px («ValidPrueba»).
+    const observadores: (() => void)[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        readonly cb: () => void;
+        constructor(cb: () => void) {
+          this.cb = cb;
+        }
+        observe() {
+          observadores.push(this.cb);
+        }
+        disconnect() {}
+      },
+    );
+    const ancho = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(330);
+    try {
+      const split = {
+        train_start: '2018-01-01',
+        train_end: '2021-06-11',
+        validation_start: '2021-06-14',
+        validation_end: '2022-08-05',
+        test_start: '2022-08-08',
+        test_end: '2023-09-29',
+      };
+      const corte = { ultimo: '2022-01-07', inicio: '2022-01-10', fin: '2023-09-29' };
+      render(
+        <Grafico
+          descripcion="x"
+          datos={[{ type: 'scatter', x: ['2018-01-02'], y: [1] }]}
+          layout={segmentosMuestra(split, null, corte)}
+          sintetico={false}
+        />,
+      );
+      await waitFor(() => expect(plotly.react).toHaveBeenCalled());
+      expect(screen.queryByTestId('etiquetas-ocultas')).not.toBeInTheDocument();
+      act(() => observadores.forEach((cb) => cb()));
+      await waitFor(() =>
+        expect(ultimoLayout().annotations?.map((a) => [a.text, a.visible])).toEqual([
+          ['Form.', undefined],
+          ['Validación', false],
+          ['Prueba', undefined],
+        ]),
+      );
+      expect(screen.getByTestId('etiquetas-ocultas')).toHaveTextContent(
+        'Franja sin rótulo por falta de espacio: Validación',
+      );
+      // Al ensancharse vuelve la etiqueta y desaparece la nota.
+      ancho.mockReturnValue(1100);
+      act(() => observadores.forEach((cb) => cb()));
+      await waitFor(() =>
+        expect(ultimoLayout().annotations?.map((a) => a.text)).toEqual([
+          'Formación',
+          'Validación',
+          'Prueba (reservada)',
+        ]),
+      );
+      expect(screen.queryByTestId('etiquetas-ocultas')).not.toBeInTheDocument();
+    } finally {
+      ancho.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 
   it('ofrece la tabla equivalente', () => {

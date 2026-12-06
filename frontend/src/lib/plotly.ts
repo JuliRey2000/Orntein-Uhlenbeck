@@ -487,21 +487,120 @@ export function etiquetaPeriodo(x: string, texto: string): Partial<Annotation> {
 }
 
 /**
- * Layout con las etiquetas de los segmentos abreviadas («Form.», «Valid.», «Prueba»): en un
- * gráfico estrecho (móvil) las completas se montaban unas sobre otras. El texto completo sigue
- * al pasar el cursor (`hovertext`). Lo usa `Grafico` por debajo de `ANCHO_ETIQUETAS_CORTAS`
- * (G95).
+ * Ancho estimado (px) de un carácter de las etiquetas de los segmentos (11 px), por lo alto:
+ * mejor abreviar u ocultar una etiqueta que cabía justo que dejar dos pisándose.
  */
-export function abreviarEtiquetasPeriodo(layout: Partial<Layout>): Partial<Layout> {
-  if (!layout.annotations?.some((a) => a.name === NOMBRE_ETIQUETA_PERIODO)) return layout;
+const PX_POR_CARACTER_ETIQUETA = 6.5;
+/** Separación mínima (px) entre una etiqueta y la siguiente, con el relleno de Plotly. */
+const SEPARACION_ETIQUETAS = 6;
+
+/** Cómo se dibuja una etiqueta de segmento: completa, abreviada («Valid.») u oculta. */
+export type FormaEtiqueta = 'completa' | 'corta' | 'oculta';
+
+function textoCorto(texto: string): string {
+  return ETIQUETAS_PERIODO_CORTAS[texto] ?? texto;
+}
+
+function anchoEstimado(texto: string): number {
+  return texto.length * PX_POR_CARACTER_ETIQUETA + SEPARACION_ETIQUETAS;
+}
+
+/** Milisegundos de una fecha «AAAA-MM-DD…» del eje X; null si no lo es. */
+function msFecha(v: unknown): number | null {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(v)) return null;
+  const ms = Date.parse(v.slice(0, 10));
+  return Number.isNaN(ms) ? null : ms;
+}
+
+/** Etiquetas de los segmentos (`etiquetaPeriodo`) de un layout, con su texto completo. */
+function etiquetasDePeriodo(layout: Partial<Layout>): { a: Partial<Annotation>; texto: string }[] {
+  return (layout.annotations ?? []).flatMap((a) =>
+    a.name === NOMBRE_ETIQUETA_PERIODO && typeof a.text === 'string' ? [{ a, texto: a.text }] : [],
+  );
+}
+
+/**
+ * Forma de cada etiqueta de los segmentos (en el orden de `layout.annotations`) en un gráfico
+ * de `ancho` px. Por debajo de `ANCHO_ETIQUETAS_CORTAS` se abrevian todas (G95). Además, con
+ * el rango del eje X fijado en fechas (`segmentosMuestra`), cada etiqueta debe caber entre el
+ * inicio de su segmento y el de la siguiente: si no cabe se abrevia y, si ni así cabe, se
+ * oculta (G116). La última (la prueba reservada) siempre se dibuja. Sin ancho (aún no medido)
+ * o sin rango explícito, solo se aplica la regla del ancho.
+ */
+export function formasEtiquetasPeriodo(layout: Partial<Layout>, ancho: number): FormaEtiqueta[] {
+  const etiquetas = etiquetasDePeriodo(layout);
+  const formas: FormaEtiqueta[] = etiquetas.map(() =>
+    ancho > 0 && ancho < ANCHO_ETIQUETAS_CORTAS ? 'corta' : 'completa',
+  );
+  const rango = layout.xaxis?.range;
+  const r0 = msFecha(rango?.[0]);
+  const r1 = msFecha(rango?.[1]);
+  const area = ancho - (layout.margin?.l ?? 0) - (layout.margin?.r ?? 0);
+  if (r0 === null || r1 === null || r1 <= r0 || !(area > 0)) return formas;
+  const orden = etiquetas
+    .map(({ a }, k) => ({ k, ms: msFecha(a.x) }))
+    .filter((e): e is { k: number; ms: number } => e.ms !== null)
+    .sort((p, q) => p.ms - q.ms);
+  for (let n = 0; n < orden.length - 1; n++) {
+    const actual = orden[n];
+    const siguiente = orden[n + 1];
+    if (!actual || !siguiente) continue;
+    const disponible = ((siguiente.ms - actual.ms) / (r1 - r0)) * area;
+    const texto = etiquetas[actual.k]?.texto ?? '';
+    const forma = formas[actual.k];
+    if (forma === 'completa' && anchoEstimado(texto) <= disponible) continue;
+    formas[actual.k] = anchoEstimado(textoCorto(texto)) <= disponible ? 'corta' : 'oculta';
+  }
+  return formas;
+}
+
+/**
+ * Aplica las formas de `formasEtiquetasPeriodo` (en su mismo orden): abrevia el texto (el
+ * completo sigue al pasar el cursor, `hovertext`) u oculta la etiqueta.
+ */
+export function aplicarFormasEtiquetas(
+  layout: Partial<Layout>,
+  formas: readonly FormaEtiqueta[],
+): Partial<Layout> {
+  if (!formas.some((f) => f !== 'completa')) return layout;
+  let k = 0;
   return {
     ...layout,
-    annotations: layout.annotations.map((a) =>
-      a.name === NOMBRE_ETIQUETA_PERIODO && typeof a.text === 'string'
-        ? { ...a, text: ETIQUETAS_PERIODO_CORTAS[a.text] ?? a.text }
-        : a,
-    ),
+    annotations: (layout.annotations ?? []).map((a) => {
+      if (a.name !== NOMBRE_ETIQUETA_PERIODO || typeof a.text !== 'string') return a;
+      const forma = formas[k++] ?? 'completa';
+      if (forma === 'corta') return { ...a, text: textoCorto(a.text) };
+      if (forma === 'oculta') return { ...a, visible: false };
+      return a;
+    }),
   };
+}
+
+/**
+ * Etiquetas de los segmentos ajustadas a un gráfico de `ancho` px: abreviadas («Form.»,
+ * «Valid.», «Prueba») en un gráfico estrecho, donde las completas se montaban unas sobre otras
+ * (G95), y ocultas si ni abreviadas caben en su segmento, como la validación corta que deja el
+ * corte de un estudio en un móvil (G116). `Grafico` nombra debajo las que oculta.
+ */
+export function ajustarEtiquetasPeriodo(layout: Partial<Layout>, ancho: number): Partial<Layout> {
+  return aplicarFormasEtiquetas(layout, formasEtiquetasPeriodo(layout, ancho));
+}
+
+/**
+ * Segmentos cuya etiqueta quedó oculta (`visible: false`) en un layout ya ajustado, con el
+ * color de su sombreado (el rectángulo que empieza donde la etiqueta), para nombrarlos fuera
+ * del gráfico.
+ */
+export function etiquetasOcultas(layout: Partial<Layout>): { texto: string; color?: string }[] {
+  return (layout.annotations ?? []).flatMap((a) => {
+    if (a.name !== NOMBRE_ETIQUETA_PERIODO || a.visible !== false) return [];
+    const texto = typeof a.hovertext === 'string' ? a.hovertext : String(a.text ?? '');
+    const franja = (layout.shapes ?? []).find(
+      (s) => s.type === 'rect' && s.xref === 'x' && String(s.x0) === String(a.x),
+    );
+    const color = typeof franja?.fillcolor === 'string' ? franja.fillcolor : undefined;
+    return [{ texto, color }];
+  });
 }
 
 /** Fechas mínimas de una división de la muestra (`SampleSplit` de la API). */
@@ -515,9 +614,24 @@ export interface DivisionMuestra {
 }
 
 /**
+ * Corte que impone la prueba aún no ejecutada de un estudio cuando empieza antes que la
+ * prueba de la división (`reserved_study` de POST /api/correlations; decisión G115): los
+ * datos terminan en `ultimo` y lo que va de `inicio` a `fin` es la prueba reservada.
+ */
+export interface CorteReservado {
+  ultimo: string;
+  inicio: string;
+  fin: string;
+}
+
+/**
  * Sombreado de los segmentos de la muestra: formación, validación y la prueba como
  * RESERVADA (sin datos fuera de un estudio), con su etiqueta, y el rango del eje X fijado de
  * la primera fecha (`desde`, o el inicio de la formación) al final de la prueba.
+ *
+ * Con un `corte` (G115), la formación y la validación se sombrean solo hasta su último dato y
+ * la prueba reservada empieza donde empieza la del estudio (o la de la división, si es antes)
+ * y llega hasta la última de las dos: nunca se sombrea como validación un tramo sin datos.
  *
  * El rango es explícito porque el autorango de Plotly incluye el ancho de las etiquetas: en un
  * gráfico estrecho, «Prueba (reservada)» estiraba el eje años más allá del último dato.
@@ -525,22 +639,35 @@ export interface DivisionMuestra {
 export function segmentosMuestra(
   split: DivisionMuestra | null | undefined,
   desde?: string | null,
+  corte?: CorteReservado | null,
 ): { shapes: Partial<Shape>[]; annotations: Partial<Annotation>[]; xaxis?: Partial<LayoutAxis> } {
-  if (!split) return { shapes: [], annotations: [] };
-  const shapes: Partial<Shape>[] = [
-    sombrearPeriodo(split.train_start, split.train_end, COLORES.formacion),
-  ];
-  const annotations: Partial<Annotation>[] = [etiquetaPeriodo(split.train_start, 'Formación')];
-  if (split.validation_start && split.validation_end) {
-    shapes.push(sombrearPeriodo(split.validation_start, split.validation_end, COLORES.validacion));
-    annotations.push(etiquetaPeriodo(split.validation_start, 'Validación'));
+  if (!split && !corte) return { shapes: [], annotations: [] };
+  const shapes: Partial<Shape>[] = [];
+  const annotations: Partial<Annotation>[] = [];
+  /** Sombrea [x0, x1] recortado al último dato mostrado (si hay corte). */
+  const mostrado = (x0: string, x1: string, color: string, texto: string) => {
+    const fin = corte && corte.ultimo < x1 ? corte.ultimo : x1;
+    if (fin < x0) return;
+    shapes.push(sombrearPeriodo(x0, fin, color));
+    annotations.push(etiquetaPeriodo(x0, texto));
+  };
+  if (split) {
+    mostrado(split.train_start, split.train_end, COLORES.formacion, 'Formación');
+    if (split.validation_start && split.validation_end) {
+      mostrado(split.validation_start, split.validation_end, COLORES.validacion, 'Validación');
+    }
   }
-  if (split.test_start && split.test_end) {
-    shapes.push(sombrearPeriodo(split.test_start, split.test_end, COLORES.prueba));
-    annotations.push(etiquetaPeriodo(split.test_start, 'Prueba (reservada)'));
+  const fechas = (...v: (string | null | undefined)[]) => v.filter((f): f is string => !!f).sort();
+  const inicioPrueba = fechas(corte?.inicio, split?.test_start)[0];
+  const finPrueba = fechas(corte?.fin, split?.test_end).at(-1);
+  if (inicioPrueba && finPrueba) {
+    shapes.push(sombrearPeriodo(inicioPrueba, finPrueba, COLORES.prueba));
+    annotations.push(etiquetaPeriodo(inicioPrueba, 'Prueba (reservada)'));
   }
-  const inicio = desde && desde < split.train_start ? desde : split.train_start;
-  const fin = split.test_end ?? split.validation_end ?? split.train_end;
+  const primera = split?.train_start ?? desde ?? inicioPrueba;
+  const inicio = desde && primera && desde < primera ? desde : primera;
+  const fin = finPrueba ?? split?.validation_end ?? split?.train_end;
+  if (!inicio || !fin) return { shapes, annotations };
   return { shapes, annotations, xaxis: { range: [inicio, fin], autorange: false } };
 }
 

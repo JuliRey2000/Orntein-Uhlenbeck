@@ -8,10 +8,12 @@ CONTRATO:
   series: {symbol: values}} (base 100 en la intersección), rolling: SeriesOut, returns:
   {dates, a, b} (log-rendimientos del par sobre fechas comunes), concepts (textos de los tres
   conceptos), note (la correlación es un filtro exploratorio, nunca prueba de cointegración),
-  synthetic, disclaimer, split, shown_end, reserved_note}. Con ``split`` (proporciones de la
-  división del análisis), todas las series se cortan al final de la validación de la división de
-  las fechas comunes de A y B (las dos primeras series) y antes de la prueba aún no ejecutada de
-  un estudio del par (decisión G91): el periodo de prueba queda reservado también aquí.
+  synthetic, disclaimer, split, shown_end, reserved_note, reserved_study}. Con ``split``
+  (proporciones de la división del análisis), todas las series se cortan al final de la
+  validación de la división de las fechas comunes de A y B (las dos primeras series; G91). Con o sin ``split``, se
+  cortan antes de la prueba aún no ejecutada de un estudio de cualquier par de las series pedidas
+  (decisión G107): el periodo de prueba queda reservado también aquí. Si ese corte lo impone un
+  estudio, ``reserved_study`` dice cuál, de qué par y cuándo empieza su prueba (decisión G115).
 - POST /pairs/analyze  RunConfig (include_test debe ser False; si es True → 400 en español que
   remite a /api/studies) → AnalysisOut {config: RunConfig (fijado: snapshot_id y split),
   analysis: PairAnalysisOut, synthetic, disclaimer}.
@@ -29,10 +31,11 @@ Precisiones de la implementación:
   caché). Nunca rellena fechas: cada par usa la intersección de sus fechas.
 - /correlations con ``split`` (lo que envía la interfaz) calcula la división sobre las fechas
   alineadas de A y B como /pairs/analyze (sin piernas ejecutables) y corta todo al final de la
-  validación; si un estudio del par reserva una prueba que empieza antes, corta justo antes de
-  ella, y si la prueba reservada empieza antes que los datos responde 400
-  PERIODO_DE_PRUEBA_RESERVADO, como el análisis (decisión G91). Sin ``split`` los precios no se
-  recortan (F25: son datos públicos).
+  validación (decisión G91). Con o sin ``split``, si un estudio de cualquier par de las series
+  pedidas (en cualquier orden) reserva una prueba aún no ejecutada que se solapa con las fechas
+  comunes de ese par, corta todo justo antes de ella, y si esa prueba empieza antes que las
+  fechas comunes del par responde 400 PERIODO_DE_PRUEBA_RESERVADO, como el análisis (decisión
+  G107). Sin ``split`` y sin estudios pendientes no se recorta nada (F25: son datos públicos).
 """
 
 from __future__ import annotations
@@ -176,9 +179,9 @@ class CorrelationRequest(BaseModel):
             "Proporciones de la división del análisis (formación, validación y prueba). Si se "
             "dan, la división se calcula sobre las fechas comunes de las dos primeras series (A y "
             "B, como en /api/pairs/analyze) y todas las series se cortan al final de la "
-            "validación: el periodo de prueba queda reservado (y también la prueba aún no "
-            "ejecutada de un estudio del par). La interfaz siempre lo envía. Sin él, se usan "
-            "todos los datos."
+            "validación: el periodo de prueba queda reservado. La interfaz siempre lo envía. "
+            "Con o sin él, la prueba aún no ejecutada de un estudio de cualquier par de las "
+            "series pedidas nunca se muestra: todo termina antes de ella."
         ),
     )
 
@@ -213,6 +216,18 @@ class ReturnsOut(BaseModel):
     dates: list[str] = Field(description="Fechas de los rendimientos (fechas comunes del par).")
     a: list[float | None] = Field(description="Log-rendimientos de la primera serie.")
     b: list[float | None] = Field(description="Log-rendimientos de la segunda serie.")
+
+
+class ReservedStudyOut(BaseModel):
+    """Estudio cuya prueba aún no ejecutada impone el corte de /correlations (G107 y G115)."""
+
+    id: str = Field(description="Identificador del estudio.")
+    name: str = Field(description="Nombre del estudio.")
+    pair: list[str] = Field(
+        description="Etiquetas de las dos series del par del estudio (como en ``symbols``)."
+    )
+    test_start: date = Field(description="Primer día de su periodo de prueba reservado.")
+    test_end: date = Field(description="Último día de su periodo de prueba reservado.")
 
 
 class CorrelationOut(EducationalOut):
@@ -251,12 +266,23 @@ class CorrelationOut(EducationalOut):
     shown_end: date | None = Field(
         None,
         description=(
-            "Última fecha incluida en todos los cálculos y gráficos (fin de la validación, o "
-            "antes si un estudio reserva su prueba). None: no se recortó nada."
+            "Última fecha incluida en todos los cálculos y gráficos (fin de la validación con "
+            "``split``, o antes si un estudio de un par de las series reserva su prueba, también "
+            "sin ``split``). None: no se recortó nada."
         ),
     )
     reserved_note: str | None = Field(
         None, description="Explicación en español del recorte del periodo de prueba reservado."
+    )
+    reserved_study: ReservedStudyOut | None = Field(
+        None,
+        description=(
+            "Estudio cuya prueba aún no ejecutada impone el corte: ``shown_end`` es la última "
+            "fecha antes de ella, que empieza antes que la prueba de ``split`` (decisión G115). "
+            "None si el corte es el de ``split`` o si no se corta nada. Con él, lo que va de "
+            "``test_start`` en adelante es la prueba reservada y lo mostrado no es toda la "
+            "formación y validación de ``split``."
+        ),
     )
 
 
@@ -294,9 +320,7 @@ def correlations(req: CorrelationRequest, state: AppState = Depends(get_state)) 
     loaded = [load_ref(state.data, ref, f"#{i + 1}") for i, ref in enumerate(req.series)]
     labels = _labels(loaded)
     closes = {lab: s.data["close"].rename(lab) for lab, s in zip(labels, loaded, strict=True)}
-    split, shown_end, reserved_note = (
-        _reserved_cut(req, loaded, state) if req.split is not None else (None, None, None)
-    )
+    split, shown_end, reserved_note, reserved_study = _reserved_cut(req, loaded, labels, state)
     if shown_end is not None:
         limit = pd.Timestamp(shown_end)
         closes = {lab: c[c.index <= limit] for lab, c in closes.items()}
@@ -354,51 +378,80 @@ def correlations(req: CorrelationRequest, state: AppState = Depends(get_state)) 
         split=split,
         shown_end=shown_end,
         reserved_note=reserved_note,
+        reserved_study=reserved_study,
     )
 
 
 def _reserved_cut(
-    req: CorrelationRequest, loaded: list[PriceSeries], state: AppState
-) -> tuple[SampleSplit | None, date | None, str | None]:
-    """División de las fechas comunes de A y B y última fecha que se puede mostrar (G91).
+    req: CorrelationRequest, loaded: list[PriceSeries], labels: list[str], state: AppState
+) -> tuple[SampleSplit | None, date | None, str | None, ReservedStudyOut | None]:
+    """División de las fechas comunes de A y B y última fecha que se puede mostrar.
 
-    Mismo criterio que /pairs/analyze (F5 y F25): nada posterior al final de la validación y
-    nada del periodo de prueba aún no ejecutado de un estudio del mismo par."""
-    assert req.split is not None
+    Mismo criterio que /pairs/analyze (F5 y F25): con ``split``, nada posterior al final de la
+    validación (G91); con o sin ``split``, nada del periodo de prueba aún no ejecutado de un
+    estudio de CUALQUIER par de las series pedidas (G107). Devuelve la división, la fecha de
+    corte (None si no se corta nada), la nota que lo explica y, si el corte lo impone un
+    estudio, cuál (G115)."""
+    split: SampleSplit | None = None
+    end: date | None = None
+    note: str | None = None
+    reserved_study: ReservedStudyOut | None = None
     index = align_pair(loaded[0], loaded[1]).prices.index
-    if len(index) == 0:
-        return None, None, None  # sin fechas comunes: el cálculo dará su propio error
-    try:
-        split = compute_split(index, req.split)
-    except ConfigError:
-        return None, None, None  # sin formación posible: no hay prueba que reservar
-    first, last = index[0].date(), index[-1].date()
-    if split.n_test > 0 and split.test_start is not None:
-        end = split.validation_end or split.train_end
-        note = (
-            f"El periodo de prueba ({split.test_start.isoformat()} a "
-            f"{(split.test_end or last).isoformat()}) está reservado: estos datos terminan al "
-            f"final de la validación ({end.isoformat()}), como el resto del análisis. La prueba "
-            "solo se ve una vez, dentro de un estudio."
-        )
-    else:
-        end, note = last, None
-    key = pair_key((ref.provider, ref.symbol) for ref in req.series[:2])
-    for study in state.studies.reserved_tests(key, first, end):
+    if req.split is not None and len(index) > 0:
+        try:
+            split = compute_split(index, req.split)
+        except ConfigError:
+            split = None  # sin formación posible: no hay prueba que reservar
+        if split is not None and split.n_test > 0 and split.test_start is not None:
+            end = split.validation_end or split.train_end
+            note = (
+                f"El periodo de prueba ({split.test_start.isoformat()} a "
+                f"{(split.test_end or index[-1].date()).isoformat()}) está reservado: estos "
+                f"datos terminan al final de la validación ({end.isoformat()}), como el resto "
+                "del análisis. La prueba solo se ve una vez, dentro de un estudio."
+            )
+    # Fechas comunes de cada par de series (hasta el corte de la división) y estudios de ese
+    # par con la prueba pendiente que se solapa con ellas.
+    commons: dict[frozenset[tuple[str, str]], pd.DatetimeIndex] = {}
+    pair_labels: dict[frozenset[tuple[str, str]], list[str]] = {}
+    for i in range(len(loaded)):
+        for j in range(i + 1, len(loaded)):
+            key = pair_key((ref.provider, ref.symbol) for ref in (req.series[i], req.series[j]))
+            common = loaded[i].data.index.intersection(loaded[j].data.index)
+            if end is not None:
+                common = common[common <= pd.Timestamp(end)]
+            if len(key) < 2 or len(common) == 0:
+                continue  # la misma serie dos veces, o sin fechas comunes que mostrar
+            commons[key] = commons[key].union(common) if key in commons else common
+            pair_labels.setdefault(key, [labels[i], labels[j]])
+    ranges = {key: (c[0].date(), c[-1].date()) for key, c in commons.items()}
+    reserved = state.studies.reserved_tests_of_pairs(ranges)
+    if reserved:
+        key, study = reserved[0]  # la prueba pendiente que empieza antes: el corte más temprano
         frozen = study.config.frozen_split
         assert frozen is not None and frozen.test_start is not None
-        before = index[index < pd.Timestamp(frozen.test_start)]
+        before = commons[key][commons[key] < pd.Timestamp(frozen.test_start)]
         if len(before) == 0:
-            raise state.studies.reserved_error(study, first, end)
-        end = min(end, before[-1].date())
+            raise state.studies.reserved_error(study, *ranges[key])
+        end = before[-1].date()
+        test_end = frozen.test_end or ranges[key][1]
+        la, lb = pair_labels[key]
         note = (
-            f"El estudio «{study.name}» reserva su periodo de prueba "
-            f"({frozen.test_start.isoformat()} a {(frozen.test_end or last).isoformat()}) y aún "
-            f"no lo ha ejecutado: estos datos terminan el {end.isoformat()}. Fuera del estudio no "
-            "se puede ver ese periodo."
+            f"El estudio «{study.name}» ({la} y {lb}) reserva su periodo de prueba "
+            f"({frozen.test_start.isoformat()} a {test_end.isoformat()}) y aún no lo ha "
+            f"ejecutado: estos datos terminan el {end.isoformat()}. Fuera del estudio no se "
+            "puede ver ese periodo."
         )
-        break
-    return split, (end if end < last else None), note
+        reserved_study = ReservedStudyOut(
+            id=study.id,
+            name=study.name,
+            pair=[la, lb],
+            test_start=frozen.test_start,
+            test_end=test_end,
+        )
+    if end is None or all(len(s.data.index) == 0 or s.data.index[-1].date() <= end for s in loaded):
+        return split, None, note, None
+    return split, end, note, reserved_study
 
 
 # --------------------------------------------------------------------------- análisis del par

@@ -253,14 +253,115 @@ describe('CampoNumero', () => {
     await usuario.type(campo, '10,000{Enter}');
     expect(cambio).not.toHaveBeenCalled();
     expect(campo).toHaveAttribute('aria-invalid', 'true');
-    expect(campo).toHaveAccessibleDescription(/«10,000» es ambiguo: ¿quisiste decir 10\.000/);
-    expect(screen.getByText(/o 10,0 \(con coma decimal\)/)).toBeInTheDocument();
+    // Las dos sugerencias son inequívocas (nunca el mismo texto ambiguo).
+    expect(campo).toHaveAccessibleDescription(
+      '«10,000» es ambiguo: la coma puede separar miles o decimales. Escribe «10.000» si son miles o «10,0» si es un decimal.',
+    );
     await usuario.clear(campo);
     await usuario.type(campo, '10.000{Enter}');
     expect(cambio).toHaveBeenLastCalledWith(10000);
     await usuario.clear(campo);
     await usuario.type(campo, '10,5{Enter}');
     expect(cambio).toHaveBeenLastCalledWith(10.5);
+  });
+
+  it('acepta su propio formato de tres decimales: «2,125» mostrado o escrito (ronda 2)', async () => {
+    // Revisión de la fase 3 (ronda 2): el campo mostraba «2,125» y al salir lo rechazaba
+    // como ambiguo, y «2,125» escrito en un campo de 0 a 10 no se podía introducir.
+    const usuario = userEvent.setup();
+    const cambio = vi.fn();
+    const { rerender } = render(
+      <CampoNumero etiqueta="Umbral" valor={1} onCambio={cambio} min={0} max={10} />,
+    );
+    const campo = screen.getByLabelText('Umbral');
+    await usuario.clear(campo);
+    await usuario.type(campo, '2,1250{Enter}');
+    expect(cambio).toHaveBeenLastCalledWith(2.125);
+    rerender(<CampoNumero etiqueta="Umbral" valor={2.125} onCambio={cambio} min={0} max={10} />);
+    expect(campo).toHaveValue('2,125');
+    // Entrar y salir sin tocar nada no es un error ni cambia el valor.
+    await usuario.click(campo);
+    await usuario.tab();
+    expect(campo).not.toHaveAttribute('aria-invalid');
+    expect(cambio).toHaveBeenCalledTimes(1);
+    // Escrito a mano: 2.125 (miles) no cabe entre 0 y 10, así que solo queda el decimal.
+    await usuario.clear(campo);
+    await usuario.type(campo, '2,125{Enter}');
+    expect(campo).not.toHaveAttribute('aria-invalid');
+    rerender(<CampoNumero etiqueta="Umbral" valor={0.5} onCambio={cambio} min={0} max={10} />);
+    await usuario.clear(campo);
+    await usuario.type(campo, '2,125{Enter}');
+    expect(cambio).toHaveBeenLastCalledWith(2.125);
+    // Un campo entero: «1,500» solo puede ser 1.500.
+    render(
+      <CampoNumero etiqueta="Ventana" valor={63} onCambio={cambio} min={2} max={2520} entero />,
+    );
+    const ventana = screen.getByLabelText('Ventana');
+    await usuario.clear(ventana);
+    await usuario.type(ventana, '1,500{Enter}');
+    expect(cambio).toHaveBeenLastCalledWith(1500);
+    expect(ventana).not.toHaveAttribute('aria-invalid');
+  });
+
+  it('«25,000» por encima del máximo no se toma como 25 en silencio (G113)', async () => {
+    // Revisión de la fase 3 (ronda 3): en un campo entero, la lectura decimal de «25,000»
+    // (25) también cabía, así que se tomaba 25 sin aviso: el error ×1000 de G94.
+    const usuario = userEvent.setup();
+    const cambio = vi.fn();
+    render(
+      <CampoNumero
+        etiqueta="Observaciones"
+        valor={1500}
+        onCambio={cambio}
+        min={2}
+        max={20000}
+        entero
+      />,
+    );
+    const campo = screen.getByLabelText('Observaciones');
+    await usuario.clear(campo);
+    await usuario.type(campo, '25,000{Enter}');
+    expect(cambio).not.toHaveBeenCalled();
+    expect(campo).toHaveAttribute('aria-invalid', 'true');
+    expect(campo).toHaveAccessibleDescription(
+      '«25,000» se lee como 25.000 (la coma separa los miles). Debe estar entre 2 y 20.000. Si quieres 25, escribe «25».',
+    );
+    // «3,000» cabe de las dos formas: sigue siendo ambiguo (G94 y G108).
+    await usuario.clear(campo);
+    await usuario.type(campo, '3,000{Enter}');
+    expect(campo).toHaveAccessibleDescription(/«3,000» es ambiguo/);
+    expect(cambio).not.toHaveBeenCalled();
+    // Base de días de los devengos (entero, 0 a 366): «1,000» tampoco es 1.
+    render(
+      <CampoNumero
+        etiqueta="Base de días"
+        valor={365}
+        onCambio={cambio}
+        min={0}
+        max={366}
+        entero
+      />,
+    );
+    const base = screen.getByLabelText('Base de días');
+    await usuario.clear(base);
+    await usuario.type(base, '1,000{Enter}');
+    expect(cambio).not.toHaveBeenCalled();
+    expect(base).toHaveAccessibleDescription(
+      '«1,000» se lee como 1.000 (la coma separa los miles). Debe estar entre 0 y 366. Si quieres 1, escribe «1».',
+    );
+    await usuario.clear(base);
+    await usuario.type(base, '1{Enter}');
+    expect(cambio).toHaveBeenLastCalledWith(1);
+    // Con decimales de verdad la lectura decimal sigue valiendo (G108): «2,125» en 0 a 10.
+    render(<CampoNumero etiqueta="Umbral" valor={1} onCambio={cambio} min={0} max={10} />);
+    const umbral = screen.getByLabelText('Umbral');
+    await usuario.clear(umbral);
+    await usuario.type(umbral, '5,000{Enter}');
+    expect(umbral).toHaveAttribute('aria-invalid', 'true');
+    await usuario.clear(umbral);
+    await usuario.type(umbral, '2,125{Enter}');
+    expect(cambio).toHaveBeenLastCalledWith(2.125);
+    expect(umbral).not.toHaveAttribute('aria-invalid');
   });
 
   it('con permitirVacio, vaciar el campo devuelve null', async () => {

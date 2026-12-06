@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-import { api } from '@/api';
+import { ApiError, api } from '@/api';
 import type {
   AnalysisOut,
   CorrelationRequest,
@@ -145,6 +145,7 @@ describe('Correlaciones', () => {
     ).toBeGreaterThan(0);
     await waitFor(() => expect(plotly.react.mock.calls.length).toBeGreaterThanOrEqual(5));
     const fechasDibujadas: string[] = [];
+    const rotulos: string[] = [];
     let sombreadas = 0;
     for (const llamada of plotly.react.mock.calls as unknown as [
       HTMLElement,
@@ -157,12 +158,98 @@ describe('Correlaciones', () => {
           fechasDibujadas.push(...t.x.filter((x): x is string => typeof x === 'string'));
       }
       if (layout.annotations?.some((a) => a.text === 'Prueba (reservada)')) sombreadas += 1;
+      rotulos.push(...(layout.annotations ?? []).map((a) => a.text ?? ''));
     }
+    // La ρ de referencia de la correlación móvil es la de formación y validación (ronda 2).
+    expect(rotulos).toContain('formación y validación: 0,70');
+    expect(rotulos.filter((t) => t.includes('toda la muestra'))).toEqual([]);
     expect(fechasDibujadas.length).toBeGreaterThan(0);
     // Ninguna fecha del periodo de prueba (2020-01-07 y 2020-01-08) llega a Plotly.
     expect(fechasDibujadas.filter((f) => /^\d{4}-/.test(f) && f > '2020-01-06')).toEqual([]);
     // Precios base 100, correlación móvil y rendimientos sombrean la prueba reservada.
     expect(sombreadas).toBeGreaterThanOrEqual(3);
+  });
+
+  it('si corta la prueba pendiente de un estudio, el sombreado y los rótulos lo dicen (G115)', async () => {
+    // Revisión de la fase 3 (ronda 3): con el corte de un estudio (2020-01-03) antes del final
+    // de la validación de la división (2020-01-06), se sombreaba «Validación» sin datos, la
+    // prueba reservada empezaba en la fecha de la división y n y la ρ se rotulaban «de
+    // formación y validación».
+    const base = correlacionPrueba(['KO', 'PEP']);
+    const respuesta = {
+      ...base,
+      // Correlación móvil desde el primer día, para que haya línea de referencia que rotular.
+      rolling: { ...base.rolling, values: [0.5, 0.6, 0.4, 0.6, 0.8] },
+      split: {
+        train_start: '2020-01-01',
+        train_end: '2020-01-02',
+        validation_start: '2020-01-03',
+        validation_end: '2020-01-06',
+        test_start: '2020-01-07',
+        test_end: '2020-01-08',
+        n_train: 2,
+        n_validation: 2,
+        n_test: 2,
+      },
+      shown_end: '2020-01-03',
+      reserved_note:
+        'El estudio «Reserva» (XOM y CVX) reserva su periodo de prueba (2020-01-06 a 2020-01-08) y aún no lo ha ejecutado: estos datos terminan el 2020-01-03.',
+      reserved_study: {
+        id: 'e1',
+        name: 'Reserva',
+        pair: ['XOM', 'CVX'],
+        test_start: '2020-01-06',
+        test_end: '2020-01-08',
+      },
+    };
+    vi.spyOn(api, 'correlaciones').mockResolvedValue(respuesta);
+    fijarPar(metaPrueba('KO'), metaPrueba('PEP'));
+    render(<Correlaciones />);
+    const resultados = await screen.findByTestId('resultados-correlacion');
+    expect(screen.getByText(/días comunes hasta el 2020-01-03/)).toHaveTextContent(
+      'hasta el 2020-01-03 (el estudio «Reserva» (XOM y CVX) reserva su prueba desde el 2020-01-06)',
+    );
+    expect(resultados).toHaveTextContent('usan solo los datos hasta el 2020-01-03');
+    expect(document.body).not.toHaveTextContent('formación y validación');
+    expect(resultados).toHaveTextContent(
+      'Desde el 2020-01-06 se sombrea como prueba reservada, sin datos: el estudio «Reserva» (XOM y CVX) aún no ejecutó su prueba',
+    );
+    expect(resultados).toHaveTextContent(
+      'La línea discontinua es la correlación hasta el 2020-01-03',
+    );
+    await waitFor(() => expect(plotly.react.mock.calls.length).toBeGreaterThanOrEqual(5));
+    const rotulos: string[] = [];
+    let conCorte = 0;
+    for (const [, trazas, layout] of plotly.react.mock.calls as unknown as [
+      HTMLElement,
+      { type?: string; x?: unknown[] }[],
+      {
+        shapes?: { x0?: unknown; x1?: unknown }[];
+        annotations?: { text?: string; x?: unknown }[];
+      },
+    ][]) {
+      for (const t of trazas) {
+        if (t.type !== 'scatter' || !Array.isArray(t.x)) continue;
+        const fechas = t.x.filter((x): x is string => typeof x === 'string' && /^\d{4}-/.test(x));
+        expect(fechas.filter((f) => f > '2020-01-03')).toEqual([]);
+      }
+      rotulos.push(...(layout.annotations ?? []).map((a) => a.text ?? ''));
+      const prueba = layout.annotations?.find((a) => a.text === 'Prueba (reservada)');
+      if (!prueba) continue;
+      conCorte += 1;
+      // La prueba reservada empieza donde empieza la del estudio y la validación termina en
+      // el último dato mostrado.
+      expect(prueba.x).toBe('2020-01-06');
+      expect(layout.shapes?.map((f) => [f.x0, f.x1])).toEqual(
+        expect.arrayContaining([
+          ['2020-01-03', '2020-01-03'],
+          ['2020-01-06', '2020-01-08'],
+        ]),
+      );
+    }
+    expect(conCorte).toBeGreaterThanOrEqual(3);
+    expect(rotulos).toContain('hasta el 2020-01-03: 0,70');
+    expect(rotulos.filter((t) => t.includes('formación y validación'))).toEqual([]);
   });
 
   it('muestra el error de la API tal cual y permite reintentar', async () => {
@@ -260,6 +347,143 @@ describe('Correlaciones', () => {
     expect(cointegrado).not.toHaveTextContent('no coincide con lo construido');
     // El par actual no cambia.
     expect(labStore.getState().par.a).toBeNull();
+  });
+
+  it('ejemplo pedagógico: pide la división por defecto, no dibuja la prueba y la sombrea (G107)', async () => {
+    // Revisión de la fase 3 (ronda 2): el ejemplo pedía /api/correlations sin división y
+    // dibujaba el periodo de prueba, también el de un estudio pendiente de ese par.
+    const usuario = userEvent.setup();
+    vi.spyOn(api, 'generarSintetico').mockImplementation((p: SyntheticRequest) =>
+      Promise.resolve(sinteticoPrueba(p.scenario)),
+    );
+    const division = {
+      train_start: '2020-01-01',
+      train_end: '2020-01-03',
+      validation_start: '2020-01-06',
+      validation_end: '2020-01-06',
+      test_start: '2020-01-07',
+      test_end: '2020-01-08',
+      n_train: 3,
+      n_validation: 1,
+      n_test: 2,
+    };
+    const correlaciones = vi
+      .spyOn(api, 'correlaciones')
+      .mockImplementation((c: CorrelationRequest) =>
+        Promise.resolve({
+          ...correlacionPrueba(
+            c.series.map((s) => s.symbol),
+            0.5,
+            { sintetico: true },
+          ),
+          split: division,
+          // La API ya recorta; aquí se finge que no para comprobar la defensa del cliente.
+          shown_end: '2020-01-06',
+          reserved_note:
+            'El estudio «Reserva» reserva su periodo de prueba (2020-01-07 a 2020-01-08) y aún no lo ha ejecutado.',
+        }),
+      );
+    const analisis = analisisPrueba(true);
+    analisis.analysis.chart_end = '2020-01-06';
+    vi.spyOn(api, 'analizar').mockResolvedValue(analisis);
+    render(<Correlaciones />);
+    await usuario.click(screen.getByRole('button', { name: 'Generar el ejemplo' }));
+    const ejemplo = await screen.findByTestId('ejemplo-pedagogico');
+    for (const [cuerpo] of correlaciones.mock.calls as [CorrelationRequest][]) {
+      expect(cuerpo.split).toEqual({ train: 0.6, validation: 0.2, test: 0.2 });
+    }
+    expect(within(ejemplo).getAllByTestId('nota-prueba-reservada-ejemplo')).toHaveLength(2);
+    expect(ejemplo).toHaveTextContent('El periodo de prueba (2020-01-07 a 2020-01-08) se sombrea');
+    await waitFor(() => expect(plotly.react.mock.calls.length).toBeGreaterThanOrEqual(4));
+    const fechasDibujadas: string[] = [];
+    let sombreadas = 0;
+    for (const llamada of plotly.react.mock.calls as unknown as [
+      HTMLElement,
+      { type?: string; x?: unknown[]; customdata?: unknown[] }[],
+      { annotations?: { text?: string }[] },
+    ][]) {
+      const [, trazas, layout] = llamada;
+      for (const t of trazas) {
+        for (const v of [...(t.x ?? []), ...(t.customdata ?? [])])
+          if (typeof v === 'string') fechasDibujadas.push(v);
+      }
+      if (layout.annotations?.some((a) => a.text === 'Prueba (reservada)')) sombreadas += 1;
+    }
+    expect(fechasDibujadas.length).toBeGreaterThan(0);
+    // Ni los precios base 100 ni la dispersión llevan fechas del periodo de prueba.
+    expect(fechasDibujadas.filter((f) => /^\d{4}-/.test(f) && f > '2020-01-06')).toEqual([]);
+    expect(sombreadas).toBeGreaterThanOrEqual(2);
+  });
+
+  it('ejemplo pedagógico: si un estudio reserva la prueba de un par, la otra columna se muestra igual (G119)', async () => {
+    // Revisión de la fase 3 (ronda 4): con un estudio 50/20/30 pendiente sobre uno de los
+    // pares, su análisis respondía 400 y el ejemplo fallaba entero (Promise.all), sin el
+    // recorte ni el sombreado que describen G107 y G115.
+    const usuario = userEvent.setup();
+    vi.spyOn(api, 'generarSintetico').mockImplementation((p: SyntheticRequest) =>
+      Promise.resolve(sinteticoPrueba(p.scenario)),
+    );
+    vi.spyOn(api, 'correlaciones').mockImplementation((c: CorrelationRequest) => {
+      const conEstudio = c.series[0]?.symbol.includes('-Y-') ?? false;
+      return Promise.resolve({
+        ...correlacionPrueba(
+          c.series.map((s) => s.symbol),
+          conEstudio ? 0.39 : 0.9,
+          { sintetico: true },
+        ),
+        ...(conEstudio
+          ? {
+              shown_end: '2020-01-03',
+              reserved_note: 'El estudio «Estudio del ejemplo» reserva su periodo de prueba.',
+              reserved_study: {
+                id: 'e1',
+                name: 'Estudio del ejemplo',
+                pair: ['SINT-Y-A', 'SINT-Y-B'],
+                test_start: '2020-01-06',
+                test_end: '2020-01-08',
+              },
+            }
+          : {}),
+      });
+    });
+    vi.spyOn(api, 'analizar').mockImplementation((config) =>
+      config.pair.a.symbol.includes('-Y-')
+        ? Promise.reject(
+            new ApiError('PERIODO_DE_PRUEBA_RESERVADO', 'Usa un rango que termine antes…', {
+              status: 400,
+            }),
+          )
+        : Promise.resolve(analisisPrueba(false)),
+    );
+    render(<Correlaciones />);
+    await usuario.click(screen.getByRole('button', { name: 'Generar el ejemplo' }));
+    const ejemplo = await screen.findByTestId('ejemplo-pedagogico');
+    expect(screen.queryByText('No se pudo preparar el ejemplo')).not.toBeInTheDocument();
+    // La columna sin estudio, completa.
+    const correlado = within(ejemplo).getByTestId('ejemplo-correlado_no_cointegrado');
+    expect(correlado).toHaveTextContent('0,90');
+    expect(correlado).toHaveTextContent('sin reversión demostrable');
+    // La del estudio: correlación recortada y su sombreado, y por qué no hay análisis.
+    const cointegrado = within(ejemplo).getByTestId('ejemplo-cointegrado_baja_correlacion');
+    expect(cointegrado).toHaveTextContent('0,39');
+    const reservado = within(cointegrado).getByTestId('ejemplo-analisis-reservado');
+    expect(reservado).toHaveTextContent(
+      'El estudio «Estudio del ejemplo» (SINT-Y-A y SINT-Y-B) aún no ejecutó su prueba, que empieza el 2020-01-06.',
+    );
+    expect(reservado).toHaveTextContent('Prueba con otra semilla');
+    expect(cointegrado).not.toHaveTextContent('Usa un rango que termine antes');
+    expect(cointegrado).not.toHaveTextContent('Vida media');
+    expect(cointegrado).toHaveTextContent('Desde el 2020-01-06 se sombrea como prueba reservada');
+    expect(within(cointegrado).getAllByRole('figure')).toHaveLength(2);
+  });
+
+  it('ejemplo pedagógico: si fallan los dos pares, un solo mensaje con «Reintentar»', async () => {
+    const usuario = userEvent.setup();
+    vi.spyOn(api, 'generarSintetico').mockRejectedValue(ApiError.sinConexion());
+    render(<Correlaciones />);
+    await usuario.click(screen.getByRole('button', { name: 'Generar el ejemplo' }));
+    expect(await screen.findByText('No se pudo preparar el ejemplo')).toBeInTheDocument();
+    expect(screen.queryByTestId('ejemplo-pedagogico')).not.toBeInTheDocument();
   });
 
   it('sin OU válido no muestra vida media ni λ', async () => {

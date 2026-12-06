@@ -7,6 +7,13 @@
 #   MRLAB_NGINX_RESOLVER  DNS con el que nginx resuelve la API en cada petición (G105): el
 #                         primer «nameserver» de /etc/resolv.conf (127.0.0.11 en la red de
 #                         docker compose); se puede fijar con la propia variable.
+#
+# El `resolver` de nginx solo pregunta al DNS: NO lee /etc/hosts. Si el nombre de
+# MRLAB_API_UPSTREAM está en /etc/hosts (extra_hosts de compose, --add-host, «localhost»),
+# se sustituye aquí por su IP (la primera IPv4; si no hay, la primera IPv6), como haría el
+# sistema; esas entradas son fijas, así que no hace falta resolverlas en cada petición
+# (G111). Los nombres que solo están en el DNS (el servicio «backend» de compose) siguen
+# resolviéndose en cada petición.
 
 MRLAB_API_UPSTREAM="${MRLAB_API_UPSTREAM:-http://backend:8000}"
 MRLAB_API_UPSTREAM="${MRLAB_API_UPSTREAM%/}"
@@ -21,6 +28,31 @@ case "$MRLAB_API_UPSTREAM" in
         exit 1
         ;;
 esac
+
+mrlab_esquema="${MRLAB_API_UPSTREAM%%://*}"
+mrlab_resto="${MRLAB_API_UPSTREAM#*://}"
+mrlab_nombre="${mrlab_resto%%:*}"
+mrlab_puerto="${mrlab_resto#"$mrlab_nombre"}"
+case "$mrlab_nombre" in
+    \[*) ;;                  # IPv6 literal: no hay nada que resolver
+    *[!0-9.]*)              # un nombre (no una IPv4)
+        mrlab_ip="$(awk -v nombre="$mrlab_nombre" '
+            { sub(/#.*/, "") }
+            NF >= 2 {
+                for (i = 2; i <= NF; i++) {
+                    if (tolower($i) != tolower(nombre)) continue
+                    if ($1 ~ /:/) { if (v6 == "") v6 = $1 } else if (v4 == "") v4 = $1
+                }
+            }
+            END { if (v4 != "") print v4; else if (v6 != "") print "[" v6 "]" }
+        ' "${MRLAB_HOSTS_FILE:-/etc/hosts}" 2>/dev/null)"
+        if [ -n "$mrlab_ip" ]; then
+            echo "05-mrlab.envsh: «$mrlab_nombre» está en ${MRLAB_HOSTS_FILE:-/etc/hosts} (el DNS de nginx no lo lee): la API se usa en $mrlab_ip." >&2
+            MRLAB_API_UPSTREAM="${mrlab_esquema}://${mrlab_ip}${mrlab_puerto}"
+        fi
+        ;;
+esac
+unset mrlab_esquema mrlab_resto mrlab_nombre mrlab_puerto mrlab_ip
 export MRLAB_API_UPSTREAM
 
 MRLAB_NGINX_MAX_BODY="$(awk -v mb="${MRLAB_MAX_UPLOAD_MB:-10}" 'BEGIN {

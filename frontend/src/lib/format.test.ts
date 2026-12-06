@@ -1,4 +1,5 @@
 import {
+  enumerar,
   esNumero,
   formatCobertura,
   formatDecimal,
@@ -17,6 +18,7 @@ import {
   formatSignificativo,
   formatZ,
   esNumeroAmbiguo,
+  lecturasAmbiguas,
   parseNumero,
   pluralizarUnidad,
   SIN_DATO,
@@ -231,5 +233,38 @@ describe('parseNumero', () => {
   ])('«%s» no es ambiguo → %s', (texto, esperado) => {
     expect(esNumeroAmbiguo(texto)).toBe(false);
     expect(parseNumero(texto)).toBeCloseTo(esperado, 12);
+  });
+});
+
+describe('lecturasAmbiguas', () => {
+  it.each([
+    ['10,000', 10000, 10, '10.000', '10,0'],
+    ['1,500', 1500, 1.5, '1.500', '1,5'],
+    ['2,125', 2125, 2.125, '2.125', '2,1250'],
+    ['2,120', 2120, 2.12, '2.120', '2,12'],
+    ['-2,500', -2500, -2.5, '-2.500', '-2,5'],
+  ])('«%s» → %s o %s, escritos «%s» y «%s»', (texto, miles, decimal, textoMiles, textoDecimal) => {
+    const l = lecturasAmbiguas(texto);
+    expect(l).toEqual({ miles, decimal, textoMiles, textoDecimal });
+    // Las sugerencias nunca son ambiguas y se leen como la lectura que nombran.
+    expect(esNumeroAmbiguo(textoMiles)).toBe(false);
+    expect(esNumeroAmbiguo(textoDecimal)).toBe(false);
+    expect(parseNumero(textoMiles)).toBe(miles);
+    expect(parseNumero(textoDecimal)).toBeCloseTo(decimal, 12);
+  });
+
+  it.each(['10,5', '10.000', '2,1250', '', null])('«%s» no es ambiguo → null', (t) => {
+    expect(lecturasAmbiguas(t)).toBeNull();
+  });
+});
+
+describe('enumerar', () => {
+  it.each([
+    [[], ''],
+    [['A'], 'A'],
+    [['A', 'B'], 'A y B'],
+    [['A', 'B', 'el ejecutable de A'], 'A, B y el ejecutable de A'],
+  ])('%j → «%s» (comas y una sola «y»)', (partes, texto) => {
+    expect(enumerar(partes)).toBe(texto);
   });
 });

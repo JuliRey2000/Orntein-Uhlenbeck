@@ -13,6 +13,15 @@ import { MensajeError } from '@/components/MensajeError';
 import { idPanel, idTab, nombrePestana, PESTANAS, type PestanaId } from '@/lib/pestanas';
 import { INTERVALO_SALUD_MS, labStore, selectEsSintetico, useLab, useOperacion } from '@/store';
 
+/** Qué hace «Volver a intentarlo» en la cabecera y el panel lateral (G114). */
+const TEXTO_REINTENTO_ZONA =
+  'borra el último análisis y el backtest (el par y los parámetros se conservan: vuelve a analizar el par después) y dibuja de nuevo esta parte';
+
+/** Borra lo que la cabecera y el panel lateral leen del análisis (decisión G114). */
+function descartarAnalisis() {
+  labStore.getState().descartarAnalisis();
+}
+
 /**
  * Estructura de la aplicación: cabecera, aviso educativo (siempre visible), barra de
  * pestañas, contenido y panel lateral de descarte.
@@ -58,7 +67,17 @@ export function App() {
       >
         Saltar al contenido
       </a>
-      <Cabecera />
+      {/* Cabecera y panel lateral tienen su propio límite de errores: un fallo en ellos no
+          tapa el aviso educativo ni las pestañas (G110). Lo que leen del análisis es lo único
+          que puede cambiar al reintentar: «Volver a intentarlo» lo borra (G114). */}
+      <LimiteError
+        ambito="zona"
+        nombre="la cabecera"
+        alReintentar={descartarAnalisis}
+        textoReintento={TEXTO_REINTENTO_ZONA}
+      >
+        <Cabecera />
+      </LimiteError>
       <AvisoEducativo variante="banda" />
       {sintetico && <BandaSintetico />}
       <BarraPestanas activa={activa} />
@@ -74,7 +93,15 @@ export function App() {
       )}
 
       <div className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-4 px-4 py-4 lg:flex-row lg:items-start">
-        <PanelLateral className="lg:sticky lg:top-4 lg:order-2 lg:w-80 lg:shrink-0" />
+        <LimiteError
+          ambito="zona"
+          nombre="el panel «¿Por qué se descartó este par?»"
+          alReintentar={descartarAnalisis}
+          textoReintento={TEXTO_REINTENTO_ZONA}
+          className="lg:order-2 lg:w-80 lg:shrink-0"
+        >
+          <PanelLateral className="lg:sticky lg:top-4 lg:order-2 lg:w-80 lg:shrink-0" />
+        </LimiteError>
         <main
           id="contenido"
           tabIndex={-1}

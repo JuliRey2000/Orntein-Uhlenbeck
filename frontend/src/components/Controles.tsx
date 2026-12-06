@@ -4,7 +4,7 @@
 import { useId, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 
 import { cx } from '@/lib/cx';
-import { esNumeroAmbiguo, formatNumber, parseNumero } from '@/lib/format';
+import { formatNumber, lecturasAmbiguas, parseNumero } from '@/lib/format';
 
 import { InfoTooltip } from './InfoTooltip';
 
@@ -101,6 +101,9 @@ function Etiqueta({
   );
 }
 
+/** Un límite o una lectura en los mensajes de `CampoNumero` («20.000», «2,125»). */
+const formatoCampo = (x: number) => formatNumber(x, { decimales: 6, minDecimales: 0 });
+
 const CLASE_ENTRADA =
   'w-full rounded-md border border-borde bg-superficie px-2.5 py-1.5 text-sm tabular-nums disabled:bg-fondo disabled:text-tinta-suave aria-[invalid=true]:border-bloqueo';
 
@@ -111,6 +114,13 @@ const CLASE_ENTRADA =
  * Llama a `onCambio` SOLO al confirmar (salir del campo o Enter) y con un número válido
  * dentro de [min, max]; si no, muestra el error y no cambia nada. Así no se invalidan
  * los resultados con cada tecla.
+ *
+ * Un texto como «10,000» o «2,125» (¿miles o decimales?) solo se rechaza si las dos
+ * lecturas caben en el campo (entero, mínimo y máximo); si solo cabe una, se usa esa. El
+ * texto que el propio campo muestra nunca es un error (decisión G108). Excepción: si la
+ * lectura decimal no tiene decimales («25,000» = 25) y la de miles no cabe, no se toma 25 en
+ * silencio: quien escribe «25,000» casi seguro quiere decir 25.000, así que se muestra el
+ * error de rango de esa lectura y cómo escribir 25 (decisión G113).
  */
 export function CampoNumero({
   etiqueta,
@@ -150,15 +160,38 @@ export function CampoNumero({
   const [editando, setEditando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const mostrado = editando
-    ? texto
-    : valor === null || valor === undefined
+  const formateado =
+    valor === null || valor === undefined
       ? ''
       : formatNumber(valor, { decimales: entero ? 0 : decimales, minDecimales: 0 });
+  const mostrado = editando ? texto : formateado;
+
+  /** true si `n` cabe en el campo (entero, mínimo y máximo). */
+  function cabe(n: number): boolean {
+    return (
+      (!entero || Number.isInteger(n)) &&
+      (min === undefined || n >= min) &&
+      (max === undefined || n <= max)
+    );
+  }
+
+  /** «Debe estar entre 2 y 20.000.» (o solo el mínimo o el máximo). */
+  function textoRango(): string {
+    if (min !== undefined && max !== undefined) {
+      return `Debe estar entre ${formatoCampo(min)} y ${formatoCampo(max)}.`;
+    }
+    if (min !== undefined) return `Debe ser mayor o igual que ${formatoCampo(min)}.`;
+    return `Debe ser menor o igual que ${formatoCampo(max ?? 0)}.`;
+  }
 
   function confirmar() {
     setEditando(false);
     const t = texto.trim();
+    if (t === formateado && t !== '') {
+      // Lo que el campo ya mostraba: sin cambios (aunque sea «2,125» o esté redondeado).
+      setError(null);
+      return;
+    }
     if (t === '') {
       if (permitirVacio) {
         setError(null);
@@ -168,15 +201,32 @@ export function CampoNumero({
       }
       return;
     }
-    if (esNumeroAmbiguo(t)) {
-      // «10,000»: en español es 10, pero en México o en inglés es 10.000. No se adivina.
-      const [entera = '', fraccion = ''] = t.replace(/[\s\u00a0\u202f]/g, '').split(',');
-      setError(
-        `«${t}» es ambiguo: ¿quisiste decir ${entera}.${fraccion} (con punto de miles) o ${entera},${fraccion.replace(/0+$/, '') || '0'} (con coma decimal)? Escríbelo sin ambigüedad: los miles con punto (10.000) y los decimales con coma (10,5).`,
-      );
-      return;
+    const lecturas = lecturasAmbiguas(t);
+    let n: number | null;
+    if (lecturas) {
+      // «10,000»: en español es 10, pero en México o en inglés es 10.000. No se adivina:
+      // si las dos lecturas caben en el campo, se pide aclararlo; si solo cabe una, es esa
+      // (salvo «x,000», abajo); si no cabe ninguna, el error de rango (de la lectura entera si
+      // el campo es entero).
+      const { miles, decimal, textoMiles, textoDecimal } = lecturas;
+      if (cabe(miles) && cabe(decimal)) {
+        setError(
+          `«${t}» es ambiguo: la coma puede separar miles o decimales. Escribe «${textoMiles}» si son miles o «${textoDecimal}» si es un decimal.`,
+        );
+        return;
+      }
+      if (!cabe(miles) && cabe(decimal) && Number.isInteger(decimal)) {
+        // «25,000» en un campo de 2 a 20.000: la coma decimal daría 25, pero tres ceros tras
+        // la coma son la forma de escribir miles (25.000). No se toma 25 en silencio (G113).
+        setError(
+          `«${t}» se lee como ${formatoCampo(miles)} (la coma separa los miles). ${textoRango()} Si quieres ${formatoCampo(decimal)}, escribe «${formatoCampo(decimal)}».`,
+        );
+        return;
+      }
+      n = cabe(miles) || (entero && !cabe(decimal)) ? miles : decimal;
+    } else {
+      n = parseNumero(t);
     }
-    const n = parseNumero(t);
     if (n === null) {
       setError('Escribe un número (puedes usar coma o punto decimal).');
       return;
@@ -186,13 +236,7 @@ export function CampoNumero({
       return;
     }
     if ((min !== undefined && n < min) || (max !== undefined && n > max)) {
-      setError(
-        min !== undefined && max !== undefined
-          ? `Debe estar entre ${formatNumber(min, { decimales: 6, minDecimales: 0 })} y ${formatNumber(max, { decimales: 6, minDecimales: 0 })}.`
-          : min !== undefined
-            ? `Debe ser mayor o igual que ${formatNumber(min, { decimales: 6, minDecimales: 0 })}.`
-            : `Debe ser menor o igual que ${formatNumber(max, { decimales: 6, minDecimales: 0 })}.`,
-      );
+      setError(textoRango());
       return;
     }
     setError(null);

@@ -73,13 +73,27 @@ function Pierna({
         />
       )}
       {!esNoEjecutable(meta) && ejecutable && (
-        <Boton
-          tamano="sm"
-          variante="peligro"
-          onClick={() => quitarSerie(pierna === 'a' ? 'execA' : 'execB')}
-        >
-          Quitar el ejecutable de {letra}
-        </Boton>
+        <div className="space-y-2" data-testid={`ejecutable-${pierna}`}>
+          {/* Aunque la serie sea ejecutable, operar otra cosa tiene riesgo de base (G117). */}
+          <Aviso
+            tono="advertencia"
+            titulo={`Pierna ${letra}: se analiza una serie y se opera otra`}
+          >
+            <p>
+              Se analiza <code className="font-mono">{meta.asset.symbol}</code> y se opera{' '}
+              <code className="font-mono">{ejecutable.asset.symbol}</code> (elegido por ti). La
+              señal sale de una serie y el PnL de otra: hay <strong>riesgo de base</strong>. Si
+              quieres operar {meta.asset.symbol}, quita el ejecutable.
+            </p>
+          </Aviso>
+          <Boton
+            tamano="sm"
+            variante="peligro"
+            onClick={() => quitarSerie(pierna === 'a' ? 'execA' : 'execB')}
+          >
+            Quitar el ejecutable de {letra}
+          </Boton>
+        </div>
       )}
       <div>
         <Boton tamano="sm" variante="sutil" onClick={() => quitarSerie(pierna)}>
@@ -222,7 +236,7 @@ export function ParActual({
       <ListaAvisos
         avisos={avisosCarga.filter((t) => t !== sintetico?.note)}
         tono="info"
-        titulo="Avisos de la última carga"
+        titulo="Avisos de la carga de las series"
       />
 
       {sintetico && hayAlgo && (

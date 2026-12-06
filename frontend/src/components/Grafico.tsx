@@ -3,13 +3,15 @@ import type { Config, Data, Layout, PlotMouseEvent, PlotlyHTMLElement } from 'pl
 
 import { cx } from '@/lib/cx';
 import {
-  abreviarEtiquetasPeriodo,
-  ANCHO_ETIQUETAS_CORTAS,
+  aplicarFormasEtiquetas,
   cargarPlotly,
   configBase,
   configSintetica,
+  etiquetasOcultas,
+  formasEtiquetasPeriodo,
   fusionarLayout,
   layoutBase,
+  type FormaEtiqueta,
 } from '@/lib/plotly';
 import { selectEsSintetico, useLab } from '@/store';
 
@@ -81,8 +83,8 @@ export function Grafico({
   const ref = useRef<HTMLDivElement>(null);
   const refClic = useRef(onClic);
   const [estado, setEstado] = useState<'cargando' | 'listo' | 'error'>('cargando');
-  /** Gráfico estrecho (móvil): las etiquetas de los segmentos se abrevian. */
-  const [estrecho, setEstrecho] = useState(false);
+  /** Ancho medido del gráfico (px; 0 sin medir): decide cómo caben las etiquetas de los segmentos. */
+  const [ancho, setAncho] = useState(0);
   /** Revisión de los datos: cambia en cada redibujado (ver el efecto de dibujo). */
   const revision = useRef(0);
   const hayDatos = datos.length > 0;
@@ -91,14 +93,27 @@ export function Grafico({
     refClic.current = onClic;
   }, [onClic]);
 
-  const layoutFinal = useMemo(() => {
-    const l = fusionarLayout(
-      layoutBase({ ejeFechas, tituloX, tituloY, sintetico: esSintetico }),
-      { height: alto },
-      layout,
-    );
-    return estrecho ? abreviarEtiquetasPeriodo(l) : l;
-  }, [ejeFechas, tituloX, tituloY, esSintetico, alto, layout, estrecho]);
+  const layoutCompleto = useMemo(
+    () =>
+      fusionarLayout(
+        layoutBase({ ejeFechas, tituloX, tituloY, sintetico: esSintetico }),
+        { height: alto },
+        layout,
+      ),
+    [ejeFechas, tituloX, tituloY, esSintetico, alto, layout],
+  );
+  // Etiquetas de los segmentos: abreviadas en un gráfico estrecho y ocultas si no caben en su
+  // segmento (G95 y G116). La clave es un texto para no redibujar en cada píxel de ancho.
+  const claveFormas = formasEtiquetasPeriodo(layoutCompleto, ancho).join(' ');
+  const layoutFinal = useMemo(
+    () =>
+      aplicarFormasEtiquetas(
+        layoutCompleto,
+        claveFormas ? (claveFormas.split(' ') as FormaEtiqueta[]) : [],
+      ),
+    [layoutCompleto, claveFormas],
+  );
+  const ocultas = useMemo(() => etiquetasOcultas(layoutFinal), [layoutFinal]);
   const configFinal = useMemo(() => configBase(config), [config]);
 
   // Dibuja o actualiza (Plotly.react solo cambia lo necesario).
@@ -144,7 +159,8 @@ export function Grafico({
     const div = ref.current;
     if (!div || typeof ResizeObserver === 'undefined') return;
     const observador = new ResizeObserver(() => {
-      setEstrecho(div.clientWidth > 0 && div.clientWidth < ANCHO_ETIQUETAS_CORTAS);
+      // Oculto (pestaña no visible) mide 0: se conserva el último ancho, sin redibujar.
+      if (div.clientWidth > 0) setAncho(div.clientWidth);
       if (div.dataset.clicRegistrado) {
         void cargarPlotly().then((Plotly) => Plotly.Plots.resize(div));
       }
@@ -208,6 +224,21 @@ export function Grafico({
           style={{ minHeight: Math.min(alto, 160) }}
         >
           {vacio}
+        </p>
+      )}
+      {hayDatos && ocultas.length > 0 && (
+        <p data-testid="etiquetas-ocultas" className="mt-1 text-xs text-tinta-suave">
+          {ocultas.length === 1 ? 'Franja sin rótulo' : 'Franjas sin rótulo'} por falta de espacio:{' '}
+          {ocultas.map((o, i) => (
+            <span key={`${o.texto}-${i}`} className="mr-2 inline-flex items-center gap-1">
+              <span
+                aria-hidden="true"
+                className="inline-block h-3 w-3 rounded-sm border border-borde"
+                style={{ backgroundColor: o.color }}
+              />
+              {o.texto}
+            </span>
+          ))}
         </p>
       )}
       {tabla && (

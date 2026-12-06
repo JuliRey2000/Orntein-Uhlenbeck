@@ -290,6 +290,7 @@ def test_correlations_with_split_reserve_the_test_period(client) -> None:
     assert out["nobs"][0][1] == n - 1 < full["nobs"][0][1]
     assert out["nobs"][0][2] < full["nobs"][0][2]  # también las series añadidas
     assert split["test_start"] in out["reserved_note"] and "reservado" in out["reserved_note"]
+    assert out["reserved_study"] is None  # el corte es el de la división, no el de un estudio
     # Sin periodo de prueba (80/20/0) no se recorta nada.
     r = client.post(
         "/api/correlations",
@@ -316,6 +317,18 @@ def test_correlations_never_show_the_reserved_test_of_a_study(client) -> None:
     assert out["shown_end"] < test_start
     assert out["normalized"]["dates"][-1] == out["shown_end"]
     assert "Mi estudio" in out["reserved_note"] and test_start in out["reserved_note"]
+    # Revisión de la fase 3 (ronda 3): la interfaz sombreaba y rotulaba la división pedida
+    # («Validación» hasta su final, «Prueba» desde su inicio) aunque el corte fuera el del
+    # estudio. Ahora la respuesta dice qué estudio corta, de qué par y desde cuándo (G115).
+    assert out["reserved_study"] == {
+        "id": study["id"],
+        "name": "Mi estudio",
+        "pair": ["PEP", "KO"],
+        "test_start": test_start,
+        "test_end": study["config"]["frozen_split"]["test_end"],
+    }
+    assert out["shown_end"] < out["split"]["validation_end"]
+    assert "(PEP y KO)" in out["reserved_note"]
     # Si la prueba reservada empieza antes que los datos, nada se puede mostrar: 400.
     late = {**body, "series": [{**_ref("KO"), "start": test_start}, _ref("PEP")]}
     r = client.post("/api/correlations", json=late)
@@ -324,6 +337,61 @@ def test_correlations_never_show_the_reserved_test_of_a_study(client) -> None:
     assert client.post(f"/api/studies/{study['id']}/test").status_code == 200
     out = strict_json(client.post("/api/correlations", json=body))
     assert out["shown_end"] == out["split"]["validation_end"] > test_start
+    assert out["reserved_study"] is None
+
+
+def test_correlations_without_split_never_show_the_reserved_test_of_a_study(client) -> None:
+    """Revisión de la fase 3 (ronda 2): sin ``split`` (el ejemplo pedagógico de la pestaña 2)
+    la API devolvía todo el periodo de prueba de un estudio pendiente del par. La reserva de
+    los estudios se aplica siempre, con las series en cualquier orden (G107)."""
+    body = {"series": [_ref("KO"), _ref("PEP")], "window": 63}
+    full = strict_json(client.post("/api/correlations", json=body))
+    assert full["shown_end"] is None and full["reserved_note"] is None
+    r = client.post("/api/studies", json={"config": pair_config(), "name": "Pendiente"})
+    assert r.status_code == 201, r.text
+    study = r.json()["study"]
+    test_start = study["config"]["frozen_split"]["test_start"]
+    for series in (body["series"], body["series"][::-1]):
+        out = strict_json(client.post("/api/correlations", json={**body, "series": series}))
+        assert out["split"] is None
+        assert out["shown_end"] is not None and out["shown_end"] < test_start
+        for dates in (out["normalized"]["dates"], out["rolling"]["dates"], out["returns"]["dates"]):
+            assert dates[-1] == out["shown_end"]
+        assert out["nobs"][0][1] < full["nobs"][0][1]
+        assert "Pendiente" in out["reserved_note"] and test_start in out["reserved_note"]
+    # Ejecutada la prueba del estudio, sin ``split`` vuelve a verse todo (F25).
+    assert client.post(f"/api/studies/{study['id']}/test").status_code == 200
+    out = strict_json(client.post("/api/correlations", json=body))
+    assert out["shown_end"] is None and out["reserved_note"] is None
+    assert out["nobs"] == full["nobs"]
+
+
+def test_correlations_reserve_the_test_of_a_study_of_any_pair_of_series(client) -> None:
+    """Las series añadidas también forman pares (matriz, correlación móvil y rendimientos del par
+    elegido): la prueba pendiente de un estudio de C/D tampoco se muestra (G107)."""
+    r = client.post("/api/studies", json={"config": pair_config("XOM", "CVX"), "name": "C y D"})
+    assert r.status_code == 201, r.text
+    test_start = r.json()["study"]["config"]["frozen_split"]["test_start"]
+    body = {"series": [_ref("KO"), _ref("PEP"), _ref("CVX"), _ref("XOM")], "pair": [2, 3]}
+    for split in (None, {"train": 0.9, "validation": 0.05, "test": 0.05}):
+        out = strict_json(client.post("/api/correlations", json={**body, "split": split}))
+        assert out["shown_end"] < test_start
+        assert out["rolling"]["dates"][-1] <= out["shown_end"]
+        assert out["returns"]["dates"][-1] == out["shown_end"]
+        assert out["nobs"][2][3] < 1499 and out["nobs"][0][1] < 1499
+        assert "C y D" in out["reserved_note"]
+        # El par del estudio no es el elegido: la respuesta lo nombra (G115).
+        assert out["reserved_study"]["pair"] == ["CVX", "XOM"]
+        assert out["reserved_study"]["test_start"] == test_start
+        assert "(CVX y XOM)" in out["reserved_note"]
+    # Si la prueba reservada empieza antes que las fechas comunes de ese par: 400, como el
+    # análisis (nada de ese par se podría mostrar).
+    late = {**body, "series": [*body["series"][:3], {**_ref("XOM"), "start": test_start}]}
+    r = client.post("/api/correlations", json=late)
+    assert r.status_code == 400 and r.json()["error"]["code"] == "PERIODO_DE_PRUEBA_RESERVADO"
+    # Sin ese par en la petición, nada que reservar.
+    out = strict_json(client.post("/api/correlations", json={"series": body["series"][:3]}))
+    assert out["shown_end"] is None and out["reserved_note"] is None
 
 
 def test_correlations_rejects_bad_pair_index(client) -> None:

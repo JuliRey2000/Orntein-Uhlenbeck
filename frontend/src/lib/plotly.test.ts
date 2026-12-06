@@ -2,7 +2,9 @@
 import plotlyMinificado from 'plotly.js-dist-min/plotly.min.js?raw';
 
 import {
-  abreviarEtiquetasPeriodo,
+  ajustarEtiquetasPeriodo,
+  etiquetasOcultas,
+  formasEtiquetasPeriodo,
   COLORES,
   COLORES_SERIES,
   configBase,
@@ -107,9 +109,10 @@ describe('ayudas de Plotly', () => {
     ]);
     expect(segmentosMuestra(null)).toEqual({ shapes: [], annotations: [] });
     // En un gráfico estrecho se abrevian (el texto completo queda al pasar el cursor).
-    const corto = abreviarEtiquetasPeriodo({
-      annotations: [...s.annotations, { text: 'μ (referencia estadística del modelo)' }],
-    });
+    const corto = ajustarEtiquetasPeriodo(
+      { annotations: [...s.annotations, { text: 'μ (referencia estadística del modelo)' }] },
+      390,
+    );
     expect(corto.annotations?.map((a) => a.text)).toEqual([
       'Form.',
       'Valid.',
@@ -117,6 +120,93 @@ describe('ayudas de Plotly', () => {
       'μ (referencia estadística del modelo)',
     ]);
     expect(corto.annotations?.[2]?.hovertext).toBe('Prueba (reservada)');
+  });
+
+  it('segmentosMuestra con el corte de un estudio: nada de validación sin datos (G115)', () => {
+    // Revisión de la fase 3 (ronda 3): con la prueba pendiente de un estudio que empieza
+    // antes que la de la división, se sombreaba como «Validación» un tramo sin datos y la
+    // prueba reservada empezaba en la fecha de la división.
+    const split = {
+      train_start: '2018-01-01',
+      train_end: '2021-06-11',
+      validation_start: '2021-06-14',
+      validation_end: '2022-08-05',
+      test_start: '2022-08-08',
+      test_end: '2023-09-29',
+    };
+    const corte = { ultimo: '2022-01-07', inicio: '2022-01-10', fin: '2023-09-29' };
+    const s = segmentosMuestra(split, null, corte);
+    expect(s.shapes.map((f) => [String(f.x0), String(f.x1)])).toEqual([
+      ['2018-01-01', '2021-06-11'],
+      ['2021-06-14', '2022-01-07'],
+      ['2022-01-10', '2023-09-29'],
+    ]);
+    expect(s.annotations.map((a) => [a.text, String(a.x)])).toEqual([
+      ['Formación', '2018-01-01'],
+      ['Validación', '2021-06-14'],
+      ['Prueba (reservada)', '2022-01-10'],
+    ]);
+    expect(s.xaxis?.range).toEqual(['2018-01-01', '2023-09-29']);
+    // Si la prueba del estudio empieza dentro de la formación, no hay validación que sombrear;
+    // si termina antes que la de la división, la reserva llega hasta el final de esta.
+    const temprano = segmentosMuestra(split, null, {
+      ultimo: '2020-01-03',
+      inicio: '2020-01-06',
+      fin: '2021-01-29',
+    });
+    expect(temprano.shapes.map((f) => [String(f.x0), String(f.x1)])).toEqual([
+      ['2018-01-01', '2020-01-03'],
+      ['2020-01-06', '2023-09-29'],
+    ]);
+    expect(temprano.annotations.map((a) => a.text)).toEqual(['Formación', 'Prueba (reservada)']);
+    // Sin división (API llamada sin «split»), solo la prueba reservada del estudio.
+    const sinDivision = segmentosMuestra(null, '2018-01-01', corte);
+    expect(sinDivision.annotations.map((a) => a.text)).toEqual(['Prueba (reservada)']);
+    expect(sinDivision.xaxis?.range).toEqual(['2018-01-01', '2023-09-29']);
+  });
+
+  it('una etiqueta que no cabe en su segmento se abrevia o se oculta, nunca pisa la siguiente (G116)', () => {
+    // Revisión de la fase 3 (ronda 4): con el corte de un estudio 50/20/30 pendiente, la
+    // validación sombreada dura unos 7 meses; a 390 px «Valid.» era más ancha que su franja y
+    // se leía «ValidPrueba».
+    const split = {
+      train_start: '2018-01-01',
+      train_end: '2021-06-11',
+      validation_start: '2021-06-14',
+      validation_end: '2022-08-05',
+      test_start: '2022-08-08',
+      test_end: '2023-09-29',
+    };
+    const corte = { ultimo: '2022-01-07', inicio: '2022-01-10', fin: '2023-09-29' };
+    const margin = { l: 56, r: 16 };
+    const conCorte = { ...segmentosMuestra(split, null, corte), margin };
+    // 330 px: el ancho del gráfico en un teléfono de 390 px.
+    expect(formasEtiquetasPeriodo(conCorte, 330)).toEqual(['corta', 'oculta', 'corta']);
+    const ajustado = ajustarEtiquetasPeriodo(conCorte, 330);
+    expect(ajustado.annotations?.map((a) => [a.text, a.visible])).toEqual([
+      ['Form.', undefined],
+      ['Validación', false],
+      ['Prueba', undefined],
+    ]);
+    expect(etiquetasOcultas(ajustado)).toEqual([
+      { texto: 'Validación', color: COLORES.validacion },
+    ]);
+    // Con más ancho cabe abreviada y, en escritorio, completa.
+    expect(formasEtiquetasPeriodo(conCorte, 560)).toEqual(['corta', 'corta', 'corta']);
+    expect(formasEtiquetasPeriodo(conCorte, 1100)).toEqual(['completa', 'completa', 'completa']);
+    // A 700 px (≥ 640) la completa no cabe en ~59 px de franja: se abrevia, no se oculta.
+    expect(formasEtiquetasPeriodo(conCorte, 700)).toEqual(['completa', 'corta', 'completa']);
+    // Sin el corte del estudio (validación de 14 meses) «Valid.» cabe también a 330 px.
+    const sinCorte = { ...segmentosMuestra(split), margin };
+    expect(formasEtiquetasPeriodo(sinCorte, 330)).toEqual(['corta', 'corta', 'corta']);
+    expect(etiquetasOcultas(ajustarEtiquetasPeriodo(sinCorte, 330))).toEqual([]);
+    // Sin medir el ancho (0) o sin rango de fechas, no se oculta nada.
+    expect(formasEtiquetasPeriodo(conCorte, 0)).toEqual(['completa', 'completa', 'completa']);
+    expect(formasEtiquetasPeriodo({ ...conCorte, xaxis: {} }, 330)).toEqual([
+      'corta',
+      'corta',
+      'corta',
+    ]);
   });
 
   it('el locale «es» traduce los textos de la barra de la versión INSTALADA de Plotly', () => {

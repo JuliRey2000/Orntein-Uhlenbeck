@@ -67,8 +67,13 @@ Ornstein–Uhlenbeck porque así se generó (λ verdadera = 0,1 por día).
 **Mira:** los mapas de calor de Pearson y Spearman de los **rendimientos** (no de los
 precios) y el número de observaciones con el que se calcula cada correlación. Se
 calculan solo con la formación y la validación: el periodo de prueba aparece
-sombreado y sin datos, porque está reservado (solo se abre desde un estudio). En
-este par, la correlación de Pearson de los rendimientos es de unos 0,70; en las
+sombreado y sin datos, porque está reservado (solo se abre desde un estudio). Si un
+estudio que todavía no ejecutó su prueba la tiene antes (del par o de una serie que
+añadas a la matriz), todo termina antes de ella: la nota de arriba dice qué estudio es y
+los rótulos dicen «hasta el AAAA-MM-DD». El ejemplo pedagógico de la pestaña sigue la
+misma regla; si ese estudio reserva fechas que el análisis del ejemplo necesitaría, esa
+columna muestra solo la correlación (recortada y con la prueba sombreada) y explica por qué
+no hay cointegración ni OU: prueba con otra semilla o ejecuta la prueba del estudio. En este par, la correlación de Pearson de los rendimientos es de unos 0,70; en las
 ventanas móviles oscila alrededor de ese valor.
 
 **No concluyas:** que una correlación alta implica que dos precios vuelven a una

@@ -193,6 +193,25 @@ describe('Universo y datos', () => {
     });
   });
 
+  it('una serie ejecutable operada con otro instrumento avisa del riesgo de base (G117)', () => {
+    // Revisión de la fase 3 (ronda 4): con un ejecutable en una pierna que ya era ejecutable
+    // solo quedaba «proxy elegido», sin el aviso del riesgo de base.
+    const spy = meta('SPY', { asset_class: 'etf' });
+    fijarPar(meta('OTRAACCION'), meta('GLD', { asset_class: 'etf' }));
+    labStore.setState((s) => ({
+      par: { ...s.par, execA: ref(spy) },
+      series: { ...s.series, execA: spy },
+    }));
+    render(<Universo />);
+    const pierna = screen.getByTestId('ejecutable-a');
+    expect(pierna).toHaveTextContent('Pierna A: se analiza una serie y se opera otra');
+    expect(pierna).toHaveTextContent(
+      'Se analiza OTRAACCION y se opera SPY (elegido por ti). La señal sale de una serie y el PnL de otra: hay riesgo de base.',
+    );
+    expect(within(pierna).getByRole('button', { name: 'Quitar el ejecutable de A' })).toBeVisible();
+    expect(screen.queryByTestId('ejecutable-b')).not.toBeInTheDocument();
+  });
+
   it('valida el par una vez y muestra el bloqueo con «⛔ Datos insuficientes»', () => {
     const a = meta('KO');
     const b = meta('SAN.MC', { currency: 'EUR' });

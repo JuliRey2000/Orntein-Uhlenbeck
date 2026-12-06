@@ -91,7 +91,7 @@ lo regenera y una prueba comprueba que está al día).
 | GET | `/data/cache?provider=&symbol=` | → `SeriesMeta[]` de la caché (nunca descarga) |
 | GET | `/data/series?snapshot_id=&start=&end=` | → `SeriesDataOut` {meta, close} (solo caché; nunca rellena fechas) |
 | POST | `/data/validate` | `{a, b: SeriesQueryIn, spread_type, min_train_obs, train_fraction}` → `ValidationOut` (`ValidationReport` + series) |
-| POST | `/correlations` | `{series (2..30), window, pair}` → `CorrelationOut` (Pearson/Spearman + n, base 100, correlación móvil, rendimientos), calculado solo con formación + validación: la prueba queda reservada (`split`, `shown_end`, `reserved_note`; decisión G91) |
+| POST | `/correlations` | `{series (2..30), window, pair}` → `CorrelationOut` (Pearson/Spearman + n, base 100, correlación móvil, rendimientos), calculado solo con formación + validación: la prueba queda reservada (`split`, `shown_end`, `reserved_note`; decisión G91). Con o sin `split`, nunca muestra la prueba de un estudio pendiente de **ningún** par de las series pedidas (G107); si ese corte lo impone un estudio, `reserved_study` dice cuál, de qué par y desde cuándo, y la interfaz sombrea la prueba desde ahí (G115) |
 | POST | `/pairs/analyze` | `RunConfig` → `AnalysisOut` {config fijado, analysis: `PairAnalysisOut`} |
 | POST | `/ou/simulate` | λ, μ, σ, X₀, horizonte (≤ 2.520), trayectorias (≤ 500), semilla, paths_returned → `SimulationOut` |
 | POST | `/backtest` | `RunConfig` → `BacktestOut` (segmentos formación y validación; nunca la prueba) |
@@ -150,6 +150,7 @@ frontend/src/
 ├── app/               # cabecera (par, estado, SINTÉTICO, salud de la API), barra de pestañas (#hash)
 ├── api/               # cliente tipado, ApiError en español, trabajos, descargas, include_test bloqueado
 ├── store/             # un único store Zustand: par → análisis → estrategia → backtest → estudios
+│                      # (forma.ts comprueba la forma de cada respuesta antes de guardarla)
 ├── lib/               # formato es-ES (10.000 · 4.214 · 0,05), estados del par, Plotly, pestañas
 ├── components/        # AvisoEducativo, EtiquetaSintetico, EstadoPar, PanelDescarte, FichaSerie,
 │                      # Grafico, TablaDatos, Formula, InfoTooltip, DialogoConfirmacion, IndiceSecciones,
@@ -167,7 +168,16 @@ la estrategia o los costes borra el backtest y marca el análisis como desactual
 Cada operación tiene su `AbortController` y un número de generación: una respuesta que
 llega después de un cambio que la invalida se descarta. La exportación usa siempre el
 `RunConfig` fijado del último análisis o backtest vigente. Cargar un par (de la caché,
-sintético o CSV) cancela cualquier otra carga pendiente (G98). Si la API cae, la cabecera
+sintético o CSV) cancela las cargas pendientes de los mismos huecos del par y lo avisa con
+la elección que la sustituyó y lo que no se cargó: «Cargar solo A» no cancela un CSV para
+B, pero cargar las dos series sí (G98, G109, G112). Cambiar A o B por otro activo quita
+el ejecutable elegido para la anterior y lo avisa (G117), y los avisos de cada carga quedan
+ligados a sus huecos: se ven mientras sus series sigan en el par (G118). Antes de guardar una respuesta, el
+store comprueba lo mínimo de su forma; si no la reconoce, la operación falla con
+`RESPUESTA_INESPERADA` y no cambia nada (G110). Cada pestaña, la cabecera y el panel
+lateral tienen su límite de errores: el de la cabecera y el del panel borran el análisis
+y el backtest al reintentar, y el de toda la App vacía el laboratorio (G102, G110, G114);
+describen el fallo en español y, tras reintentar, devuelven el foco a `#contenido` (G120). Si la API cae, la cabecera
 lo muestra y la salud se vuelve a consultar cada 15 s hasta que responde; entonces se
 repiten las cargas iniciales que fallaron (G99). Las pestañas ya visitadas siguen montadas
 pero no se vuelven a dibujar al cambiar de pestaña (G97). El estado no se persiste en el
@@ -195,7 +205,9 @@ hash de `/assets/` y nunca `index.html`, admite cuerpos de `MRLAB_MAX_UPLOAD_MB`
 (el error de tamaño lo da la API) y responde con JSON en español si la API no está
 disponible. El nombre del servicio de la API se resuelve en cada petición con el DNS del
 contenedor (`resolver` + `proxy_pass` con variable), así que nginx arranca aunque la API
-aún no exista y sigue sus reinicios (G105). La aplicación lleva una CSP propia (solo el
+aún no exista y sigue sus reinicios (G105); un nombre que solo está en `/etc/hosts`
+(`extra_hosts`, `localhost`) se sustituye al arrancar por su IP, porque ese DNS no lee el
+archivo (G111). La aplicación lleva una CSP propia (solo el
 propio origen; `blob:` para el informe y las imágenes), la misma en nginx y en
 `vite preview` (G104). `docker compose up --build` deja la aplicación en
 `http://localhost:8080`.
