@@ -6,10 +6,14 @@
  * costes (con validación y ayuda). Los cambios se guardan en el estado común y se usan en
  * el próximo backtest («6. Backtest y riesgo»). Si el OU no es válido, la estrategia está
  * bloqueada; si el par no es ✅, cualquier resultado es solo ilustrativo.
+ *
+ * Fase 4: la recalibración de β (en los parámetros) y el ajuste de umbrales con una rejilla
+ * evaluada solo en la validación (`AjusteUmbrales`, sección «estrategia-ajuste»).
  */
 import { Boton, IndiceSecciones, Seccion, type EntradaIndice } from '@/components';
 import { irAPestana } from '@/lib/pestanas';
 
+import { AjusteUmbrales } from './AjusteUmbrales';
 import { Dimensionamiento } from './Dimensionamiento';
 import { EstadoEstrategia } from './EstadoEstrategia';
 import { FormularioCostes, FormularioEstrategia } from './FormularioParametros';
@@ -22,8 +26,9 @@ const ENTRADAS: readonly EntradaIndice[] = [
   { id: 'estrategia-parametros', texto: '2. Parámetros' },
   { id: 'estrategia-costes', texto: '3. Costes' },
   { id: 'estrategia-umbrales', texto: '4. z-score y umbrales' },
-  { id: 'estrategia-dimensionamiento', texto: '5. Tamaño de las piernas' },
-  { id: 'estrategia-estados', texto: '6. Estados, β negativo y cortos' },
+  { id: 'estrategia-ajuste', texto: '5. Ajuste de umbrales (validación)' },
+  { id: 'estrategia-dimensionamiento', texto: '6. Tamaño de las piernas' },
+  { id: 'estrategia-estados', texto: '7. Estados, β negativo y cortos' },
 ];
 
 export default function Estrategia() {
@@ -75,6 +80,14 @@ export default function Estrategia() {
         descripcion="El z-score del modelo (μ y σ_eq estimados solo con la formación) con las líneas de entrada, salida y stop que elegiste. Sirve para ver cuántas veces cruza los umbrales, no para elegirlos mirando el resultado."
       >
         <GraficoUmbrales />
+      </Seccion>
+
+      <Seccion
+        id="estrategia-ajuste"
+        titulo="Ajuste de umbrales con la validación"
+        descripcion="Una rejilla de combinaciones de entrada, salida y stop simuladas solo en la validación. Elegir la de mayor Sharpe sobreajusta a la validación: nunca se aplica sola y, si la usas, queda registrada su procedencia."
+      >
+        <AjusteUmbrales />
       </Seccion>
 
       <Seccion

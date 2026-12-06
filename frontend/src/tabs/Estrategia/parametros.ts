@@ -165,6 +165,87 @@ export const CAMPO_VENTANA_MOVIL: DefinicionCampo<ClaveNumEstrategia> = {
   entero: true,
 };
 
+// ------------------------------------------------------------ recalibración de β (fase 4)
+
+/**
+ * Cotas de la ventana de la recalibración de β (sección C.1; backend
+ * `MIN_RECALIBRATION_WINDOW` y `MAX_RECALIBRATION_WINDOW` de strategy/params.py).
+ */
+export const MIN_VENTANA_RECALIBRACION = 60;
+export const MAX_VENTANA_RECALIBRACION = 2520;
+
+/**
+ * Ventana mínima con `maxlag` rezagos del análisis: max(60, 2·(rezagos + 2) + 31), la misma
+ * regla que `min_recalibration_window` del backend (la MCO de cada tramo estima α y β y el ADF
+ * del residuo usa hasta `maxlag` rezagos). Con los 12 rezagos por defecto, 60.
+ */
+export function ventanaMinimaRecalibracion(maxlag: number): number {
+  return Math.max(MIN_VENTANA_RECALIBRACION, 2 * (maxlag + 2) + 31);
+}
+
+/** Campos de `strategy.beta_recalibration`. */
+export type ClaveRecalibracion = 'window' | 'every';
+
+/**
+ * Campos de la recalibración de β (`CAMPOS_BETA_RECALIBRADO`, F.1) con sus cotas, que
+ * dependen de los rezagos del análisis (ventana mínima) y de la ventana elegida («cada» como
+ * mucho la ventana).
+ */
+export function camposBetaRecalibrado(
+  maxlag: number,
+  ventana: number,
+): DefinicionCampo<ClaveRecalibracion>[] {
+  return [
+    {
+      clave: 'window',
+      etiqueta: 'Ventana de estimación',
+      unidad: 'observaciones',
+      ayuda:
+        'Observaciones de cada estimación de α, β y del OU del tramo (solo datos ya conocidos). Por defecto 252, un año de negociación.',
+      min: ventanaMinimaRecalibracion(maxlag),
+      max: MAX_VENTANA_RECALIBRACION,
+      entero: true,
+    },
+    {
+      clave: 'every',
+      etiqueta: 'Recalibrar cada',
+      unidad: 'observaciones',
+      ayuda:
+        'Cada cuántas observaciones se vuelve a estimar β. Por defecto 21, un mes de negociación; como mucho, la ventana.',
+      min: 1,
+      max: Math.min(Math.max(ventana, 1), MAX_VENTANA_RECALIBRACION),
+      entero: true,
+    },
+  ];
+}
+
+/**
+ * Valida una recalibración completa con las reglas de la API (`BetaRecalibration` y la
+ * comprobación de `RunConfig` con los rezagos): ventana entera entre el mínimo de `maxlag` y
+ * 2.520, y «cada» entero entre 1 y la ventana. Devuelve el error en español o null.
+ */
+export function errorRecalibracion(
+  recal: { window: number; every: number },
+  maxlag: number,
+): string | null {
+  const minimo = ventanaMinimaRecalibracion(maxlag);
+  const { window, every } = recal;
+  if (!Number.isInteger(window) || window < minimo || window > MAX_VENTANA_RECALIBRACION) {
+    return (
+      `La ventana de estimación debe ser un entero entre ${n(minimo)} y ` +
+      `${n(MAX_VENTANA_RECALIBRACION)} observaciones con ${n(maxlag)} rezagos máximos ` +
+      `(max(60, 2·(rezagos + 2) + 31)); quedaría en ${n(window)}.`
+    );
+  }
+  if (!Number.isInteger(every) || every < 1 || every > window) {
+    return (
+      `«Recalibrar cada» debe ser un entero entre 1 y la ventana (${n(window)}); quedaría en ` +
+      `${n(every)}.`
+    );
+  }
+  return null;
+}
+
 export const CAMPOS_COSTES: DefinicionCampo<ClaveNumCostes>[] = [
   {
     clave: 'commission_bps',
