@@ -596,7 +596,9 @@ function Resultados({
 
 export function Explorador() {
   const completo = useLab(selectParCompleto);
-  const { a, b } = useLab(useShallow((s) => ({ a: s.par.a, b: s.par.b })));
+  const { a, b, execA, execB } = useLab(
+    useShallow((s) => ({ a: s.par.a, b: s.par.b, execA: s.par.execA, execB: s.par.execB })),
+  );
   const [ventana, setVentana] = useState(VENTANA_POR_DEFECTO);
   const [extras, setExtras] = useState<SeriesMetaOut[]>([]);
   const [parElegido, setParElegido] = useState<[number, number]>([0, 1]);
@@ -606,7 +608,8 @@ export function Explorador() {
   const [pi, pj] = parElegido;
   const par: [number, number] = pi < total && pj < total && pi !== pj ? parElegido : [0, 1];
 
-  // La división del análisis: la API corta todo al final de la validación (G91).
+  // La división del análisis: la API corta todo al final de la validación (G91). Con los
+  // ejecutables del par, sobre las mismas fechas que el análisis (G121).
   const { analysis } = useConfigEfectiva();
   const { train, validation, test } = analysis.split;
   const peticion: CorrelationRequest | null =
@@ -616,6 +619,8 @@ export function Explorador() {
           window: ventana,
           pair: par,
           split: { train, validation, test },
+          exec_a: execA ? consultaSerie(execA) : null,
+          exec_b: execB ? consultaSerie(execB) : null,
         }
       : null;
   const { datos, anteriores, cargando, error, reintentar } = useConsulta(

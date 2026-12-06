@@ -80,6 +80,26 @@ describe('App: límite de errores por pestaña (G102)', () => {
   });
 });
 
+describe('App: foco del teclado al reintentar (G122)', () => {
+  it('si el reintento de una pestaña vuelve a fallar, el foco queda en el nuevo «Volver a intentarlo»', async () => {
+    // Revisión de la fase 3 (ronda 4): con un fallo que se repite, el foco caía en <body>
+    // tras pulsar Enter en «Volver a intentarlo» (WCAG 2.4.3).
+    const usuario = userEvent.setup();
+    render(<App />);
+    const panel = screen.getByTestId('panel-cointegracion');
+    within(panel).getByRole('button', { name: 'Volver a intentarlo' }).focus();
+    await usuario.keyboard('{Enter}');
+    const boton = within(panel).getByRole('button', { name: 'Volver a intentarlo' });
+    expect(within(panel).getByTestId('error-pestana')).toBeInTheDocument();
+    expect(document.activeElement).toBe(boton);
+    // Y si el siguiente reintento sale bien, el foco no se pierde (G120).
+    fallo.activo = false;
+    await usuario.keyboard('{Enter}');
+    expect(within(panel).getByTestId('contenido-cointegracion')).toBeVisible();
+    expect(document.activeElement).not.toBe(document.body);
+  });
+});
+
 describe('App: límites de la cabecera y del panel lateral (G110)', () => {
   it('un análisis con una forma inesperada no tapa el aviso ni las pestañas', async () => {
     // Revisión de la fase 3 (ronda 2): con /api/pairs/analyze respondiendo «{}», la cabecera

@@ -3354,3 +3354,44 @@ pestañas.
   el teclado, tras reintentar en el panel lateral, el foco caía en `<body>` (WCAG 2.4.3, lo
   que G101 quería evitar).
 - **Fecha:** 2026-12-05
+
+### G121 — La pestaña 2 divide las mismas fechas que el análisis, también con ejecutables (complementa G91, G107 y G115)
+- **Decisión:** `POST /api/correlations` acepta `exec_a` y `exec_b` (los ejecutables del par,
+  los mismos que en `/api/pairs/analyze`). No entran en la matriz: con `split`, la división se
+  calcula sobre las fechas comunes de A, B y esos ejecutables, limpios igual que en el
+  análisis (`clean_series`), y todo se corta al final de esa validación. El explorador de la
+  pestaña 2 los envía siempre que el par los tenga.
+- **Alternativas:** Que la interfaz recortara a `chart_end` del análisis (las cifras de la
+  API, ρ, n y la matriz, seguirían incluyendo la prueba); enviar la fecha de corte desde el
+  cliente (dos fuentes de verdad para la misma división); incluir los ejecutables en la matriz
+  (no se pidieron).
+- **Justificación:** Revisión de la fase 3 (ronda 4): con un ejecutable (proxy) de menos
+  historia que A y B, `/pairs/analyze` dividía las fechas comunes de A, B y el ejecutable,
+  pero `/correlations` solo las de A y B. Los 240 días de la prueba del análisis entraban en
+  ρ, n y la matriz de la pestaña 2, y la nota y el sombreado daban otra prueba distinta de la
+  de las pestañas 3 a 6 (fuga del periodo de prueba, §17).
+- **Fecha:** 2026-12-06
+
+### G122 — Cierre de la revisión de la fase 3: avisos por serie, cargas de ejecutable, etiquetas medidas y foco (complementa G116, G117, G118 y G120)
+- **Decisión:**
+  1. «Cargar A y B» reparte sus avisos como sus errores: el que nombra «A» (y no «B») va con
+     el hueco A, el que nombra «B» con el B, y solo los demás (p. ej. la fecha de fin
+     posterior a hoy) con los dos. Al sustituir A desaparece el aviso de la A anterior.
+  2. Cargar o subir una nueva A (o B) que cambia de activo cancela, con aviso, la carga en
+     curso de su ejecutable (`cambiarPar` recibe los huecos de `sustituirSerie`, como
+     `usarSerie` y `quitarSerie`). El resultado ya no depende de qué carga termina antes.
+  3. Las etiquetas de las franjas se miden con su fuente (canvas `measureText`, la misma
+     familia que dibuja Plotly). Solo sin canvas (jsdom) se estiman por lo alto (6,5 px por
+     carácter).
+  4. Si «Volver a intentarlo» vuelve a fallar, el foco pasa al primer botón del nuevo
+     mensaje; si sale bien, sigue G120.
+- **Alternativas:** Que la API devolviera los avisos por serie (cambio de contrato para un
+  caso que el texto de los avisos ya resuelve: siempre nombran la serie entre «»); calibrar
+  la estimación a ~5 px por carácter (falla con letras anchas como «M» o «W»); dejar el foco
+  en `<body>` tras un fallo repetido.
+- **Justificación:** Revisión de la fase 3 (ronda 4): tras sustituir A seguía el aviso
+  «SINT-…-A es una serie SINTÉTICA»; el ejecutable elegido con la A anterior en pantalla se
+  quedaba en la nueva A según el orden de las respuestas; a 360 px, con la división por
+  defecto, «Valid.» (28,5 px reales) se ocultaba en una franja de 43 px; y con un fallo que se
+  repite el teclado perdía su posición (WCAG 2.4.3).
+- **Fecha:** 2026-12-06

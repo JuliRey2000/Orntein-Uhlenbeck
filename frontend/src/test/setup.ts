@@ -20,6 +20,12 @@ if (typeof HTMLDialogElement !== 'undefined') {
     };
   }
 }
+// Sin el paquete «canvas», jsdom avisa por consola al pedir un contexto 2D: se devuelve null
+// sin aviso, como un navegador sin canvas (las etiquetas de los gráficos se estiman; G122).
+if (typeof HTMLCanvasElement !== 'undefined') {
+  HTMLCanvasElement.prototype.getContext = (() =>
+    null) as typeof HTMLCanvasElement.prototype.getContext;
+}
 if (typeof Element !== 'undefined' && typeof Element.prototype.scrollIntoView !== 'function') {
   Element.prototype.scrollIntoView = function scrollIntoView() {};
 }

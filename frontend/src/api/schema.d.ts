@@ -1745,8 +1745,12 @@ export interface components {
              * @description Índices (desde 0) de las dos series para la correlación móvil, los rendimientos y la dispersión. Por defecto [0, 1].
              */
             pair?: number[] | null;
-            /** @description Proporciones de la división del análisis (formación, validación y prueba). Si se dan, la división se calcula sobre las fechas comunes de las dos primeras series (A y B, como en /api/pairs/analyze) y todas las series se cortan al final de la validación: el periodo de prueba queda reservado. La interfaz siempre lo envía. Con o sin él, la prueba aún no ejecutada de un estudio de cualquier par de las series pedidas nunca se muestra: todo termina antes de ella. */
+            /** @description Proporciones de la división del análisis (formación, validación y prueba). Si se dan, la división se calcula sobre las fechas comunes de las dos primeras series (A y B) y de sus ejecutables, si se dan (``exec_a`` y ``exec_b``), como en /api/pairs/analyze, y todas las series se cortan al final de la validación: el periodo de prueba queda reservado. La interfaz siempre lo envía. Con o sin él, la prueba aún no ejecutada de un estudio de cualquier par de las series pedidas nunca se muestra: todo termina antes de ella. */
             split?: components["schemas"]["SplitConfigIn"] | null;
+            /** @description Instrumento ejecutable (proxy) de la primera serie (A), el mismo que en /api/pairs/analyze. No entra en la matriz: solo sirve para que la división y el periodo de prueba reservado coincidan con los del análisis, que solo usa las fechas en que también cotiza el ejecutable (G121). */
+            exec_a?: components["schemas"]["SeriesQueryIn"] | null;
+            /** @description Instrumento ejecutable (proxy) de la segunda serie (B); ver exec_a. */
+            exec_b?: components["schemas"]["SeriesQueryIn"] | null;
         };
         /**
          * CostParams

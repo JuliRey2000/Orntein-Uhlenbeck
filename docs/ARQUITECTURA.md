@@ -91,7 +91,7 @@ lo regenera y una prueba comprueba que está al día).
 | GET | `/data/cache?provider=&symbol=` | → `SeriesMeta[]` de la caché (nunca descarga) |
 | GET | `/data/series?snapshot_id=&start=&end=` | → `SeriesDataOut` {meta, close} (solo caché; nunca rellena fechas) |
 | POST | `/data/validate` | `{a, b: SeriesQueryIn, spread_type, min_train_obs, train_fraction}` → `ValidationOut` (`ValidationReport` + series) |
-| POST | `/correlations` | `{series (2..30), window, pair}` → `CorrelationOut` (Pearson/Spearman + n, base 100, correlación móvil, rendimientos), calculado solo con formación + validación: la prueba queda reservada (`split`, `shown_end`, `reserved_note`; decisión G91). Con o sin `split`, nunca muestra la prueba de un estudio pendiente de **ningún** par de las series pedidas (G107); si ese corte lo impone un estudio, `reserved_study` dice cuál, de qué par y desde cuándo, y la interfaz sombrea la prueba desde ahí (G115) |
+| POST | `/correlations` | `{series (2..30), window, pair}` → `CorrelationOut` (Pearson/Spearman + n, base 100, correlación móvil, rendimientos), calculado solo con formación + validación: la prueba queda reservada (`split`, `shown_end`, `reserved_note`; decisión G91). Con `exec_a`/`exec_b` la división usa las mismas fechas que el análisis (A, B y sus ejecutables; G121). Con o sin `split`, nunca muestra la prueba de un estudio pendiente de **ningún** par de las series pedidas (G107); si ese corte lo impone un estudio, `reserved_study` dice cuál, de qué par y desde cuándo, y la interfaz sombrea la prueba desde ahí (G115) |
 | POST | `/pairs/analyze` | `RunConfig` → `AnalysisOut` {config fijado, analysis: `PairAnalysisOut`} |
 | POST | `/ou/simulate` | λ, μ, σ, X₀, horizonte (≤ 2.520), trayectorias (≤ 500), semilla, paths_returned → `SimulationOut` |
 | POST | `/backtest` | `RunConfig` → `BacktestOut` (segmentos formación y validación; nunca la prueba) |
@@ -177,7 +177,7 @@ store comprueba lo mínimo de su forma; si no la reconoce, la operación falla c
 `RESPUESTA_INESPERADA` y no cambia nada (G110). Cada pestaña, la cabecera y el panel
 lateral tienen su límite de errores: el de la cabecera y el del panel borran el análisis
 y el backtest al reintentar, y el de toda la App vacía el laboratorio (G102, G110, G114);
-describen el fallo en español y, tras reintentar, devuelven el foco a `#contenido` (G120). Si la API cae, la cabecera
+describen el fallo en español y, tras reintentar, devuelven el foco a `#contenido` (G120) o, si vuelve a fallar, al nuevo «Volver a intentarlo» (G122). Si la API cae, la cabecera
 lo muestra y la salud se vuelve a consultar cada 15 s hasta que responde; entonces se
 repiten las cargas iniciales que fallaron (G99). Las pestañas ya visitadas siguen montadas
 pero no se vuelven a dibujar al cambiar de pestaña (G97). El estado no se persiste en el

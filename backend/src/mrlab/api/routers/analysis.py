@@ -64,7 +64,7 @@ from mrlab.api.schemas import (
 from mrlab.api.state import AppState, get_state
 from mrlab.backtest.split import SampleSplit, compute_split
 from mrlab.data.calendar import CLOSE_TIME_MISMATCH_WARNING
-from mrlab.data.validation import align_pair
+from mrlab.data.validation import align_pair, clean_series
 from mrlab.domain.errors import ConfigError, DataError
 from mrlab.domain.models import AssetClass, DataOrigin, PriceSeries
 from mrlab.reporting.run_config import RunConfig
@@ -178,11 +178,24 @@ class CorrelationRequest(BaseModel):
         description=(
             "Proporciones de la división del análisis (formación, validación y prueba). Si se "
             "dan, la división se calcula sobre las fechas comunes de las dos primeras series (A y "
-            "B, como en /api/pairs/analyze) y todas las series se cortan al final de la "
-            "validación: el periodo de prueba queda reservado. La interfaz siempre lo envía. "
-            "Con o sin él, la prueba aún no ejecutada de un estudio de cualquier par de las "
-            "series pedidas nunca se muestra: todo termina antes de ella."
+            "B) y de sus ejecutables, si se dan (``exec_a`` y ``exec_b``), como en "
+            "/api/pairs/analyze, y todas las series se cortan al final de la validación: el "
+            "periodo de prueba queda reservado. La interfaz siempre lo envía. Con o sin él, la "
+            "prueba aún no ejecutada de un estudio de cualquier par de las series pedidas nunca "
+            "se muestra: todo termina antes de ella."
         ),
+    )
+    exec_a: SeriesQueryIn | None = Field(
+        None,
+        description=(
+            "Instrumento ejecutable (proxy) de la primera serie (A), el mismo que en "
+            "/api/pairs/analyze. No entra en la matriz: solo sirve para que la división y el "
+            "periodo de prueba reservado coincidan con los del análisis, que solo usa las fechas "
+            "en que también cotiza el ejecutable (G121)."
+        ),
+    )
+    exec_b: SeriesQueryIn | None = Field(
+        None, description="Instrumento ejecutable (proxy) de la segunda serie (B); ver exec_a."
     )
 
     @model_validator(mode="after")
@@ -387,8 +400,8 @@ def _reserved_cut(
 ) -> tuple[SampleSplit | None, date | None, str | None, ReservedStudyOut | None]:
     """División de las fechas comunes de A y B y última fecha que se puede mostrar.
 
-    Mismo criterio que /pairs/analyze (F5 y F25): con ``split``, nada posterior al final de la
-    validación (G91); con o sin ``split``, nada del periodo de prueba aún no ejecutado de un
+    Mismo criterio que /pairs/analyze (F5 y F25): con ``split``, la división de las fechas
+    comunes de A, B y sus ejecutables (G121) y nada posterior al final de la validación (G91); con o sin ``split``, nada del periodo de prueba aún no ejecutado de un
     estudio de CUALQUIER par de las series pedidas (G107). Devuelve la división, la fecha de
     corte (None si no se corta nada), la nota que lo explica y, si el corte lo impone un
     estudio, cuál (G115)."""
@@ -397,6 +410,13 @@ def _reserved_cut(
     note: str | None = None
     reserved_study: ReservedStudyOut | None = None
     index = align_pair(loaded[0], loaded[1]).prices.index
+    if req.split is not None:
+        # Como el análisis (pair_pipeline._executable_prices): solo las fechas en que también
+        # cotizan los ejecutables, limpios igual que allí (G121).
+        for role, ref in (("ejecutable de A", req.exec_a), ("ejecutable de B", req.exec_b)):
+            if ref is not None:
+                clean, _ = clean_series(load_ref(state.data, ref, role))
+                index = index.intersection(clean.data.index)
     if req.split is not None and len(index) > 0:
         try:
             split = compute_split(index, req.split)

@@ -582,6 +582,17 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
             const otros = errores.filter(
               (e) => !deSimbolo(p.symbolA).includes(e) && !deSimbolo(p.symbolB).includes(e),
             );
+            // Igual con los avisos: el de una serie («KO» es…) va con su hueco y deja de
+            // mostrarse al sustituirla; solo los que no nombran una sola serie van con las dos
+            // (G122).
+            const avisos = r.notices ?? [];
+            const nombra = (aviso: string, sym: string) =>
+              aviso.toUpperCase().includes(`«${sym.trim().toUpperCase()}»`);
+            const avisosDe = (sym: string, otro: string) =>
+              avisos.filter((n) => nombra(n, sym) && !nombra(n, otro));
+            const avisosA = avisosDe(p.symbolA, p.symbolB);
+            const avisosB = avisosDe(p.symbolB, p.symbolA);
+            const comunes = avisos.filter((n) => !avisosA.includes(n) && !avisosB.includes(n));
             cambiarPar(
               {
                 a: a ? refDesdeMeta(a) : null,
@@ -594,9 +605,9 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
               { origen: 'cargar' },
               {
                 entradas: [
-                  { huecos: ['a', 'b'], avisos: r.notices ?? [], errores: otros },
-                  { huecos: ['a'], avisos: [], errores: deSimbolo(p.symbolA) },
-                  { huecos: ['b'], avisos: [], errores: deSimbolo(p.symbolB) },
+                  { huecos: ['a'], avisos: avisosA, errores: deSimbolo(p.symbolA) },
+                  { huecos: ['b'], avisos: avisosB, errores: deSimbolo(p.symbolB) },
+                  { huecos: ['a', 'b'], avisos: comunes, errores: otros },
                 ],
               },
             );
@@ -635,11 +646,13 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
             });
             if (meta) {
               const { par, series, huecos, avisos } = sustituirSerie(clave, meta);
+              // `huecos` incluye el ejecutable si A (o B) cambia de activo: una carga en curso
+              // de ese ejecutable, elegido para la serie anterior, se cancela y se avisa (G122).
               cambiarPar(
                 par,
                 series,
                 {},
-                { origen: 'cargar', huecos: [clave] },
+                { origen: 'cargar', huecos },
                 { entradas: [entrada(avisos)], sustituidos: huecos },
               );
             } else {
@@ -688,7 +701,7 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
               par,
               series,
               {},
-              { origen: 'csv', huecos: [clave] },
+              { origen: 'csv', huecos },
               {
                 entradas: [
                   { huecos: [clave], avisos: [...(r.notices ?? []), ...avisos], errores: [] },

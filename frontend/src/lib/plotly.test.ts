@@ -209,6 +209,34 @@ describe('ayudas de Plotly', () => {
     ]);
   });
 
+  it('mide el texto: a 360 px con la división por defecto «Valid.» cabe y se dibuja (G122)', () => {
+    // Revisión de la fase 3 (ronda 4): la estimación por lo alto (6,5 px por carácter) ocultaba
+    // «Valid.» (28,5 px reales a 11 px) en la franja de validación de unos 43 px de un móvil de
+    // 360 px, el caso más habitual (sin estudio, división 60/20/20).
+    const split = {
+      train_start: '2018-01-01',
+      train_end: '2021-06-11',
+      validation_start: '2021-06-14',
+      validation_end: '2022-08-05',
+      test_start: '2022-08-08',
+      test_end: '2023-09-29',
+    };
+    const margin = { l: 56, r: 16 };
+    const porDefecto = { ...segmentosMuestra(split), margin };
+    const medir = (texto: string) => texto.length * 4.75; // «Valid.» = 28,5 px, como en Chromium
+    // 290 px: el ancho del gráfico en un teléfono de 360 px (área de datos de 218 px).
+    expect(formasEtiquetasPeriodo(porDefecto, 290, () => null)).toEqual([
+      'corta',
+      'oculta',
+      'corta',
+    ]);
+    expect(formasEtiquetasPeriodo(porDefecto, 290, medir)).toEqual(['corta', 'corta', 'corta']);
+    // Lo que de verdad no cabe se sigue ocultando: la validación de ~26 px del corte de un estudio.
+    const corte = { ultimo: '2022-01-07', inicio: '2022-01-10', fin: '2023-09-29' };
+    const conCorte = { ...segmentosMuestra(split, null, corte), margin };
+    expect(formasEtiquetasPeriodo(conCorte, 330, medir)).toEqual(['corta', 'oculta', 'corta']);
+  });
+
   it('el locale «es» traduce los textos de la barra de la versión INSTALADA de Plotly', () => {
     const plotly = plotlyMinificado;
     // Textos que muestra la barra de herramientas (y sus avisos) en un gráfico cartesiano.

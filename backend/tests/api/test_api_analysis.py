@@ -394,6 +394,38 @@ def test_correlations_reserve_the_test_of_a_study_of_any_pair_of_series(client) 
     assert out["shown_end"] is None and out["reserved_note"] is None
 
 
+def test_correlations_split_uses_the_dates_of_the_executables_like_the_analysis(client) -> None:
+    """Revisión de la fase 3 (ronda 4): con un ejecutable de menos historia, /pairs/analyze divide
+    las fechas comunes de A, B y el ejecutable, pero /correlations solo las de A y B, así que ρ,
+    n y la matriz de la pestaña 2 incluían el periodo de prueba del análisis. Con ``exec_a`` la
+    división, el corte y la nota coinciden con los del análisis (G121)."""
+    cfg = pair_config("^GSPC", "IVV")
+    cfg["pair"]["exec_a"] = {**cfg["pair"]["a"], "symbol": "SPY", "end": "2020-06-30"}
+    r = client.post("/api/pairs/analyze", json=cfg)
+    assert r.status_code == 200, r.text
+    split = strict_json(r)["analysis"]["split"]
+    assert split["test_end"] <= "2020-06-30"
+    shares = {"train": 0.6, "validation": 0.2, "test": 0.2}
+    body = {"series": [cfg["pair"]["a"], cfg["pair"]["b"]], "split": shares}
+    # Sin el ejecutable, la división de A y B deja la prueba del análisis dentro de la validación.
+    plain = strict_json(client.post("/api/correlations", json=body))
+    assert plain["shown_end"] > split["test_start"]
+    out = strict_json(
+        client.post("/api/correlations", json={**body, "exec_a": cfg["pair"]["exec_a"]})
+    )
+    assert out["split"] == split
+    assert out["shown_end"] == split["validation_end"]
+    for dates in (out["normalized"]["dates"], out["rolling"]["dates"], out["returns"]["dates"]):
+        assert dates[-1] <= split["validation_end"]
+    assert out["nobs"][0][1] < plain["nobs"][0][1]
+    assert split["test_start"] in out["reserved_note"]
+    # El ejecutable no entra en la matriz.
+    assert out["symbols"] == ["^GSPC", "IVV"]
+    # Sin ``split`` el ejecutable no cambia nada (no hay división que alinear).
+    nosplit = {"series": body["series"], "exec_a": cfg["pair"]["exec_a"]}
+    assert strict_json(client.post("/api/correlations", json=nosplit))["shown_end"] is None
+
+
 def test_correlations_rejects_bad_pair_index(client) -> None:
     r = client.post("/api/correlations", json={"series": [_ref("KO"), _ref("PEP")], "pair": [0, 5]})
     assert r.status_code == 422

@@ -1,4 +1,4 @@
-import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { Component, createRef, type ErrorInfo, type ReactNode } from 'react';
 
 import { AvisoEducativo } from './AvisoEducativo';
 import { Boton } from './Controles';
@@ -76,7 +76,8 @@ const ID_FOCO_POR_DEFECTO = 'contenido';
  * El detalle del error se describe en español; el mensaje original del navegador (en inglés)
  * queda plegado, para informar del fallo. Tras «Volver a intentarlo», si el foco se perdió
  * (el botón desaparece con el mensaje y el panel lateral puede no volver a dibujarse), pasa
- * al área de trabajo (`idFoco`, por defecto `#contenido`; decisión G120).
+ * al área de trabajo (`idFoco`, por defecto `#contenido`; decisión G120) o, si el reintento
+ * vuelve a fallar, al primer botón del nuevo mensaje (decisión G122).
  */
 export class LimiteError extends Component<
   {
@@ -105,7 +106,12 @@ export class LimiteError extends Component<
     console.error(`Error al mostrar «${this.props.nombre}»:`, error, info.componentStack);
   }
 
+  /** Se pulsó «Volver a intentarlo» y aún no se ha resuelto dónde queda el foco. */
+  private reintentado = false;
+  private readonly mensaje = createRef<HTMLDivElement>();
+
   reintentar = () => {
+    this.reintentado = true;
     this.props.alReintentar?.();
     this.setState({ error: null });
   };
@@ -114,13 +120,16 @@ export class LimiteError extends Component<
     _previas: Readonly<LimiteError['props']>,
     previo: Readonly<{ error: Error | null }>,
   ) {
-    if (!previo.error || this.state.error) return;
+    const reintentado = this.reintentado;
+    this.reintentado = false;
+    if (!previo.error || (this.state.error && !reintentado)) return;
     // El botón «Volver a intentarlo» se desmontó con el mensaje: sin esto el foco del teclado
-    // caía en <body> (WCAG 2.4.3; G120).
+    // caía en <body> (WCAG 2.4.3; G120). Si el reintento volvió a fallar, el foco va al
+    // primer botón del nuevo mensaje, para que el teclado siga en el mismo sitio (G122).
     const activo = document.activeElement;
-    if (activo === null || activo === document.body || !activo.isConnected) {
-      document.getElementById(this.props.idFoco ?? ID_FOCO_POR_DEFECTO)?.focus();
-    }
+    if (activo !== null && activo !== document.body && activo.isConnected) return;
+    if (this.state.error) this.mensaje.current?.querySelector('button')?.focus();
+    else document.getElementById(this.props.idFoco ?? ID_FOCO_POR_DEFECTO)?.focus();
   }
 
   override render() {
@@ -135,6 +144,7 @@ export class LimiteError extends Component<
     );
     const mensaje = (
       <div
+        ref={this.mensaje}
         role="alert"
         data-testid={ambito === 'pestana' ? 'error-pestana' : `error-${ambito}`}
         className="space-y-2 rounded-md border border-bloqueo-borde bg-bloqueo-fondo px-4 py-3 text-sm text-tinta"

@@ -703,6 +703,88 @@ describe('store del laboratorio', () => {
     expect(s().avisosCarga).toEqual([]);
   });
 
+  it('«Cargar A y B»: el aviso de cada serie se va al sustituirla, los comunes se quedan (G122)', async () => {
+    // Revisión de la fase 3 (ronda 4): tras «Cargar A y B» con series SINTÉTICAS y sustituir
+    // solo A por un CSV histórico, seguía el aviso «SINT-A es una serie SINTÉTICA».
+    const { s, api } = preparar();
+    api.cargarDatos.mockResolvedValueOnce({
+      series: [meta('SINT-U9-A'), meta('SINT-U9-B')],
+      notices: [
+        '«SINT-U9-A» es una serie SINTÉTICA: no son precios históricos.',
+        '«SINT-U9-B» es una serie SINTÉTICA: no son precios históricos.',
+        'La fecha de fin es posterior a hoy.',
+      ],
+      errors: [],
+    });
+    await s().cargarPar({
+      provider: 'synthetic',
+      symbolA: 'sint-u9-a',
+      symbolB: 'SINT-U9-B',
+      start: '2018-01-01',
+      end: '2023-12-29',
+    });
+    expect(s().avisosCarga).toHaveLength(3);
+    api.subirCsv.mockImplementationOnce(() =>
+      Promise.resolve({ series: meta('REALA'), notices: [] }),
+    );
+    await s().subirCsv('a', { archivo: new File(['x'], 'REALA.csv') } as never);
+    expect(selectEtiquetaPar(s())).toBe('REALA / SINT-U9-B');
+    expect(s().avisosCarga).toEqual([
+      '«SINT-U9-B» es una serie SINTÉTICA: no son precios históricos.',
+      'La fecha de fin es posterior a hoy.',
+    ]);
+    s().usarSerie('b', meta('KO'));
+    expect(s().avisosCarga).toEqual([]);
+  });
+
+  it('cambiar A cancela la carga en curso de su ejecutable, termine antes o después (G122)', async () => {
+    // Revisión de la fase 3 (ronda 4): si el ejecutable elegido con la A anterior en pantalla
+    // terminaba de cargarse DESPUÉS que la nueva A, se quedaba como ejecutable de la nueva A
+    // sin aviso; si terminaba antes, se quitaba con aviso. Ahora el resultado no depende del
+    // orden: la carga del ejecutable se cancela y se avisa.
+    const archivo = { archivo: new File(['x'], 'x.csv') } as never;
+    for (const ejecutableTerminaAntes of [false, true]) {
+      const { s, api } = preparar();
+      api.subirCsv.mockImplementationOnce(() =>
+        Promise.resolve({ series: meta('IDXA', { asset_class: 'indice' }), notices: [] }),
+      );
+      await s().subirCsv('a', archivo);
+      const cargaA = diferida<unknown>();
+      api.cargarDatos.mockImplementationOnce(() => cargaA.promesa);
+      const nuevaA = s().cargarSerie('a', {
+        provider: 'synthetic',
+        symbol: 'SINT-N-A',
+        start: '2018-01-01',
+        end: '2023-12-29',
+      });
+      const cargaExec = diferida<unknown>();
+      api.subirCsv.mockImplementationOnce(() => cargaExec.promesa);
+      const ejecutable = s().subirCsv('execA', archivo);
+      const exec = { series: meta('ETFPROXY', { asset_class: 'etf' }), notices: [] };
+      const a = { series: [meta('SINT-N-A')], notices: [], errors: [] };
+      if (ejecutableTerminaAntes) {
+        cargaExec.resolver(exec);
+        await ejecutable;
+        cargaA.resolver(a);
+        await nuevaA;
+        expect(s().avisosCarga).toContain(
+          'Se quitó el ejecutable ETFPROXY elegido para IDXA: elige uno para SINT-N-A si lo necesitas.',
+        );
+      } else {
+        cargaA.resolver(a);
+        await nuevaA;
+        cargaExec.resolver(exec);
+        expect(await ejecutable).toBeNull();
+        expect(s().avisosCarga.some((t) => t.startsWith('Se canceló la subida del CSV'))).toBe(
+          true,
+        );
+      }
+      expect(s().par.a?.symbol).toBe('SINT-N-A');
+      expect(s().par.execA).toBeNull();
+      expect(selectEtiquetaPar(s())).not.toContain('opera');
+    }
+  });
+
   it('descartarAnalisis borra el análisis y el backtest, no el par ni la configuración (G114)', async () => {
     const { s } = await conParSintetico();
     s().setEstrategia({ entry_z: 2.5 });

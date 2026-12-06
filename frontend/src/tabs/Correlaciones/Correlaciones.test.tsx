@@ -112,6 +112,28 @@ describe('Correlaciones', () => {
     expect(await screen.findByText('Correlación móvil de 126 sesiones')).toBeInTheDocument();
   });
 
+  it('con ejecutables, pide la división sobre las mismas fechas que el análisis (G121)', async () => {
+    const correlaciones = vi
+      .spyOn(api, 'correlaciones')
+      .mockResolvedValue(correlacionPrueba(['KO', 'PEP']));
+    fijarPar(metaPrueba('KO'), metaPrueba('PEP'));
+    const execA = {
+      provider: 'yahoo',
+      symbol: 'SPY',
+      snapshot_id: 'snap-SPY',
+      start: null,
+      end: null,
+    };
+    labStore.setState((s) => ({ par: { ...s.par, execA } }));
+    render(<Correlaciones />);
+    await screen.findByTestId('resultados-correlacion');
+    const [cuerpo] = correlaciones.mock.calls[0] as [CorrelationRequest];
+    expect(cuerpo.exec_a).toEqual(execA);
+    expect(cuerpo.exec_b).toBeNull();
+    // El ejecutable no entra en la matriz: solo alinea la división con la del análisis.
+    expect(cuerpo.series.map((s) => s.symbol)).toEqual(['KO', 'PEP']);
+  });
+
   it('el periodo de prueba queda reservado: pide la división, no dibuja la prueba y la sombrea (G91)', async () => {
     const respuesta = {
       ...correlacionPrueba(['KO', 'PEP']),

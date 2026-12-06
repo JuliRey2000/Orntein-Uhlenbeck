@@ -487,12 +487,15 @@ export function etiquetaPeriodo(x: string, texto: string): Partial<Annotation> {
 }
 
 /**
- * Ancho estimado (px) de un carácter de las etiquetas de los segmentos (11 px), por lo alto:
- * mejor abreviar u ocultar una etiqueta que cabía justo que dejar dos pisándose.
+ * Ancho (px) de un carácter de las etiquetas de los segmentos (11 px) cuando no se puede medir
+ * el texto, por lo alto: mejor abreviar u ocultar una etiqueta que cabía justo que dejar dos
+ * pisándose.
  */
 const PX_POR_CARACTER_ETIQUETA = 6.5;
 /** Separación mínima (px) entre una etiqueta y la siguiente, con el relleno de Plotly. */
 const SEPARACION_ETIQUETAS = 6;
+/** Tamaño (px) de la fuente de las etiquetas de los segmentos (`etiquetaPeriodo`). */
+const TAMANO_ETIQUETA_PERIODO = 11;
 
 /** Cómo se dibuja una etiqueta de segmento: completa, abreviada («Valid.») u oculta. */
 export type FormaEtiqueta = 'completa' | 'corta' | 'oculta';
@@ -501,8 +504,31 @@ function textoCorto(texto: string): string {
   return ETIQUETAS_PERIODO_CORTAS[texto] ?? texto;
 }
 
-function anchoEstimado(texto: string): number {
-  return texto.length * PX_POR_CARACTER_ETIQUETA + SEPARACION_ETIQUETAS;
+/** Mide el ancho (px) de un texto de las etiquetas de los segmentos; null si no se puede. */
+export type MedirTexto = (texto: string) => number | null;
+
+let contextoMedida: CanvasRenderingContext2D | null | undefined;
+
+/**
+ * Ancho real del texto con la fuente de las etiquetas (canvas `measureText`, la misma familia
+ * que dibuja Plotly). Null sin canvas (jsdom): entonces se estima por lo alto (G122).
+ */
+const medirConCanvas: MedirTexto = (texto) => {
+  if (contextoMedida === undefined) {
+    try {
+      contextoMedida =
+        typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
+    } catch {
+      contextoMedida = null;
+    }
+    if (contextoMedida) contextoMedida.font = `${TAMANO_ETIQUETA_PERIODO}px ${FUENTE}`;
+  }
+  const ancho = contextoMedida?.measureText(texto).width;
+  return typeof ancho === 'number' && Number.isFinite(ancho) && ancho > 0 ? ancho : null;
+};
+
+function anchoEtiqueta(texto: string, medir: MedirTexto): number {
+  return (medir(texto) ?? texto.length * PX_POR_CARACTER_ETIQUETA) + SEPARACION_ETIQUETAS;
 }
 
 /** Milisegundos de una fecha «AAAA-MM-DD…» del eje X; null si no lo es. */
@@ -524,10 +550,15 @@ function etiquetasDePeriodo(layout: Partial<Layout>): { a: Partial<Annotation>; 
  * de `ancho` px. Por debajo de `ANCHO_ETIQUETAS_CORTAS` se abrevian todas (G95). Además, con
  * el rango del eje X fijado en fechas (`segmentosMuestra`), cada etiqueta debe caber entre el
  * inicio de su segmento y el de la siguiente: si no cabe se abrevia y, si ni así cabe, se
- * oculta (G116). La última (la prueba reservada) siempre se dibuja. Sin ancho (aún no medido)
+ * oculta (G116). El texto se mide con su fuente (`medir`); solo sin canvas se estima por lo
+ * alto (G122). La última (la prueba reservada) siempre se dibuja. Sin ancho (aún no medido)
  * o sin rango explícito, solo se aplica la regla del ancho.
  */
-export function formasEtiquetasPeriodo(layout: Partial<Layout>, ancho: number): FormaEtiqueta[] {
+export function formasEtiquetasPeriodo(
+  layout: Partial<Layout>,
+  ancho: number,
+  medir: MedirTexto = medirConCanvas,
+): FormaEtiqueta[] {
   const etiquetas = etiquetasDePeriodo(layout);
   const formas: FormaEtiqueta[] = etiquetas.map(() =>
     ancho > 0 && ancho < ANCHO_ETIQUETAS_CORTAS ? 'corta' : 'completa',
@@ -548,8 +579,8 @@ export function formasEtiquetasPeriodo(layout: Partial<Layout>, ancho: number): 
     const disponible = ((siguiente.ms - actual.ms) / (r1 - r0)) * area;
     const texto = etiquetas[actual.k]?.texto ?? '';
     const forma = formas[actual.k];
-    if (forma === 'completa' && anchoEstimado(texto) <= disponible) continue;
-    formas[actual.k] = anchoEstimado(textoCorto(texto)) <= disponible ? 'corta' : 'oculta';
+    if (forma === 'completa' && anchoEtiqueta(texto, medir) <= disponible) continue;
+    formas[actual.k] = anchoEtiqueta(textoCorto(texto), medir) <= disponible ? 'corta' : 'oculta';
   }
   return formas;
 }
