@@ -28,7 +28,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
-from mrlab.analysis.ranking import RankingResult
+from mrlab.api.dto import RankingResult
 from mrlab.api.errors import json_safe, redact_paths, server_path_replacements
 from mrlab.api.jobs import COMPARE_KIND, RANKING_KIND, Job, JobSummary
 from mrlab.api.openapi_models import describe

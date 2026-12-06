@@ -40,6 +40,7 @@ from mrlab.api.routers import (
     meta,
     simulation,
     studies,
+    universe,
 )
 from mrlab.api.state import AppState, build_state
 from mrlab.config import Settings, configure_logging, get_settings
@@ -80,6 +81,13 @@ TAGS = [
     {
         "name": "backtest",
         "description": "Backtest de formación y validación; comparación entre pares.",
+    },
+    {
+        "name": "ranking",
+        "description": (
+            "Ranking de un universo de series con corrección por pruebas múltiples (nunca por "
+            "PnL), su reproducción y exportación, y el universo SINTÉTICO de demostración."
+        ),
     },
     {
         "name": "estudios",
@@ -138,7 +146,18 @@ def create_app(
     # El más externo: el nombre con el que se llega a la API (DNS rebinding, F43).
     app.add_middleware(TrustedHostGuard, allowed_hosts=settings.allowed_hosts.split(","))
     register_exception_handlers(app)
-    for module in (meta, assets, data, analysis, simulation, backtest, studies, exports, jobs):
+    for module in (
+        meta,
+        assets,
+        data,
+        analysis,
+        simulation,
+        backtest,
+        universe,
+        studies,
+        exports,
+        jobs,
+    ):
         app.include_router(module.router, prefix=API_PREFIX)
     install_openapi(app)
     install_docs(app)

@@ -24,6 +24,17 @@ Reglas:
 - ``backtest_segment_out`` solo recibe backtests de ``run_pair`` (formación, validación o
   prueba). Un tramo de evaluación del avance por ventanas (``segment = None``, H34) tiene su
   propio DTO.
+
+Universo (fase 4, WP8b; sección «universo» al final del módulo):
+- ``UniverseRankRequest`` (POST /universe/rank) → ``to_core()`` → ``RankingRequest`` del núcleo,
+  que hace las comprobaciones previas en español (``validate_ranking_request``).
+- ``UniverseRankConfigIn`` (POST /universe/rank/replay): la forma EXACTA de
+  ``ranking_config.json``; ``to_core()`` → ``UniverseRankConfig``.
+- ``UniverseRankExportRequest`` (POST /universe/rank/{job_id}/export): pesos y formato.
+- ``RankingResult``: el resultado del núcleo con el aviso educativo de ``EducationalOut``
+  (``JobOut.result`` cuando ``kind = «ranking»``). Las filas no llevan metadatos de series:
+  ``config_parts`` solo tiene ``pair``, ``frozen_split`` y ``selection_record`` (H36).
+- ``synthetic_universe_out()`` → ``SyntheticUniverseOut`` (GET /universe/synthetic, H21).
 """
 
 from __future__ import annotations
@@ -55,6 +66,16 @@ from mrlab.analysis.pair_pipeline import (
     PairAnalysis,
     PairStatus,
 )
+from mrlab.analysis.ranking import RANKING_SCHEMA_VERSION as CORE_RANKING_SCHEMA_VERSION
+from mrlab.analysis.ranking import (
+    RankingRequest,
+    ScoreWeights,
+    UniverseCutDates,
+    UniverseRankConfig,
+    UniverseSeries,
+    _check_schema_version,
+)
+from mrlab.analysis.ranking import RankingResult as CoreRankingResult
 from mrlab.analysis.runner import RunResult
 from mrlab.api.errors import RequestValueError
 from mrlab.api.openapi_models import EducationalOut, ValidationReportOut, describe
@@ -77,6 +98,9 @@ from mrlab.backtest.engine import (
 from mrlab.backtest.metrics import METRIC_HELP, Metrics
 from mrlab.backtest.split import SampleSplit, SplitConfig
 from mrlab.data.calendar import periods_per_year, time_unit_label
+from mrlab.data.presets import SYNTHETIC_UNIVERSE
+from mrlab.data.providers.synthetic import PRESET_SEED as SYNTHETIC_UNIVERSE_SEED
+from mrlab.data.providers.synthetic import synthetic_universe_truth
 from mrlab.data.validation import ValidationIssue, ValidationReport
 from mrlab.domain.models import (
     AssetClass,
@@ -89,7 +113,7 @@ from mrlab.domain.models import (
 from mrlab.model.diagnostics import OUStability, ResidualDiagnostics
 from mrlab.model.ou import BANDS_VS_INTERVALS_NOTE, OUFit, OUForecast, OUStatus
 from mrlab.model.spread import HedgeFit
-from mrlab.reporting.run_config import PairSpec, RunConfig, SeriesRef
+from mrlab.reporting.run_config import PairSpec, RunConfig, SeriesRef, ThresholdTuningRecord
 from mrlab.stats.cointegration import (
     DIRECTION_ORDER,
     Direction,
@@ -938,4 +962,350 @@ def backtest_out(result: RunResult) -> BacktestOut:
         test_contaminated=result.test_contaminated,
         analysis_warnings=list(an.warnings),
         notes=list(result.notes),
+    )
+
+
+# --------------------------------------------------------------------------- universo (fase 4)
+#
+# Ranking de un universo (A.1, A.5, A.7; decisiones H3–H11, H21, H29 y H36). Las entradas son
+# subclases del núcleo con descripciones en español y límites de la API (F30); ``to_core()`` las
+# convierte en el modelo EXACTO del núcleo antes de calcular (misma identidad y mismo hash).
+
+#: Series de un universo (= ``ranking.MAX_UNIVERSE_SERIES`` = ``MAX_CORRELATION_SERIES``). Con
+#: más, la lista no valida (422); con menos de 2, el núcleo responde 400 UNIVERSO_INSUFICIENTE.
+MAX_UNIVERSE_SERIES = 30
+#: Metadatos de un ranking_config.json: una serie de análisis y su ejecutable por cada serie.
+MAX_UNIVERSE_SERIES_META = 2 * MAX_UNIVERSE_SERIES
+MAX_CODE_VERSION_CHARS = 200
+
+UNIVERSE_SERIES_FIELDS = {
+    "ref": (
+        "Serie de análisis: proveedor, símbolo y rango (o instantánea de la caché). Cada serie "
+        "aparece una sola vez en el universo (si no, UNIVERSO_DUPLICADO)."
+    ),
+    "exec": (
+        "Instrumento ejecutable (proxy) de ESA serie, para índices y futuros (p. ej. SPY para "
+        "^GSPC). Debe elegirse explícitamente: el laboratorio nunca sustituye un índice por su "
+        "proxy en silencio. Null = la propia serie; si no es ejecutable, sus pares se analizan "
+        "pero no se simulan (PROXY_REQUERIDO)."
+    ),
+}
+UNIVERSE_RANK_FIELDS = {
+    "series": (
+        f"Series del universo (de 2 a {MAX_UNIVERSE_SERIES}; con n series hay n·(n−1)/2 pares y "
+        "como mucho m = n·(n−1) pruebas en la familia). El orden no importa: los pares se "
+        "forman en orden (proveedor, símbolo)."
+    ),
+    "analysis": (
+        "Análisis de cada par, igual para todos. La dirección debe ser automática (null: en "
+        "cada par se elige la de menor p sin ajustar), «fdr_family» debe ser null (la familia la "
+        "crea el ranking con todos sus pares) y la división necesita validación mayor que 0 (el "
+        "puntaje usa la validación). «fdr_q» sale en la cabecera, pero no decide."
+    ),
+    "strategy": (
+        "Umbrales y parámetros IGUALES para todos los pares (los de la validación de cada par). "
+        "Se acepta la recalibración de β, con la misma regla para todos."
+    ),
+    "costs": "Costes de la validación de cada par (iguales para todos).",
+    "weights": (
+        "Pesos del puntaje compuesto (seis pesos ≥ 0 que suman 1; no se normalizan). El puntaje "
+        "ordena por evidencia estadística y calidad del modelo, nunca por PnL retrospectivo."
+    ),
+    "threshold_tuning": (
+        "Procedencia de los umbrales de «strategy» si salen de la rejilla de validación de un "
+        "par: el resultado lo avisa (la validación de ese par es optimista). No forma parte del "
+        "hash del ranking. Null si los umbrales no salen de una rejilla."
+    ),
+}
+UNIVERSE_RANK_CONFIG_FIELDS = {
+    "schema_version": (
+        f"Versión del esquema de ranking_config.json ({CORE_RANKING_SCHEMA_VERSION}). Otra → 400 "
+        "RANKING_CONFIG_VERSION_DESCONOCIDA."
+    ),
+    "series": (
+        "Series del universo fijadas a su instantánea (snapshot_id), en orden (proveedor, "
+        "símbolo). Sin instantánea → 400 RANKING_CONFIG_INVALIDO: la reproducción tiene que usar "
+        "exactamente los mismos datos."
+    ),
+    "analysis": "Análisis de cada par (el del ranking original).",
+    "strategy": "Umbrales y parámetros iguales para todos los pares.",
+    "costs": "Costes de la validación de cada par.",
+    "weights": "Pesos del puntaje con los que se exportó el ranking.",
+    "cut_dates": (
+        "División común CONGELADA: se usa tal cual, sin recalcularla, tras comprobar que coincide "
+        "con las series fijadas (si no, error del trabajo DIVISION_INCOHERENTE)."
+    ),
+    "data_origin": "HISTORICO o SINTETICO (si alguna serie es sintética).",
+    "code_version": (
+        "Versión del código con la que se calculó (informativa: no interviene). Si es otra, el "
+        "resultado lo avisa en sus notas."
+    ),
+    "series_meta": "Metadatos de las series usadas (informativos: no intervienen en el cálculo).",
+    "threshold_tuning": "Procedencia de los umbrales (fuera del hash).",
+    "ranking_hash": (
+        "SHA-256 de la identidad del ranking. Se recalcula: si no coincide, 400 "
+        "RANKING_CONFIG_HASH_DISTINTO (el archivo se modificó después de exportarlo)."
+    ),
+}
+UNIVERSE_EXPORT_FIELDS = {
+    "weights": (
+        "Pesos con los que ordenar el ZIP (null = los del cálculo). Con otros pesos el ZIP "
+        "reordena las filas sin recalcular nada y lo dice en LEEME.txt; ranking_config.json "
+        "guarda los pesos aplicados (y su hash cambia). Pesos no válidos → 400 PESOS_INVALIDOS."
+    ),
+    "excel_es": (
+        "CSV para Excel en español: separador «;», coma decimal y UTF-8 con BOM. Por defecto, "
+        "separador «,» y punto decimal."
+    ),
+}
+
+#: Ejemplo para /docs: cuatro series del proveedor «yahoo» (6 pares; ninguno se asume
+#: cointegrado).
+UNIVERSE_RANK_EXAMPLE: dict[str, Any] = {
+    "series": [
+        {"ref": {"provider": "yahoo", "symbol": s, "start": "2016-01-04", "end": "2021-12-31"}}
+        for s in ("KO", "PEP", "XOM", "CVX")
+    ],
+    "weights": {
+        "cointegracion": 0.25,
+        "estabilidad": 0.20,
+        "vida_media": 0.15,
+        "calidad_ou": 0.15,
+        "costes": 0.10,
+        "validacion": 0.15,
+    },
+}
+
+
+class UniverseSeriesIn(UniverseSeries):
+    """Serie del universo y, si no es ejecutable (índice o futuro), su proxy ejecutable."""
+
+    model_config = ConfigDict(extra="forbid", json_schema_extra=describe(UNIVERSE_SERIES_FIELDS))
+
+    ref: SeriesRefIn
+    exec: SeriesRefIn | None = None
+
+
+def _reject_test_period(data: Any, where: str) -> Any:
+    """``include_test`` no es un campo del ranking: ``true`` → 400 PRUEBA_SOLO_EN_ESTUDIO (la
+    prueba solo se ejecuta en un estudio, §8.1) y ``false`` no cambia nada."""
+    if not isinstance(data, dict) or "include_test" not in data:
+        return data
+    if data["include_test"] is True:
+        # Importación diferida: el router de análisis importa este módulo.
+        from mrlab.api.routers.analysis import study_only_error
+
+        raise study_only_error(where)
+    return {k: v for k, v in data.items() if k != "include_test"}
+
+
+class UniverseRankRequest(BaseModel):
+    """Universo a clasificar (A.1): series, análisis, umbrales y costes iguales para todos los
+    pares, y pesos del puntaje. Crea un trabajo en segundo plano de tipo «ranking»."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        allow_inf_nan=False,
+        json_schema_extra=_with_example(UNIVERSE_RANK_FIELDS, UNIVERSE_RANK_EXAMPLE),
+    )
+
+    series: list[UniverseSeriesIn] = Field(max_length=MAX_UNIVERSE_SERIES)
+    analysis: AnalysisConfigIn = Field(default_factory=AnalysisConfigIn)
+    strategy: StrategyParamsIn = Field(default_factory=StrategyParamsIn)
+    costs: CostParamsIn = Field(default_factory=CostParamsIn)
+    weights: ScoreWeights = Field(default_factory=ScoreWeights)
+    threshold_tuning: ThresholdTuningRecord | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _no_test_period(cls, data: Any) -> Any:
+        return _reject_test_period(data, "El ranking del universo")
+
+    def to_core(self) -> RankingRequest:
+        """``RankingRequest`` del núcleo. Sus comprobaciones previas lanzan ConfigError en
+        español (400): UNIVERSO_INSUFICIENTE, UNIVERSO_DUPLICADO,
+        CONFIGURACION_ANALISIS_INVALIDA y CONFIGURACION_ESTRATEGIA_INVALIDA."""
+        return RankingRequest.model_validate(self.model_dump())
+
+
+class UniverseRankConfigIn(UniverseRankConfig):
+    """Contenido de ranking_config.json (la forma EXACTA que exporta el laboratorio), para
+    reproducir un ranking con POST /universe/rank/replay (decisión H29)."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        allow_inf_nan=False,
+        json_schema_extra=describe(UNIVERSE_RANK_CONFIG_FIELDS),
+    )
+
+    series: list[UniverseSeriesIn] = Field(max_length=MAX_UNIVERSE_SERIES)
+    analysis: AnalysisConfigIn
+    strategy: StrategyParamsIn
+    costs: CostParamsIn
+    weights: ScoreWeights
+    cut_dates: UniverseCutDates
+    code_version: str | None = Field(None, max_length=MAX_CODE_VERSION_CHARS)
+    series_meta: list[SeriesMeta] = Field(default_factory=list, max_length=MAX_UNIVERSE_SERIES_META)
+    threshold_tuning: ThresholdTuningRecord | None = None
+    ranking_hash: HashText | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _known_schema_version(cls, data: Any) -> Any:
+        """La versión del esquema se comprueba ANTES que el resto (un esquema futuro puede tener
+        otra forma): 400 RANKING_CONFIG_VERSION_DESCONOCIDA."""
+        if isinstance(data, dict):
+            _check_schema_version(data.get("schema_version", CORE_RANKING_SCHEMA_VERSION))
+        return data
+
+    def to_core(self) -> UniverseRankConfig:
+        """``UniverseRankConfig`` del núcleo (mismo contenido; el hash se verifica después)."""
+        return UniverseRankConfig.model_validate(self.model_dump())
+
+
+class UniverseRankExportRequest(BaseModel):
+    """Opciones de la exportación del ranking: pesos con los que ordenar y formato de los CSV."""
+
+    model_config = ConfigDict(
+        extra="forbid", allow_inf_nan=False, json_schema_extra=describe(UNIVERSE_EXPORT_FIELDS)
+    )
+
+    weights: ScoreWeights | None = None
+    excel_es: bool = False
+
+
+class RankingResult(EducationalOut, CoreRankingResult):
+    """Resultado del ranking de un universo (A.5): pares clasificados por puntaje (nunca por
+    PnL), descartados con sus causas y no evaluados, con la familia de la corrección por
+    pruebas múltiples de TODO el universo (m = 2 × pares en la familia) y la configuración
+    reproducible con su hash. Las filas no llevan series diarias ni metadatos de las series: su
+    configuración se reconstruye con «config_parts» y «config»."""
+
+
+# ----- verdad del universo SINTÉTICO (H21)
+
+SYNTHETIC_UNIVERSE_NOTICE = (
+    "Datos SINTÉTICOS generados por el laboratorio (semilla fija): no son precios históricos "
+    "de ningún activo. La verdad del generador sirve para comparar DESPUÉS del ranking qué "
+    "descubrimientos son verdaderos y cuáles falsos; mirarla antes de elegir pares anula el "
+    "ejercicio."
+)
+
+GroupKindText = Literal["cointegrado", "correlado", "independiente"]
+
+
+class UniverseSeriesTruthOut(BaseModel):
+    """Verdad del generador sobre una serie del universo SINTÉTICO."""
+
+    symbol: str = Field(description="Símbolo de la serie (p. ej. «SINT-UNI-07»).")
+    number: int = Field(description="Número de la serie (de 1 a 14).")
+    name: str = Field(description="Nombre de la serie («SINTÉTICO — …»).")
+    group: str = Field(description="Grupo del generador (G1, G2, G3, LENTO, CNC o IND).")
+    kind: GroupKindText = Field(
+        description=(
+            "Tipo del grupo: «cointegrado» (comparte una tendencia: cointegrada por "
+            "construcción), «correlado» (rendimientos correlacionados sin cointegración) o "
+            "«independiente» (paseo aleatorio propio)."
+        )
+    )
+    loading: float | None = Field(
+        description="Carga sobre la tendencia del grupo (null fuera de un grupo cointegrado)."
+    )
+
+
+class UniverseGroupTruthOut(BaseModel):
+    """Verdad del generador sobre un grupo del universo SINTÉTICO."""
+
+    key: str = Field(description="Grupo (G1, G2, G3, LENTO, CNC o IND).")
+    kind: GroupKindText = Field(description="Tipo del grupo (ver UniverseSeriesTruthOut.kind).")
+    symbols: list[str] = Field(description="Series del grupo.")
+    loadings: list[float] | None = Field(
+        description="Cargas de las series, alineadas con «symbols» (null si no es cointegrado)."
+    )
+    ou_lambda: float | None = Field(
+        description="λ real del OU idiosincrático (1/sesión; null si no es cointegrado)."
+    )
+    half_life: float | None = Field(description="Vida media real ln 2/λ, en sesiones.")
+    ou_sigma: float | None = Field(description="σ real del OU idiosincrático.")
+    lesson: str = Field(description="Qué enseña el grupo, en español.")
+
+
+class UniverseTruePairOut(BaseModel):
+    """Par cointegrado por construcción (dos series del mismo grupo cointegrado). A es la serie
+    de número menor: log A = α + β·log B + S, con S un OU exacto."""
+
+    symbol_a: str = Field(description="Serie A (la de número menor).")
+    symbol_b: str = Field(description="Serie B.")
+    group: str = Field(description="Grupo cointegrado de las dos series.")
+    ou_lambda: float = Field(description="λ real del spread (1/sesión).")
+    half_life: float = Field(description="Vida media real del spread (ln 2/λ, en sesiones).")
+    beta_a_on_b: float = Field(description="β real de A sobre B (cociente de cargas).")
+    alpha_a_on_b: float = Field(description="α real de A sobre B.")
+    sigma_eq_a_on_b: float = Field(description="σ de equilibrio real del spread de A sobre B.")
+    beta_b_on_a: float = Field(description="β real de B sobre A.")
+    alpha_b_on_a: float = Field(description="α real de B sobre A.")
+    sigma_eq_b_on_a: float = Field(description="σ de equilibrio real del spread de B sobre A.")
+
+
+class SyntheticUniverseOut(EducationalOut):
+    """Universo SINTÉTICO de demostración (H21): sus series, listas para el ranking, y la verdad
+    del generador (qué pares están cointegrados por construcción, con λ y β reales). La
+    interfaz muestra la verdad solo DESPUÉS del ranking."""
+
+    synthetic: bool = Field(True, description="Siempre true: todos los datos son SINTÉTICOS.")
+    data_origin: DataOrigin = Field(
+        DataOrigin.SYNTHETIC, description="Siempre SINTETICO: no son precios históricos."
+    )
+    key: str = Field(description="Clave del universo de ejemplo («sint_uni»).")
+    title: str = Field(description="Título en español (empieza por «SINTÉTICO —»).")
+    description: str = Field(description="Qué contiene y para qué sirve, en español.")
+    seed: int = Field(description="Semilla del generador.")
+    start: date = Field(description="Primera sesión de las series.")
+    end: date = Field(description="Última sesión de las series.")
+    n_obs: int = Field(description="Sesiones de cada serie.")
+    n_series: int = Field(description="Series del universo.")
+    n_pairs: int = Field(description="Pares del universo (n·(n−1)/2).")
+    n_true_pairs: int = Field(description="Pares cointegrados por construcción.")
+    series: list[SeriesRef] = Field(
+        description=(
+            "Referencias de las series (proveedor «synthetic», símbolo y rango completo), listas "
+            "para usarlas como «ref» en POST /api/universe/rank."
+        )
+    )
+    series_truth: list[UniverseSeriesTruthOut] = Field(
+        description="Verdad de cada serie (grupo y carga), por número."
+    )
+    groups: list[UniverseGroupTruthOut] = Field(description="Grupos del generador.")
+    true_pairs: list[UniverseTruePairOut] = Field(
+        description="Pares cointegrados por construcción, en orden (A, B). Los demás no lo están."
+    )
+    note: str = Field(description="Cómo leer la verdad del generador, en español.")
+    notice: str = Field(description="Aviso: datos SINTÉTICOS, no históricos.")
+
+
+def synthetic_universe_out() -> SyntheticUniverseOut:
+    """Universo SINT-UNI (semilla fija) y la verdad de su generador (función pura)."""
+    truth = synthetic_universe_truth(SYNTHETIC_UNIVERSE_SEED)
+    preset = SYNTHETIC_UNIVERSE
+    start, end = truth.start.isoformat(), truth.end.isoformat()
+    return SyntheticUniverseOut(
+        key=preset.key,
+        title=preset.title,
+        description=preset.description,
+        seed=truth.seed,
+        start=truth.start,
+        end=truth.end,
+        n_obs=truth.n_obs,
+        n_series=truth.n_series,
+        n_pairs=truth.n_pairs,
+        n_true_pairs=len(truth.true_pairs),
+        series=[
+            SeriesRef(provider=preset.provider, symbol=s.symbol, start=start, end=end)
+            for s in truth.series
+        ],
+        series_truth=[UniverseSeriesTruthOut(**s.model_dump()) for s in truth.series],
+        groups=[UniverseGroupTruthOut(**g.model_dump()) for g in truth.groups],
+        true_pairs=[UniverseTruePairOut(**p.model_dump()) for p in truth.true_pairs],
+        note=truth.note,
+        notice=SYNTHETIC_UNIVERSE_NOTICE,
     )

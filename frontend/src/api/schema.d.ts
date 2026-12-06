@@ -385,6 +385,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/universe/rank": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ranking de un universo (en segundo plano)
+         * @description Crea un trabajo de tipo «ranking» que analiza todos los pares del universo (de 2 a 30 series) con la misma configuración, corrige los p-values con la familia de TODOS los pares y direcciones (m = 2 × pares en la familia) y ordena los pares con evidencia por un puntaje compuesto con pesos visibles: evidencia estadística y calidad del modelo, nunca PnL retrospectivo. Usa solo formación y validación: las series se cortan en el fin de la validación común y el periodo de prueba solo se ejecuta en un estudio. Consulta el progreso (par por par) y el resultado (RankingResult) en GET /api/jobs/{job_id}; cancélalo con DELETE /api/jobs/{job_id}. Se calcula un ranking a la vez. Errores del trabajo (estado «error»; su código está en GET /api/jobs/{job_id} → error.code): UNIVERSO_INSUFICIENTE (se cargaron menos de 2 series; los errores de carga van en details), UNIVERSO_SIN_HISTORIAL_COMUN (las fechas comunes de todas las series y sus ejecutables no llegan al mínimo de formación; nombra la serie que empieza más tarde y la que tiene menos fechas), CONFIGURACION_ANALISIS_INVALIDA (la validación común queda vacía) y ERROR_INTERNO (error inesperado del servidor, sin trazas). Un par que no se puede calcular no detiene el trabajo: queda en «discarded» con su causa (CALCULO_NO_POSIBLE). Una serie que no se carga va a «series_not_loaded».
+         */
+        post: operations["rank_api_universe_rank_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/universe/rank/replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reproducir un ranking desde ranking_config.json
+         * @description Reproduce un ranking a partir del ranking_config.json de su ZIP, enviado tal cual como cuerpo JSON. Antes de crear el trabajo comprueba, en este orden, la versión del esquema, el hash (ranking_hash) y que todas las series tengan su instantánea fijada. El trabajo usa las mismas instantáneas y la división común CONGELADA del archivo (cut_dates), sin recalcularla; code_version y series_meta son informativos. Con la misma caché y la misma versión del código, el ZIP del ranking reproducido es idéntico byte a byte. Se calcula un ranking a la vez. Errores del trabajo (estado «error»; su código está en GET /api/jobs/{job_id} → error.code): DIVISION_INCOHERENTE (las fechas de corte congeladas no coinciden con las series fijadas; con instantáneas fijadas solo ocurre con archivos manipulados), UNIVERSO_INSUFICIENTE (se cargaron menos de 2 series; los errores de carga van en details), UNIVERSO_SIN_HISTORIAL_COMUN (las fechas comunes de todas las series y sus ejecutables no llegan al mínimo de formación; nombra la serie que empieza más tarde y la que tiene menos fechas) y ERROR_INTERNO (error inesperado del servidor, sin trazas).
+         */
+        post: operations["replay_api_universe_rank_replay_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/universe/synthetic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Universo SINTÉTICO de demostración y su verdad
+         * @description Universo de demostración con datos SINTÉTICOS (no son precios históricos de ningún activo): sus 14 series del proveedor «synthetic», listas para POST /api/universe/rank sin conexión, y la verdad del generador: qué pares están cointegrados por construcción (8 de 91), con su λ, su vida media y su β reales, y qué enseña cada grupo. Sirve para comparar DESPUÉS del ranking los descubrimientos verdaderos y falsos: la interfaz la muestra solo tras calcularlo.
+         */
+        get: operations["synthetic_universe_api_universe_synthetic_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/universe/rank/{job_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Exportar un ranking (ZIP)
+         * @description ZIP determinista del resultado de un trabajo de ranking terminado: LEEME.txt, ranking.csv, descartes.csv, familia_fdr.csv, no_evaluados.csv y ranking_config.json (con su hash, para reproducirlo con POST /api/universe/rank/replay). Fecha fija, permisos y orden fijos: el mismo resultado da los mismos bytes. Con otros pesos, el ZIP reordena las filas sin recalcular nada y lo dice en el LEEME. Cada fila indica si los datos son históricos o SINTÉTICOS. Errores (tabla de A.7): TRABAJO_NO_ENCONTRADO (404: el trabajo no existe o se descartó por antigüedad), TRABAJO_DE_OTRO_TIPO (400: el trabajo existe pero es de otro tipo), TRABAJO_NO_TERMINADO (409: el trabajo aún está pendiente o en curso) y TRABAJO_SIN_RESULTADO (409: el trabajo se canceló o terminó con error); y PESOS_INVALIDOS (400).
+         */
+        post: operations["export_ranking_api_universe_rank__job_id__export_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/studies": {
         parameters: {
             query?: never;
@@ -4064,7 +4144,11 @@ export interface components {
         };
         /**
          * RankingResult
-         * @description Resultado del trabajo de ranking (A.5).
+         * @description Resultado del ranking de un universo (A.5): pares clasificados por puntaje (nunca por
+         *     PnL), descartados con sus causas y no evaluados, con la familia de la corrección por
+         *     pruebas múltiples de TODO el universo (m = 2 × pares en la familia) y la configuración
+         *     reproducible con su hash. Las filas no llevan series diarias ni metadatos de las series: su
+         *     configuración se reconstruye con «config_parts» y «config».
          */
         RankingResult: {
             /**
@@ -4074,13 +4158,13 @@ export interface components {
             kind: "ranking";
             /**
              * Disclaimer
-             * @description Aviso educativo obligatorio
+             * @description Aviso educativo obligatorio.
              * @default Herramienta educativa. No constituye asesoría de inversión. Resultados históricos y simulados no garantizan resultados futuros.
              */
             disclaimer?: string;
             /**
              * Synthetic
-             * @description True si alguna serie es SINTÉTICA
+             * @description True si algún dato usado es SINTÉTICO.
              * @default false
              */
             synthetic?: boolean;
@@ -6419,6 +6503,113 @@ export interface components {
          */
         SyntheticScenario: "cointegrado" | "cointegrado_baja_correlacion" | "correlado_no_cointegrado" | "independientes" | "cambio_beta";
         /**
+         * SyntheticUniverseOut
+         * @description Universo SINTÉTICO de demostración (H21): sus series, listas para el ranking, y la verdad
+         *     del generador (qué pares están cointegrados por construcción, con λ y β reales). La
+         *     interfaz muestra la verdad solo DESPUÉS del ranking.
+         */
+        SyntheticUniverseOut: {
+            /**
+             * Disclaimer
+             * @description Aviso educativo obligatorio.
+             * @default Herramienta educativa. No constituye asesoría de inversión. Resultados históricos y simulados no garantizan resultados futuros.
+             */
+            disclaimer?: string;
+            /**
+             * Synthetic
+             * @description Siempre true: todos los datos son SINTÉTICOS.
+             * @default true
+             */
+            synthetic?: boolean;
+            /**
+             * @description Siempre SINTETICO: no son precios históricos.
+             * @default SINTETICO
+             */
+            data_origin?: components["schemas"]["DataOrigin"];
+            /**
+             * Key
+             * @description Clave del universo de ejemplo («sint_uni»).
+             */
+            key: string;
+            /**
+             * Title
+             * @description Título en español (empieza por «SINTÉTICO —»).
+             */
+            title: string;
+            /**
+             * Description
+             * @description Qué contiene y para qué sirve, en español.
+             */
+            description: string;
+            /**
+             * Seed
+             * @description Semilla del generador.
+             */
+            seed: number;
+            /**
+             * Start
+             * Format: date
+             * @description Primera sesión de las series.
+             */
+            start: string;
+            /**
+             * End
+             * Format: date
+             * @description Última sesión de las series.
+             */
+            end: string;
+            /**
+             * N Obs
+             * @description Sesiones de cada serie.
+             */
+            n_obs: number;
+            /**
+             * N Series
+             * @description Series del universo.
+             */
+            n_series: number;
+            /**
+             * N Pairs
+             * @description Pares del universo (n·(n−1)/2).
+             */
+            n_pairs: number;
+            /**
+             * N True Pairs
+             * @description Pares cointegrados por construcción.
+             */
+            n_true_pairs: number;
+            /**
+             * Series
+             * @description Referencias de las series (proveedor «synthetic», símbolo y rango completo), listas para usarlas como «ref» en POST /api/universe/rank.
+             */
+            series: components["schemas"]["SeriesRef"][];
+            /**
+             * Series Truth
+             * @description Verdad de cada serie (grupo y carga), por número.
+             */
+            series_truth: components["schemas"]["UniverseSeriesTruthOut"][];
+            /**
+             * Groups
+             * @description Grupos del generador.
+             */
+            groups: components["schemas"]["UniverseGroupTruthOut"][];
+            /**
+             * True Pairs
+             * @description Pares cointegrados por construcción, en orden (A, B). Los demás no lo están.
+             */
+            true_pairs: components["schemas"]["UniverseTruePairOut"][];
+            /**
+             * Note
+             * @description Cómo leer la verdad del generador, en español.
+             */
+            note: string;
+            /**
+             * Notice
+             * @description Aviso: datos SINTÉTICOS, no históricos.
+             */
+            notice: string;
+        };
+        /**
          * TestColumn
          * @description Columna «Prueba» (H7): solo el registro de estudios, sin métricas (la rellena WP4b).
          */
@@ -6815,6 +7006,53 @@ export interface components {
             universe_end: string;
         };
         /**
+         * UniverseGroupTruthOut
+         * @description Verdad del generador sobre un grupo del universo SINTÉTICO.
+         */
+        UniverseGroupTruthOut: {
+            /**
+             * Key
+             * @description Grupo (G1, G2, G3, LENTO, CNC o IND).
+             */
+            key: string;
+            /**
+             * Kind
+             * @description Tipo del grupo (ver UniverseSeriesTruthOut.kind).
+             * @enum {string}
+             */
+            kind: "cointegrado" | "correlado" | "independiente";
+            /**
+             * Symbols
+             * @description Series del grupo.
+             */
+            symbols: string[];
+            /**
+             * Loadings
+             * @description Cargas de las series, alineadas con «symbols» (null si no es cointegrado).
+             */
+            loadings: number[] | null;
+            /**
+             * Ou Lambda
+             * @description λ real del OU idiosincrático (1/sesión; null si no es cointegrado).
+             */
+            ou_lambda: number | null;
+            /**
+             * Half Life
+             * @description Vida media real ln 2/λ, en sesiones.
+             */
+            half_life: number | null;
+            /**
+             * Ou Sigma
+             * @description σ real del OU idiosincrático.
+             */
+            ou_sigma: number | null;
+            /**
+             * Lesson
+             * @description Qué enseña el grupo, en español.
+             */
+            lesson: string;
+        };
+        /**
          * UniverseRankConfig
          * @description Configuración reproducible del ranking (H8): contenido de ``ranking_config.json``.
          */
@@ -6861,6 +7099,133 @@ export interface components {
             ranking_hash?: string | null;
         };
         /**
+         * UniverseRankConfigIn
+         * @description Contenido de ranking_config.json (la forma EXACTA que exporta el laboratorio), para
+         *     reproducir un ranking con POST /universe/rank/replay (decisión H29).
+         */
+        UniverseRankConfigIn: {
+            /**
+             * Schema Version
+             * @description Versión del esquema de ranking_config.json (1). Otra → 400 RANKING_CONFIG_VERSION_DESCONOCIDA.
+             * @default 1
+             */
+            schema_version?: number;
+            /**
+             * Series
+             * @description Series del universo fijadas a su instantánea (snapshot_id), en orden (proveedor, símbolo). Sin instantánea → 400 RANKING_CONFIG_INVALIDO: la reproducción tiene que usar exactamente los mismos datos.
+             */
+            series: components["schemas"]["UniverseSeriesIn"][];
+            /** @description Análisis de cada par (el del ranking original). */
+            analysis: components["schemas"]["AnalysisConfigIn"];
+            /** @description Umbrales y parámetros iguales para todos los pares. */
+            strategy: components["schemas"]["StrategyParamsIn"];
+            /** @description Costes de la validación de cada par. */
+            costs: components["schemas"]["CostParamsIn"];
+            /** @description Pesos del puntaje con los que se exportó el ranking. */
+            weights: components["schemas"]["ScoreWeights"];
+            /** @description División común CONGELADA: se usa tal cual, sin recalcularla, tras comprobar que coincide con las series fijadas (si no, error del trabajo DIVISION_INCOHERENTE). */
+            cut_dates: components["schemas"]["UniverseCutDates"];
+            /** @description HISTORICO o SINTETICO (si alguna serie es sintética). */
+            data_origin: components["schemas"]["DataOrigin"];
+            /**
+             * Code Version
+             * @description Versión del código con la que se calculó (informativa: no interviene). Si es otra, el resultado lo avisa en sus notas.
+             */
+            code_version?: string | null;
+            /**
+             * Series Meta
+             * @description Metadatos de las series usadas (informativos: no intervienen en el cálculo).
+             */
+            series_meta?: components["schemas"]["SeriesMeta"][];
+            /** @description Procedencia de los umbrales (fuera del hash). */
+            threshold_tuning?: components["schemas"]["ThresholdTuningRecord"] | null;
+            /**
+             * Ranking Hash
+             * @description SHA-256 de la identidad del ranking. Se recalcula: si no coincide, 400 RANKING_CONFIG_HASH_DISTINTO (el archivo se modificó después de exportarlo).
+             */
+            ranking_hash?: string | null;
+        };
+        /**
+         * UniverseRankExportRequest
+         * @description Opciones de la exportación del ranking: pesos con los que ordenar y formato de los CSV.
+         */
+        UniverseRankExportRequest: {
+            /** @description Pesos con los que ordenar el ZIP (null = los del cálculo). Con otros pesos el ZIP reordena las filas sin recalcular nada y lo dice en LEEME.txt; ranking_config.json guarda los pesos aplicados (y su hash cambia). Pesos no válidos → 400 PESOS_INVALIDOS. */
+            weights?: components["schemas"]["ScoreWeights"] | null;
+            /**
+             * Excel Es
+             * @description CSV para Excel en español: separador «;», coma decimal y UTF-8 con BOM. Por defecto, separador «,» y punto decimal.
+             * @default false
+             */
+            excel_es?: boolean;
+        };
+        /**
+         * UniverseRankRequest
+         * @description Universo a clasificar (A.1): series, análisis, umbrales y costes iguales para todos los
+         *     pares, y pesos del puntaje. Crea un trabajo en segundo plano de tipo «ranking».
+         * @example {
+         *       "series": [
+         *         {
+         *           "ref": {
+         *             "end": "2021-12-31",
+         *             "provider": "yahoo",
+         *             "start": "2016-01-04",
+         *             "symbol": "KO"
+         *           }
+         *         },
+         *         {
+         *           "ref": {
+         *             "end": "2021-12-31",
+         *             "provider": "yahoo",
+         *             "start": "2016-01-04",
+         *             "symbol": "PEP"
+         *           }
+         *         },
+         *         {
+         *           "ref": {
+         *             "end": "2021-12-31",
+         *             "provider": "yahoo",
+         *             "start": "2016-01-04",
+         *             "symbol": "XOM"
+         *           }
+         *         },
+         *         {
+         *           "ref": {
+         *             "end": "2021-12-31",
+         *             "provider": "yahoo",
+         *             "start": "2016-01-04",
+         *             "symbol": "CVX"
+         *           }
+         *         }
+         *       ],
+         *       "weights": {
+         *         "calidad_ou": 0.15,
+         *         "cointegracion": 0.25,
+         *         "costes": 0.1,
+         *         "estabilidad": 0.2,
+         *         "validacion": 0.15,
+         *         "vida_media": 0.15
+         *       }
+         *     }
+         */
+        UniverseRankRequest: {
+            /**
+             * Series
+             * @description Series del universo (de 2 a 30; con n series hay n·(n−1)/2 pares y como mucho m = n·(n−1) pruebas en la familia). El orden no importa: los pares se forman en orden (proveedor, símbolo).
+             */
+            series: components["schemas"]["UniverseSeriesIn"][];
+            /** @description Análisis de cada par, igual para todos. La dirección debe ser automática (null: en cada par se elige la de menor p sin ajustar), «fdr_family» debe ser null (la familia la crea el ranking con todos sus pares) y la división necesita validación mayor que 0 (el puntaje usa la validación). «fdr_q» sale en la cabecera, pero no decide. */
+            analysis?: components["schemas"]["AnalysisConfigIn"];
+            /** @description Umbrales y parámetros IGUALES para todos los pares (los de la validación de cada par). Se acepta la recalibración de β, con la misma regla para todos. */
+            strategy?: components["schemas"]["StrategyParamsIn"];
+            /** @description Costes de la validación de cada par (iguales para todos). */
+            costs?: components["schemas"]["CostParamsIn"];
+            /** @description Pesos del puntaje compuesto (seis pesos ≥ 0 que suman 1; no se normalizan). El puntaje ordena por evidencia estadística y calidad del modelo, nunca por PnL retrospectivo. */
+            weights?: components["schemas"]["ScoreWeights"];
+            /** @description Procedencia de los umbrales de «strategy» si salen de la rejilla de validación de un par: el resultado lo avisa (la validación de ese par es optimista). No forma parte del hash del ranking. Null si los umbrales no salen de una rejilla. */
+            threshold_tuning?: components["schemas"]["ThresholdTuningRecord"] | null;
+        };
+        /**
          * UniverseSeries
          * @description Serie del universo y, si no es ejecutable (índice o futuro), su proxy ejecutable.
          */
@@ -6869,6 +7234,53 @@ export interface components {
             ref: components["schemas"]["SeriesRef"];
             /** @description Instrumento ejecutable de ESA serie (proxy); null = la propia serie */
             exec?: components["schemas"]["SeriesRef"] | null;
+        };
+        /**
+         * UniverseSeriesIn
+         * @description Serie del universo y, si no es ejecutable (índice o futuro), su proxy ejecutable.
+         */
+        UniverseSeriesIn: {
+            /** @description Serie de análisis: proveedor, símbolo y rango (o instantánea de la caché). Cada serie aparece una sola vez en el universo (si no, UNIVERSO_DUPLICADO). */
+            ref: components["schemas"]["SeriesRefIn"];
+            /** @description Instrumento ejecutable (proxy) de ESA serie, para índices y futuros (p. ej. SPY para ^GSPC). Debe elegirse explícitamente: el laboratorio nunca sustituye un índice por su proxy en silencio. Null = la propia serie; si no es ejecutable, sus pares se analizan pero no se simulan (PROXY_REQUERIDO). */
+            exec?: components["schemas"]["SeriesRefIn"] | null;
+        };
+        /**
+         * UniverseSeriesTruthOut
+         * @description Verdad del generador sobre una serie del universo SINTÉTICO.
+         */
+        UniverseSeriesTruthOut: {
+            /**
+             * Symbol
+             * @description Símbolo de la serie (p. ej. «SINT-UNI-07»).
+             */
+            symbol: string;
+            /**
+             * Number
+             * @description Número de la serie (de 1 a 14).
+             */
+            number: number;
+            /**
+             * Name
+             * @description Nombre de la serie («SINTÉTICO — …»).
+             */
+            name: string;
+            /**
+             * Group
+             * @description Grupo del generador (G1, G2, G3, LENTO, CNC o IND).
+             */
+            group: string;
+            /**
+             * Kind
+             * @description Tipo del grupo: «cointegrado» (comparte una tendencia: cointegrada por construcción), «correlado» (rendimientos correlacionados sin cointegración) o «independiente» (paseo aleatorio propio).
+             * @enum {string}
+             */
+            kind: "cointegrado" | "correlado" | "independiente";
+            /**
+             * Loading
+             * @description Carga sobre la tendencia del grupo (null fuera de un grupo cointegrado).
+             */
+            loading: number | null;
         };
         /**
          * UniverseSplit
@@ -6929,6 +7341,68 @@ export interface components {
              * @description Fechas comunes de prueba (no se usan)
              */
             n_test: number;
+        };
+        /**
+         * UniverseTruePairOut
+         * @description Par cointegrado por construcción (dos series del mismo grupo cointegrado). A es la serie
+         *     de número menor: log A = α + β·log B + S, con S un OU exacto.
+         */
+        UniverseTruePairOut: {
+            /**
+             * Symbol A
+             * @description Serie A (la de número menor).
+             */
+            symbol_a: string;
+            /**
+             * Symbol B
+             * @description Serie B.
+             */
+            symbol_b: string;
+            /**
+             * Group
+             * @description Grupo cointegrado de las dos series.
+             */
+            group: string;
+            /**
+             * Ou Lambda
+             * @description λ real del spread (1/sesión).
+             */
+            ou_lambda: number;
+            /**
+             * Half Life
+             * @description Vida media real del spread (ln 2/λ, en sesiones).
+             */
+            half_life: number;
+            /**
+             * Beta A On B
+             * @description β real de A sobre B (cociente de cargas).
+             */
+            beta_a_on_b: number;
+            /**
+             * Alpha A On B
+             * @description α real de A sobre B.
+             */
+            alpha_a_on_b: number;
+            /**
+             * Sigma Eq A On B
+             * @description σ de equilibrio real del spread de A sobre B.
+             */
+            sigma_eq_a_on_b: number;
+            /**
+             * Beta B On A
+             * @description β real de B sobre A.
+             */
+            beta_b_on_a: number;
+            /**
+             * Alpha B On A
+             * @description α real de B sobre A.
+             */
+            alpha_b_on_a: number;
+            /**
+             * Sigma Eq B On A
+             * @description σ de equilibrio real del spread de B sobre A.
+             */
+            sigma_eq_b_on_a: number;
         };
         /**
          * ValidateRequest
@@ -7330,6 +7804,7 @@ export type SymbolErrorOut = components['schemas']['SymbolErrorOut'];
 export type SyntheticOut = components['schemas']['SyntheticOut'];
 export type SyntheticRequest = components['schemas']['SyntheticRequest'];
 export type SyntheticScenario = components['schemas']['SyntheticScenario'];
+export type SyntheticUniverseOut = components['schemas']['SyntheticUniverseOut'];
 export type TestColumn = components['schemas']['TestColumn'];
 export type ThresholdCell = components['schemas']['ThresholdCell'];
 export type ThresholdTuningRecord = components['schemas']['ThresholdTuningRecord'];
@@ -7337,9 +7812,16 @@ export type Trade = components['schemas']['Trade'];
 export type TradeRebalance = components['schemas']['TradeRebalance'];
 export type UnitRootTest = components['schemas']['UnitRootTest'];
 export type UniverseCutDates = components['schemas']['UniverseCutDates'];
+export type UniverseGroupTruthOut = components['schemas']['UniverseGroupTruthOut'];
 export type UniverseRankConfig = components['schemas']['UniverseRankConfig'];
+export type UniverseRankConfigIn = components['schemas']['UniverseRankConfigIn'];
+export type UniverseRankExportRequest = components['schemas']['UniverseRankExportRequest'];
+export type UniverseRankRequest = components['schemas']['UniverseRankRequest'];
 export type UniverseSeries = components['schemas']['UniverseSeries'];
+export type UniverseSeriesIn = components['schemas']['UniverseSeriesIn'];
+export type UniverseSeriesTruthOut = components['schemas']['UniverseSeriesTruthOut'];
 export type UniverseSplit = components['schemas']['UniverseSplit'];
+export type UniverseTruePairOut = components['schemas']['UniverseTruePairOut'];
 export type ValidateRequest = components['schemas']['ValidateRequest'];
 export type ValidationIssueOut = components['schemas']['ValidationIssueOut'];
 export type ValidationOut = components['schemas']['ValidationOut'];
@@ -8645,6 +9127,263 @@ export interface operations {
             };
             /** @description ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29). */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CUERPO_DEMASIADO_GRANDE: el cuerpo JSON supera 1 MB (decisión F30). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Datos no válidos o análisis bloqueado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    rank_api_universe_rank_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UniverseRankRequest"];
+            };
+        };
+        responses: {
+            /** @description Trabajo creado. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobAccepted"];
+                };
+            };
+            /** @description Configuración o petición inválida. Códigos propios del ranking: UNIVERSO_INSUFICIENTE (menos de 2 series), UNIVERSO_DUPLICADO (una serie repetida: mismo proveedor y símbolo), CONFIGURACION_ANALISIS_INVALIDA (analysis.direction fijada, cuando en el ranking la dirección es automática; analysis.fdr_family no nula, porque la familia la crea el ranking; o analysis.split.validation = 0, porque el ranking puntúa la validación), PESOS_INVALIDOS (algún peso negativo o no finito, o pesos que no suman 1 ± 1e-9), RANKING_EN_CURSO (ya hay un ranking pendiente o en curso: se calcula un ranking a la vez) y PRUEBA_SOLO_EN_ESTUDIO (include_test = true: el ranking nunca usa el periodo de prueba). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Con más de 30 series la petición no valida (422, lista demasiado larga). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CUERPO_DEMASIADO_GRANDE: el cuerpo JSON supera 1 MB (decisión F30). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Datos no válidos o análisis bloqueado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    replay_api_universe_rank_replay_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UniverseRankConfigIn"];
+            };
+        };
+        responses: {
+            /** @description Trabajo creado. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobAccepted"];
+                };
+            };
+            /** @description Configuración o petición inválida. Códigos propios de la reproducción: RANKING_CONFIG_VERSION_DESCONOCIDA (schema_version distinto de 1; se comprueba primero), RANKING_CONFIG_HASH_DISTINTO (ranking_hash no coincide con el recalculado: el archivo se modificó después de exportarlo), RANKING_CONFIG_INVALIDO (alguna serie o ejecutable sin snapshot_id: la reproducción exige las instantáneas fijadas), UNIVERSO_INSUFICIENTE (menos de 2 series), UNIVERSO_DUPLICADO (una serie repetida: mismo proveedor y símbolo), CONFIGURACION_ANALISIS_INVALIDA (analysis.direction fijada, cuando en el ranking la dirección es automática; analysis.fdr_family no nula, porque la familia la crea el ranking; o analysis.split.validation = 0, porque el ranking puntúa la validación), PESOS_INVALIDOS (algún peso negativo o no finito, o pesos que no suman 1 ± 1e-9) y RANKING_EN_CURSO (ya hay un ranking pendiente o en curso: se calcula un ranking a la vez). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CUERPO_DEMASIADO_GRANDE: el cuerpo JSON supera 1 MB (decisión F30). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Datos no válidos o análisis bloqueado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    synthetic_universe_api_universe_synthetic_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Respuesta correcta. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyntheticUniverseOut"];
+                };
+            };
+            /** @description Error interno inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    export_ranking_api_universe_rank__job_id__export_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador del trabajo. */
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UniverseRankExportRequest"];
+            };
+        };
+        responses: {
+            /** @description Archivo ZIP determinista con LEEME.txt, ranking.csv, descartes.csv, familia_fdr.csv, no_evaluados.csv y ranking_config.json (nombre ranking_<hash8>.zip, o SINTETICO_ranking_<hash8>.zip si alguna serie es SINTÉTICA). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            /** @description Configuración o petición inválida. Códigos propios: TRABAJO_DE_OTRO_TIPO (el trabajo existe pero no es un ranking) y PESOS_INVALIDOS (los pesos del cuerpo no son válidos, como en POST /universe/rank). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description ORIGEN_NO_PERMITIDO: la petición llega desde una página web que no es la propia API ni uno de MRLAB_CORS_ORIGINS (decisión F29). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description TRABAJO_NO_ENCONTRADO: el trabajo no existe o se descartó por antigüedad (vuelve a calcularlo enviando ranking_config.json a POST /api/universe/rank/replay). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description El trabajo no tiene resultado que exportar. Códigos: TRABAJO_NO_TERMINADO (el trabajo aún está pendiente o en curso) y TRABAJO_SIN_RESULTADO (el trabajo se canceló o terminó con error). */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
