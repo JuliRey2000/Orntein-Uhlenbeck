@@ -306,6 +306,11 @@ el responsable del proyecto.
   dependencia positiva entre pruebas (las dos direcciones de un par lo están);
   BY es válido bajo dependencia arbitraria.
 - **Fecha:** 2026-10-10
+- **Complementada por:** H1, H9 y H39 (fase 4): la familia de un universo son los pares
+  con Engle–Granger calculado × 2 direcciones, en orden canónico; un par abierto desde el
+  ranking conserva esa familia (`fdr_family`); en un universo, BH por sí solo no mantiene
+  la FDP de los rechazos ≤ q (pares que comparten serie): la garantía es para los pares ✅,
+  junto con la estabilidad y las comprobaciones de I(1). H28 añade el aviso de selección.
 
 ### E5 — Estabilidad: p-values por ventana sin ajustar
 - **Decisión:** ventanas de 252 con paso 63 dentro de formación, dirección fija;
@@ -368,6 +373,8 @@ el responsable del proyecto.
     hay CV(λ) en los 100 pares, la mediana de la vida media es 10,8 días frente a
     13,9 verdaderos (sesgo del AR(1) con 252 observaciones) y el ADF rechaza solo
     en el 48 % de las ventanas: por eso no puede usarse como filtro.
+- **Complementada por:** H32 (fase 4): los tramos de la recalibración de β usan la misma
+  regla (0 < b̂ < 1; el ADF del tramo, con N = 2, se informa y no decide).
 
 ### E9 — Correlaciones por par sobre fechas comunes
 - **Decisión:** los log-rendimientos de cada par se calculan sobre la intersección
@@ -825,6 +832,10 @@ el responsable del proyecto.
   Calcular el CV de λ solo con las ventanas que rechazan la raíz unitaria lo
   sesgaría (solo quedan las de λ alto; ver E8).
 - **Fecha:** 2026-10-10
+- **Complementada por:** H1, H4, H5, H6, H7, H9 y H28 (fase 4): familia BH del universo;
+  clasificados, descartados y no evaluados; fórmulas completas (coste en unidades del
+  spread, datos que faltan, desempate y pesos); umbrales uniformes; columna «Prueba» sin
+  métricas; familia del ranking en el par abierto; aviso de selección.
 
 ### R2 — Walk-forward
 - **Decisión:** la posición se cierra al final de cada ventana de prueba; si en una
@@ -837,6 +848,11 @@ el responsable del proyecto.
 - **Alternativas:** arrastrar la posición entre ventanas.
 - **Justificación:** ventanas independientes y auditables.
 - **Fecha:** 2026-10-10
+- **Complementada por:** H13, H14, H15, H16, H17 y H30 (fase 4): rango (solo formación y
+  validación), ventanas de 504/126 ancladas al final, re-estimación completa por ventana,
+  salida `fin_de_ventana`, agregado aditivo y sus métricas. Terminología (H17): la
+  «ventana de prueba» de esta entrada es el «tramo de evaluación» y la «ventana de
+  formación», la «ventana de estimación».
 
 ### P1 — Cartera: el consolidado es la suma de pares
 - **Decisión:** los pares se simulan juntos bajo límites comunes; el PnL
@@ -1823,6 +1839,8 @@ el responsable del proyecto.
 - **Justificación:** F19 (la fase 3 genera sus tipos del esquema) y D5/secciones 2.1 y
   17 (los datos SINTÉTICOS se etiquetan en toda la interfaz).
 - **Fecha:** 2026-12-05
+- **Modificada por:** H12 (fase 4): con tres tipos de trabajo, `JobOut.result` pasa a ser
+  la unión discriminada por `kind` que esta entrada dejaba para más adelante.
 
 ### F42 — Otras correcciones de la revisión adversarial
 - **Decisión:** `BacktestOut.analysis_warnings` y `CompareItem.warnings` llevan los
@@ -3394,4 +3412,998 @@ pestañas.
   quedaba en la nueva A según el orden de las respuestas; a 360 px, con la división por
   defecto, «Valid.» (28,5 px reales) se ocultaba en una franja de 43 px; y con un fallo que se
   repite el teclado perdía su posición (WCAG 2.4.3).
+- **Fecha:** 2026-12-06
+
+## Fase 4: ranking, avance por ventanas, recalibración y umbrales
+
+Decisiones H1–H36 del diseño de la fase 4 y las que se tomaron al implementar el núcleo del
+backend (H37–H39). Cada apartado «Concreción al implementar» fija lo que el diseño dejaba
+abierto: límites, nombres visibles, textos y reglas de validación del código. Terminología
+(H17): el avance por ventanas (walk-forward) tiene «ventanas de estimación» y «tramos de
+evaluación»; «prueba» es solo el periodo reservado de la división (y, como siempre, una
+prueba estadística como ADF o Engle–Granger).
+
+### H1 — Familia BH del ranking (complementa E4 y A8)
+- **Decisión:** en la familia del ranking entra cada par con Engle–Granger calculado y, en las
+  dos direcciones, estadístico finito y p finito en [0, 1]: 2 pruebas por par, en orden
+  canónico (series ordenadas por `(proveedor, símbolo)`, pares `(i, j)` con i < j y
+  `[p(A sobre B), p(B sobre A)]`). Los ⛔ con Engle–Granger calculado entran (la hipótesis se
+  probó) y siguen ⛔ por la precedencia E6. Quedan fuera, listados en `family.excluded` con su
+  motivo: los ⛔ sin Engle–Granger, los colineales (estadístico −∞), los p no calculables
+  (`P_NO_CALCULABLE`), los pares cuyo cálculo lanzó una excepción numérica
+  (`CALCULO_NO_POSIBLE`, H35), los pares con la prueba reservada y los pares con una serie no
+  cargada. En el ranking la dirección es siempre automática (`analysis.direction = None`). BH
+  por defecto y BY con `fdr_method = "by"`; el p ajustado sale de `adjust_pvalues` (probado
+  contra `multipletests`). El estado usa el p ajustado de la dirección elegida frente a
+  `alpha_level` (A8). El filtro de correlación no saca pares (G30) y los «supuestos dudosos»
+  siguen dentro (su Engle–Granger se calculó).
+- **Alternativas:** incluir los colineales con p = 0; excluir los «supuestos dudosos»; corregir
+  solo por pares.
+- **Justificación:** un p = 0 por colinealidad no es una prueba (E10, O8) y regalaría un puesto
+  a todos los colineales; las demás hipótesis sí se probaron, y sacarlas bajaría m a
+  posteriori. Lo que la familia garantiza cuando los pares comparten serie está en H39.
+- **Concreción al implementar:**
+  - Códigos de exclusión visibles: `SIN_ENGLE_GRANGER` (el mensaje lista los códigos de causa
+    del par), `SERIES_COLINEALES`, `P_NO_CALCULABLE`, `CALCULO_NO_POSIBLE`,
+    `PERIODO_DE_PRUEBA_RESERVADO` y `SERIE_NO_CARGADA`. Un par con la prueba reservada sale a
+    la vez en `family.excluded` (para que la cabecera lo cuente) y en `not_evaluated`.
+  - `FamilyBlock.n_rejected` cuenta PRUEBAS con p ajustado ≤ `alpha_level` y
+    `n_pairs_rejected` cuenta PARES cuya dirección elegida lo cumple. La cabecera termina con
+    «Rechazos con p ajustado ≤ 5 %: 14 pruebas (7 pares).».
+- **Fecha:** 2026-12-06
+
+### H2 — Dos pasadas sin repetir el análisis
+- **Decisión:** la pasada 1 analiza cada par con `analyze_pair` (m = 2). Con la familia ya
+  formada, `apply_evidence_family(analysis, family_pvalues)`, pública, solo vuelve a decidir la
+  evidencia con las listas que guarda `PairAnalysis` (`_status_causes`, `_discards`,
+  `_warnings_base`); el resultado coincide campo a campo con
+  `analyze_pair(family_pvalues=…)`. La dirección (elegida con el p sin ajustar; BH es
+  monótono) y el OU (O7 usa el p sin ajustar) no cambian. Después se simula la validación
+  solo de los clasificados.
+- **Alternativas:** dos análisis completos (el doble de tiempo); una pasada «solo
+  Engle–Granger» replicada (frágil: `ConfigError` si los p no coinciden bit a bit).
+- **Justificación:** medido al diseñar la fase 4: 58 ms para volver a decidir la evidencia de todos los
+  pares frente a unos 70 s para repetir el análisis.
+- **Concreción al implementar:**
+  - `apply_evidence_family` devuelve un objeto nuevo (no modifica la entrada), conserva
+    `analysis.config` (no reescribe `config.fdr_family`) y vuelve a aplicar los descartes
+    tardíos añadidos con `add_discard_reasons`.
+  - Nombres internos: `family_order(pairs, own=None)` en `stats/multitest.py` (la lista
+    canónica, o con el par `own` delante) y `backtest_input(analysis, z, exec_prices, legs,
+    origin, *, segment)` en `analysis/runner.py`, que recibe las piernas operadas porque
+    `LegSpec` necesita su símbolo y su clase de activo.
+- **Fecha:** 2026-12-06
+
+### H3 — División común del universo
+- **Decisión:** las fechas de corte del universo son las de la división (60/20/20 por defecto)
+  sobre la intersección de las fechas de todas las series de análisis y de sus ejecutables,
+  limpiadas sin rellenar (G121). `analyze_pair(cut_dates=…)` construye la división de cada par
+  sobre su índice alineado final (`split_from_cut_dates`) y la verifica con
+  `check_frozen_split`. La `frozen_split` completa de la configuración de cada fila (con la
+  prueba común) sale de `pair_final_index`, que comparte con `analyze_pair` el código de la
+  alineación con ejecutables (`_align_with_exec`). Si la intersección no llega a
+  `ceil(min_train_obs/fracción de formación)` fechas (834 con los valores por defecto):
+  `UNIVERSO_SIN_HISTORIAL_COMUN`, que nombra la serie (de análisis o ejecutable) que empieza
+  más tarde y la que tiene menos fechas.
+- **Alternativas:** una división por par; construir la división fuera de `analyze_pair`
+  duplicando la alineación.
+- **Justificación:** periodos comparables entre filas, una sola prueba común reservada para
+  todo el universo y la base de la cartera (P1). El índice final de un par solo existe dentro
+  de `analyze_pair`.
+- **Concreción al implementar:**
+  - `CutDates(train_end, validation_end)`: con `validation_end < train_end`, `ConfigError
+    DIVISION_INVALIDA`. `CutDates.from_split` usa `validation_end = train_end` cuando la
+    división no tiene validación. `cut_dates` y `frozen_split` a la vez:
+    `DIVISION_INCOHERENTE`.
+  - Con `cut_dates`, si la intersección con los ejecutables no deja ninguna fecha ≤
+    `train_end`, el par queda ⛔ `DATOS_INSUFICIENTES` con un mensaje que cita `train_end` y
+    el mínimo.
+- **Fecha:** 2026-12-06
+
+### H4 — Clasificados, descartados y no evaluados (precisa R1)
+- **Decisión:** un par está clasificado si su estado final es ✅ con la familia del universo y
+  tiene `strategy_allowed` (OU válido según O7 y ningún código de `STRATEGY_BLOCKING_CODES`).
+  Las razones no bloqueantes (vida media fuera de [1, 126], filtro de correlación,
+  `COSTES_SUPERAN_BRUTO` tras la validación) lo mantienen en la tabla con la marca «solo
+  ilustrativo» y sus motivos (O5a). Los demás pares evaluados, ⛔ incluidos, van a
+  descartados con su estado y todas sus causas (E6). Los pares con la prueba reservada son
+  «no evaluados».
+- **Alternativas:** mandar a descartados cualquier par con alguna razón de descarte.
+- **Justificación:** coherente con O5a y A1: el panel del par y la tabla del ranking no se
+  contradicen.
+- **Fecha:** 2026-12-06
+
+### H5 — Fórmulas de R1 completadas
+- **Decisión:**
+  - Coste ida y vuelta en unidades del spread, sin préstamo ni financiación (dependen de la
+    duración): spread logarítmico `C_X = 2·[(c + s_y) + |β|·(c + s_x)]`; spread en precios
+    `C_X = 2·[(c + s_y)·P_y + |β|·(c + s_x)·P_x]`, con los últimos precios de formación
+    (MATEMATICAS §15.4).
+  - La vida media se puntúa en la unidad del par (`ou.time_unit`).
+  - Un dato que falta da 0 en su parte, con una nota: `frac_fail = None` («sin ventanas
+    evaluables»), `cv_lambda = None` (la mitad de s_calidad_ou) y Sharpe `None` («sin
+    operaciones en validación» o «sin variación del capital en validación»).
+  - Orden total: puntaje descendente, después p ajustado del universo ascendente y después
+    los símbolos.
+  - Pesos ≥ 0, finitos y que suman 1 ± 1e-9 (si no, `PESOS_INVALIDOS`); por defecto los de R1.
+  - La API devuelve cada sᵢ con sus entradas y su nota: el cliente puede recalcular el
+    puntaje con otros pesos sin relanzar el cálculo.
+- **Alternativas:** normalizar los pesos en silencio; excluir del ranking los pares con datos
+  que faltan.
+- **Justificación:** sin información no hay premio. El orden debe ser total para exportar
+  byte a byte.
+- **Concreción al implementar:**
+  - Con spread en precios, `P_y` y `P_x` son los últimos precios de formación (`train_end`)
+    de las series de ANÁLISIS, para que el coste esté en las mismas unidades que σ_eq. El
+    slippage se elige por la clase de activo de la pierna que de verdad se opera (el
+    ejecutable, si lo hay). Con spread logarítmico no se usan precios.
+  - Desempate final: tras el puntaje y el p ajustado, `(símbolo A, símbolo B)` en mayúsculas
+    y después `pair_key` (`proveedor:SÍMBOLO|…`), para que el orden sea total aunque dos
+    series de proveedores distintos compartan símbolo.
+  - `ValidationSummary` lleva además `net_pnl` y `total_costs` solo como información: nunca
+    entran en el puntaje ni en el orden.
+- **Fecha:** 2026-12-06
+
+### H6 — Validación del ranking con umbrales uniformes
+- **Decisión:** s_validación usa los mismos `StrategyParams` para todos los pares (por defecto,
+  los de §7.1 de la especificación), que se registran en `UniverseRankConfig`. El ranking
+  nunca ejecuta una rejilla y un ajuste por par nunca vuelve a entrar en él. Si los umbrales
+  salen de una rejilla, `UniverseRankRequest.threshold_tuning` lo declara: se guarda en
+  `UniverseRankConfig` fuera de `ranking_hash` y el servidor genera la nota de la cabecera y
+  del LEEME con el par del registro: «Umbrales de la rejilla: los umbrales de la estrategia
+  (iguales para todos los pares) se eligieron con la validación de KO/PEP (K = 20). En este
+  ranking la validación de ese par es optimista; para los demás pares la validación no se usó
+  en el ajuste, pero los umbrales no son los de partida.» (con «, y después se editaron a
+  mano» si procede, H33).
+- **Alternativas:** partir la validación en dos (unas 150 observaciones por mitad y muy pocas
+  operaciones); quitar el componente de validación; un aviso solo en el cliente.
+- **Justificación:** §8.1 frente a R1: separa el ajuste del puntaje sin cambiar R1, y el aviso
+  queda en el ZIP.
+- **Fecha:** 2026-12-06
+
+### H7 — Columna «Prueba» del ranking (precisa R1; conforme con F2, F24, F25 y F44)
+- **Decisión:** la columna solo lee el registro de estudios del mismo par (también los
+  eliminados) cuya prueba se solapa con la prueba común del universo: «sin estudio»,
+  «pendiente», «ejecutada (limpia)» o «ejecutada (contaminada: motivo)». No muestra métricas,
+  no se puede ordenar, no entra en el puntaje y lleva el aviso «Elegir pares mirando la prueba
+  es optimizar sobre la prueba (§17).». El ranking nunca ejecuta la prueba. Un par con un
+  estudio pendiente cuya prueba se solapa con el rango del ranking queda «no evaluado»
+  (`PERIODO_DE_PRUEBA_RESERVADO`) y no se analiza. La reserva se aplica antes del cálculo y
+  otra vez al terminar, porque un ranking tarda minutos.
+- **Alternativas:** ejecutar la prueba en el ranking (viola F2 y F44); quitar la columna;
+  mostrar métricas reproducidas con `replay_test`.
+- **Justificación:** mostrar la prueba junto a una tabla ordenada invita a elegir mirándola
+  (§17). Las métricas ya están en el estudio (pestaña 6).
+- **Concreción al implementar:**
+  - Con varios estudios del par: contaminada > ejecutada (limpia) > pendiente > sin estudio;
+    dentro de un mismo estado gana la prueba más antigua. Solo cuentan los estudios cuya
+    prueba se solapa con la prueba común del universo. Una prueba pendiente que un estudio más
+    antiguo ya mostró como formación o validación (F44) se rotula «pendiente en el estudio X
+    (no reservada: el estudio Y ya mostró ese periodo como formación o validación)».
+  - «Ejecutada» significa `Study.test_viewed`. Los estudios eliminados (que se conservan en
+    `eliminados/`) siguen contando como ejecutada o contaminada y su etiqueta añade
+    « (eliminado)»; un estudio eliminado con la prueba pendiente ya no cuenta.
+  - Sin registro de estudios (`studies = None`, solo en pruebas y uso interno), todas las
+    filas dicen «sin registro de estudios: la prueba sigue sin usar en este ranking». Si la
+    división no deja prueba común: «sin prueba común: la división del ranking no deja periodo
+    de prueba fuera de muestra».
+  - Segunda reserva: `family.reserved_after` solo lista los pares que estaban en la familia
+    (la familia no se recalcula, y la cabecera dice «m incluye 1 par que se reservó durante el
+    cálculo; su fila no se muestra.»). Un par reservado que ya estaba fuera de la familia
+    conserva su exclusión original en `family.excluded` y pasa también a `not_evaluated`, que
+    se reordena en el orden canónico de los pares.
+  - Tras la segunda reserva, las filas clasificadas que quedan se renumeran y se actualiza
+    `selection_record.rank`; `selection_record.n_pairs` y `ranking_hash` no cambian, porque
+    la familia tampoco.
+  - Mantenimiento: `finalize` hace una sola lectura de los estudios con nombres privados de
+    `studies.py` (`_StoredStudy`, `_files_lock`, `_studies_by_pair`, `_pending_tests`,
+    `_shown_by_older`), solo para leer. Un cambio de `studies.py` debe conservarlos u ofrecer
+    un equivalente público de solo lectura.
+- **Fecha:** 2026-12-06
+
+### H8 — Configuración del ranking con hash propio
+- **Decisión:** `UniverseRankConfig` (`schema_version = 1`) guarda las series ordenadas por
+  `(proveedor, símbolo)` y fijadas a su instantánea, cada una con su ejecutable; `analysis`,
+  `strategy`, `costs`, `weights`, las fechas de corte comunes (`universe_start`, `train_end`,
+  `validation_end`, `universe_end`) y `data_origin`. `ranking_hash` es el SHA-256 del JSON
+  canónico de esa identidad, sin `code_version`, `series_meta` ni `threshold_tuning`.
+  Exportación ZIP determinista de 6 archivos (I4). Se reproduce con
+  `POST /universe/rank/replay` (H29).
+- **Alternativas:** meter el universo en `RunConfig`.
+- **Justificación:** el ranking no es un par. El hash no depende del orden de las series en la
+  petición.
+- **Concreción al implementar:**
+  - `ranking_identity` ordena las series aunque se llame directamente, así que el hash es
+    invariante al orden en cualquier llamada; los campos de `HASH_OMIT_IF_NONE` nulos se
+    omiten (H10).
+  - `ranking_config.json`: sangría 2, claves ordenadas, `ensure_ascii=False` y salto de línea
+    final; los campos nulos de `HASH_OMIT_IF_NONE` y `threshold_tuning` nulo se omiten, como
+    en `run_config.json`.
+  - Orden de los archivos del ZIP: `LEEME.txt`, `ranking.csv`, `descartes.csv`,
+    `familia_fdr.csv`, `no_evaluados.csv` y `ranking_config.json` (columnas en las constantes
+    `*_COLUMNS` de `reporting/ranking_export.py`).
+  - El LEEME y los CSV no llevan el hash del ranking ni los identificadores de las
+    instantáneas: solo `ranking_config.json`. Así, una instantánea nueva con los mismos
+    precios de formación y validación solo cambia el nombre del ZIP y `ranking_config.json`.
+  - `descartes.csv` no tiene columna de vida media (§17: el OU de un descarte puede no ser
+    válido); `ranking.csv` sí, porque todas sus filas tienen un OU válido.
+  - `no_evaluados.csv` lista primero los pares reservados (también los reservados durante el
+    cálculo, con su nota) y después los excluidos por `SERIE_NO_CARGADA`.
+  - Exportar con otros pesos: `result.weights` sigue siendo el juego de pesos del cálculo,
+    mientras `config.weights` y `ranking_hash` pasan a ser los aplicados; el nombre del ZIP
+    usa el hash de los pesos aplicados y el LEEME muestra los dos juegos con la nota «pesos
+    aplicados distintos de los del cálculo: el orden y los puntajes de este archivo usan los
+    pesos aplicados (los componentes s₁…s₆ son los del cálculo; no se recalculó nada).».
+- **Fecha:** 2026-12-06
+
+### H9 — Familia del ranking en el análisis de un par (complementa E4)
+- **Decisión:** `AnalysisConfig.fdr_family = {ranking_hash, pvalues}`, con el par propio en
+  las posiciones 0 y 1 y como mucho 870 valores. `analyze_pair` la usa si no recibe
+  `family_pvalues`. Si los p propios no coinciden con los del par: 400
+  `FAMILIA_FDR_NO_COINCIDE`. Solo se adjunta a las filas dentro de la familia (`in_family`);
+  las excluidas (colineal, ⛔ sin Engle–Granger, `P_NO_CALCULABLE`, excepción numérica) se
+  abren con m = 2, que es el estado con que salieron del ranking. La tabla muestra el p
+  original y el p ajustado del universo lado a lado (§4.3) y el p con m = 2 va en «Detalle».
+  El store la quita, con aviso, al cambiar el análisis o el par. Entra en el hash solo si no
+  es nula (H10).
+- **Alternativas:** solo un banner (dos estados del mismo par en pantalla); `fdr_family` con
+  el hash del ranking pero sin los p (no se podría reproducir sin el ranking).
+- **Justificación:** el estado de la pestaña 3 y el del estudio coinciden con el del ranking:
+  un par elegido en un universo debe corregirse por ese universo.
+- **Concreción al implementar:**
+  - `FdrFamily` se valida a sí misma (`CONFIGURACION_ANALISIS_INVALIDA`): `ranking_hash` de 64
+    caracteres hexadecimales en minúscula; `pvalues`, una tupla de longitud par entre 4 y 870
+    (`MIN_FAMILY_PVALUES`, `MAX_FAMILY_PVALUES`) con valores en [0, 1]. Expone
+    `n_pairs = len(pvalues)/2`.
+  - Los p propios se comparan con `np.allclose(rtol=1e-9, atol=1e-12)` en las posiciones 0 y 1
+    (`[A sobre B, B sobre A]`), antes de `eg_decision`.
+  - `FAMILIA_FDR_NO_COINCIDE` también se lanza para el parámetro `family_pvalues` (el mensaje
+    nombra `family_pvalues` en lugar de `analysis.fdr_family`) y en `apply_evidence_family`
+    sobre un par sin Engle–Granger (⛔ antes de las pruebas). `details = {campo, recibido,
+    esperado}`.
+  - `row_family` no adjunta familia cuando la familia tiene menos de 2 pares: `FdrFamily`
+    necesita al menos 4 p, y con un solo par m = 2 ya es su propia familia.
+- **Fecha:** 2026-12-06
+
+### H10 — Campos nuevos fuera del hash cuando son nulos (complementa I5a)
+- **Decisión:** `HASH_OMIT_IF_NONE = {analysis.fdr_family, strategy.beta_recalibration}`: se
+  omiten del hash y de `run_config.json` cuando son `None`. `threshold_tuning` y
+  `selection_record` (procedencia, `PROVENANCE_FIELDS`) van en `HASH_EXCLUDED` y también se
+  omiten de `run_config.json` si son nulos. `SCHEMA_VERSION` sigue en 2. Regla: los campos de
+  esa lista no pueden cambiar su valor por defecto.
+- **Alternativas:** esquema v3 con migración de estudios y archivos (I5a); poner todo en
+  peticiones aparte.
+- **Justificación:** los `run_config.json`, los estudios y los fixtures de la fase 3 siguen
+  verificando sin migrar nada (prueba).
+- **Concreción al implementar:**
+  - Solo el hash y `run_config.json` omiten los campos nulos. Las respuestas JSON de la API
+    (volcados de pydantic) y los archivos de estudios guardados los llevan como `null`
+    explícito.
+  - Además de los dos fixtures previstos, la prueba usa `run_config_fase3_estudio.json` y
+    `run_config_fase3_analisis_cointegrado.json` (las configuraciones de los fixtures del
+    frontend escritas con `run_config_bytes` de la fase 3) y `estudio_fase3_con_prueba.json`
+    (el estudio del frontend con una ejecución de la prueba y su `hash_with_test` de la fase
+    3), y comprueba que siguen dando el mismo hash que los fixtures del frontend.
+- **Fecha:** 2026-12-06
+
+### H11 — Ranking secuencial, estimado y de uno en uno
+- **Decisión:** el ranking corre en un solo hilo dentro del trabajo, con una caché de
+  integración por activo (solo acierta con la misma formación exacta) y, opcionalmente, la
+  estabilidad del OU diferida a los clasificados. Sin pool de procesos en la v1. Coste
+  medido al diseñar la fase 4 ≈ 1,1·10⁻⁴ s × n por par (n = observaciones del par): 66 s con
+  n = 1.500, 108 s con 2.520 y 190 s con 4.000 para 435 pares. El cliente estima la duración
+  antes de lanzar y, por encima de 120 s, pide confirmación con la duración y sugiere acortar
+  el rango o reducir series. Un ranking a la vez (`RANKING_EN_CURSO`, comprobado y encolado
+  bajo el lock del `JobManager`, H36), de modo que uno de los 2 trabajadores queda libre.
+  Como mucho 10 resultados de ranking en memoria (≈ 0,8 MB cada uno).
+- **Alternativas:** `ProcessPoolExecutor(4)` (divide el tiempo entre ≈ 3,5); hilos (más
+  lentos: el GIL y BLAS compiten); recortar el rango automáticamente.
+- **Justificación:** el pool es frágil en Windows, en Docker y con la cancelación, y el caso
+  extremo (30 series, más de 2.800 sesiones) es raro en el uso educativo. Es el primer
+  cambio pendiente si los universos de la guía superan 120 s.
+- **Concreción al implementar:**
+  - La clave de la caché de integración es un resumen del contenido (SHA-256 de las fechas y
+    los valores, más el símbolo, el tipo de spread, α, `maxlag`, el tipo de dato y la
+    longitud) en lugar del `snapshot_id`: equivale para series fijadas y también sirve para
+    series sin instantánea. Interfaz: `IntegrationCache.integration(series, symbol, *,
+    spread_type, alpha, maxlag)`, con los contadores `hits` y `misses`.
+  - La estabilidad del OU diferida se completa con `complete_ou_stability(analysis)`, que
+    modifica y devuelve el mismo análisis.
+- **Fecha:** 2026-12-06
+
+### H12 — `JobOut.result` discriminado por `kind` (modifica F41)
+- **Decisión:** `JobOut.result` es una unión discriminada `CompareResult | RankingResult |
+  WalkForwardResult` por el campo `kind` (`"comparacion"`, `"ranking"`,
+  `"avance_por_ventanas"`); `CompareResult` gana `kind`.
+- **Alternativas:** seguir con la unión evaluada en orden (medido: un resultado con `items` se
+  convertía en `CompareResult` y perdía campos).
+- **Justificación:** F41 ya lo preveía para cuando hubiera más tipos de trabajo.
+- **Fecha:** 2026-12-06
+
+### H13 — Periodo y forma del avance por ventanas
+- **Decisión:** el avance recorre solo el rango mostrado (formación + validación, o todos los
+  datos si la división no tiene prueba), calculado con `pair_final_index` y la división (la
+  misma que daría `run_pair`) sin analizar la muestra completa, con la guarda F25; las series
+  se cortan al final del rango. Ventanas ancladas al final: `n_ventanas = floor((n − E)/V)`;
+  las `r = (n − E) mod V` observaciones más antiguas no se usan y se informa de ello. E = 504
+  (estimación) y V = 126 (evaluación) son fijos en la v1, con paso = V y sin solapes
+  (MATEMATICAS §13.3). Errores: 400 síncrono para lo que no depende de los datos
+  (`PRUEBA_SOLO_EN_ESTUDIO`, `RECALIBRACION_NO_DISPONIBLE_EN_AVANCE`,
+  `CONFIGURACION_ANALISIS_INVALIDA` si `min_train_obs` o `stability_window` superan 504);
+  error tipado del trabajo para lo que sí depende (`PERIODO_DE_PRUEBA_RESERVADO`,
+  `VENTANAS_INSUFICIENTES`, `DIVISION_INCOHERENTE` y los errores de datos). No hay avance
+  dentro de la prueba de un estudio.
+- **Alternativas:** recorrer todos los datos (ve la prueba); anclar al inicio (pierde lo más
+  reciente); una ventana final más corta; E y V editables (permitiría probar tamaños de
+  ventana sobre los mismos datos hasta encontrar uno favorable, sin dejar rastro).
+- **Justificación:** §8.1, F2, F25 y T4. Las últimas fechas importan más. Las ventanas tienen
+  el tamaño fijo de §8.3.
+- **Concreción al implementar:**
+  - `VENTANAS_INSUFICIENTES` y los demás errores de `run_walkforward` son `ConfigError`: 400 si
+    se lanzan de forma síncrona y código del error del trabajo si se lanzan dentro de él.
+    Mensaje: «No hay datos suficientes para el avance por ventanas: hay 629 observaciones en
+    formación + validación; el avance necesita al menos 504 + 126 = 630.».
+  - Sin periodo de prueba (fracción 0), la nota del rango es «La división de esta
+    configuración no reserva periodo de prueba (fracción de prueba 0): las ventanas recorren
+    todos los datos cargados.», y el mensaje de `VENTANAS_INSUFICIENTES` dice «en el rango
+    (todos los datos)».
+  - La configuración final del resultado lleva las instantáneas fijadas, `frozen_split` = la
+    división calculada (la misma que `run_pair`, probado), `include_test = false`, las
+    semillas y los metadatos de las series cargadas, `code_version` y `config_hash`.
+- **Fecha:** 2026-12-06
+
+### H14 — Re-estimación por ventana
+- **Decisión:** cada ventana se decide con `analyze_pair` completo (m = 2) solo sobre sus
+  E = 504 observaciones de estimación (`cut_dates` con formación = esas 504 fechas, sin
+  validación ni prueba): integración, Engle–Granger en las dos direcciones con la dirección
+  elegida de nuevo por el menor p (E3) salvo que esté fijada, α y β por MCO, el spread, el OU
+  con la regla completa de O7 (residuo estimado, N = 2) y la estabilidad dentro de la
+  ventana, solo como dato. El z del tramo de evaluación usa α, β, μ y σ_eq ya estimados
+  (`out_of_sample_zscore`; con el z móvil, una ventana hacia atrás sobre estimación +
+  evaluación con α y β fijos). La ventana opera si tiene `strategy_allowed` (O5): un estado
+  ⚠️ no bloquea y se muestra; con el OU inválido o un código bloqueante, la ventana se
+  registra «sin operar» con PnL 0. Un fallo de datos en la evaluación (un precio ≤ 0) deja la
+  ventana `SIMULACION_NO_POSIBLE` sin cambiar su estimación. Con `frozen_split` o
+  `cut_dates`, el mínimo de formación cuenta las fechas hasta `train_end` (H26). La
+  recalibración no está disponible en el avance.
+- **Alternativas:** dirección fija desde la formación global (mira el futuro); exigir ✅ en
+  cada ventana.
+- **Justificación:** R2 y O7. Sin información futura por construcción: los parámetros de la
+  ventana k solo usan fechas anteriores a su tramo de evaluación.
+- **Concreción al implementar:**
+  - Las series de cada ventana (de análisis y ejecutables) se cortan exactamente a sus 504
+    fechas de estimación (por pertenencia, `isin`), no a un rango de fechas. Los precios de
+    la evaluación salen de `clean_series` y nunca se rellenan.
+  - Motivo de no operar (`not_traded_code`, `not_traded_reason`): una ventana ⛔ toma el
+    código y los mensajes de sus causas de datos insuficientes; si no, los de los descartes
+    bloqueantes (`STRATEGY_BLOCKING_CODES`); en último caso, `OU_NO_VALIDO`. Un fallo de la
+    simulación da `SIMULACION_NO_POSIBLE` con «No se pudo simular el tramo de evaluación k:
+    …»; esa causa se añade a `discard_reasons` de la ventana y la marca ilustrativa, sin
+    modificar su `PairAnalysis`.
+  - El texto de potencia del avance (MATEMATICAS §13.3) usa el tamaño real de la formación de la configuración: «Cada
+    ventana estima con 504 observaciones, frente a {n_train} de la formación completa: …»
+    (900 con 1.500 observaciones y 60/20/20). El resto del texto es literal.
+- **Fecha:** 2026-12-06
+
+### H15 — Cierre al final de la ventana en el motor
+- **Decisión:** `BacktestInput.close_at_end` (por defecto `False`: ningún llamador existente
+  cambia). Con él, no se deciden entradas en i ≥ n − 3 (evento
+  `entrada_omitida_fin_de_ventana`), y una posición abierta sale con `fin_de_ventana`,
+  decidida en n − 2 y ejecutada en n − 1 (S5) con costes C1. Prioridad: `FORCED > STOP_MONEY >
+  STOP_Z > RECALIBRATION > END_OF_WINDOW > MAX_TIME > NORMAL`; fuera de `STOP_REASONS` y de
+  `REARM_REASONS` (sin enfriamiento ni rearme).
+- **Alternativas:** reutilizar `FORCED`; bloquear las entradas solo en n − 2.
+- **Justificación:** R2. Evita operaciones de una barra que solo pagan la ida y la vuelta.
+  `FORCED` significa «capital agotado».
+- **Concreción al implementar:**
+  - El bloqueo de la entrada omitida se comprueba el último (tras el enfriamiento, el capital,
+    el rearme, el tramo inválido y la falta de cortos), así que el evento nombra la causa que
+    de verdad bloqueó la entrada. Se registra una vez por episodio, como las demás señales
+    bloqueadas. En n − 1 no se decide nada y no hay evento.
+  - Los eventos `fin_de_ventana` y `salida_recalibracion` se registran siempre que su
+    condición está activa, aunque se aplique una salida de mayor prioridad; el mensaje nombra
+    entonces la salida aplicada. Todas las condiciones activas van también a
+    `Trade.active_exit_conditions` (§7.5).
+  - Con `close_at_end` y menos de 4 observaciones (`CLOSE_AT_END_MIN_OBS`): `ConfigError
+    ENTRADA_BACKTEST_INVALIDA` (H25).
+- **Fecha:** 2026-12-06
+
+### H16 — Capital y agregado del avance
+- **Decisión:** cada ventana empieza sin posición y con el capital inicial (el stop monetario
+  usa ese capital). La curva agregada es aditiva: capital inicial + Σ PnL neto, sin
+  capitalizar (en paralelo con P1). Métricas del agregado (H30) y por ventana
+  (`compute_metrics`). `trade_id` global, con las columnas `ventana`, `dependiente` e
+  `independiente` en el diario y en las operaciones: la dirección se elige de nuevo en cada
+  ventana, así que `cantidad_y` y `precio_y` pueden referirse a activos distintos en
+  ventanas distintas. Las ventanas sin operar aportan días planos con PnL 0.
+- **Alternativas:** capital encadenado entre ventanas.
+- **Justificación:** S8, R2 («ventanas independientes y auditables») y P1: las identidades
+  contables se comprueban de forma trivial.
+- **Concreción al implementar:**
+  - `dependiente` e `independiente` son los símbolos de ANÁLISIS de la dirección de la
+    ventana (`HedgeFit.dependent/independent`); las piernas operadas siguen en `pierna_y` y
+    `pierna_x`. Una ventana ⛔ sin Engle–Granger y con dirección automática deja vacíos esos
+    símbolos y `precio_y`/`precio_x` de sus días planos: nunca se inventa una dirección.
+  - El diario agregado conserva el apalancamiento y las exposiciones de cada ventana;
+    `realized_cum` se desplaza con lo realizado en las ventanas anteriores. Las columnas
+    `drawdown` (moneda) y `drawdown_capital` (fracción de C₀) solo van en el JSON, no en
+    `diario.csv`.
+  - `trade_id` global = desplazamiento + id local (`local_trade_id` se conserva). Los textos
+    «operación N» del diario y de los eventos se renumeran, y los detalles de los eventos
+    ganan `ventana`. No hay tipos de evento nuevos: una ventana sin operar solo añade
+    «Tramo de evaluación k sin operar: {motivo}» en el diario de su primer día.
+- **Fecha:** 2026-12-06
+
+### H17 — Terminología
+- **Decisión:** «ventana de estimación» y «tramo de evaluación k»; nunca «prueba» para un
+  tramo, porque la prueba es solo el periodo reservado de la división (20 % por defecto). La
+  sección de la pestaña 6 se titula «Avance por ventanas (walk-forward)» y la primera mención
+  de cada texto usa los dos términos. El glosario explica que §8.3 de la especificación los
+  llama «prueba».
+- **Alternativas:** usar «prueba» como §8.3.
+- **Justificación:** evita confundir un tramo con la prueba de un solo uso.
+- **Fecha:** 2026-12-06
+
+### H18 — Recalibración de β
+- **Decisión:** `StrategyParams.beta_recalibration = {window = 252, every = 21}` (por defecto
+  `None`: β fijo). Se aplica en la validación y en la prueba; la formación, ilustrativa, usa
+  siempre el β fijo. Solo se aplica si el par tiene permiso para operar con el análisis de
+  formación (`strategy_allowed`: OU válido con O7 completo, N = 2). En cada recalibración t_k
+  (malla `t_k = último día de formación + k·every`, que sigue por la validación y la prueba) se
+  estiman α_k y β_k por MCO con las `window` observaciones ≤ t_k, con la dirección de la
+  formación, y el OU del residuo del tramo; los parámetros se aplican desde t_k + 1. Validez del
+  tramo según H32 y z por tramos `z_t = (f(y_t) − α_k − β_k·f(x_t) − μ_k)/σ_eq,k`. Un tramo no
+  válido cierra la posición y no deja entrar. El rebalanceo mantiene q_y y ajusta q_x al
+  objetivo del β nuevo, con los costes C1 de cada ajuste atribuidos a la operación y
+  desglosados aparte (`BacktestResult.rebalancing`). Salida `recalibracion`. Incompatible con
+  el z móvil (`RECALIBRACION_CON_Z_MOVIL`) y no disponible en el avance. Texto obligatorio «no
+  es un único OU» (MATEMATICAS §10.1).
+- **Alternativas:** ponerla en `AnalysisConfig`; solo dentro del avance; redimensionar las dos
+  piernas; mantener el β anterior si el OU del tramo no es válido; usar el z móvil (G33).
+- **Justificación:** es una regla de ejecución y no cambia el análisis de las pestañas 3 y 4.
+  Ajustar solo la pierna x rota menos. O5: sin OU no hay estrategia. Sin información futura
+  por construcción.
+- **Concreción al implementar:**
+  - Validación en dos niveles, ambos con `CONFIGURACION_ESTRATEGIA_INVALIDA`: `window` en
+    [60, 2.520] y `every` en [1, `window`] en `StrategyParams`; el mínimo que depende de
+    `maxlag`, `max(60, 2·(maxlag + 2) + 31)`, en un validador de `RunConfig`, porque
+    `StrategyParams` no conoce `maxlag`. `run_pair` repite la comprobación de
+    `RECALIBRACION_CON_Z_MOVIL` como defensa.
+  - Los tramos se calculan solo hasta el final del último segmento simulado (`validation_end`,
+    o el final de la prueba si se simula). La malla no depende de ese final: la validación da
+    lo mismo con prueba o sin ella, y los precios de la prueba no se leen si no se ejecuta.
+  - Tramo no válido: si la MCO da α y β finitos, se conservan en la tabla y en la columna
+    `beta`; μ, σ_eq, λ, la vida media y z quedan nulos (NaN). Motivos en español: «sin
+    reversión estimable: b̂ = … ≥ 1 …», «b̂ ≤ 0», «datos insuficientes: la ventana de N
+    observaciones empezaría antes del primer dato…», «precios faltantes», «una de las series
+    es constante…» y «la MCO … no da un α y un β finitos». Una ventana más larga que la
+    historia disponible deja el tramo no válido (datos insuficientes) en lugar de lanzar un
+    error.
+  - Contrato con el motor: `RecalibrationInput` (inmutable) lleva la tabla diaria (`beta`,
+    `half_life`, `valid`, `tramo` y, opcional, `b_hat`) y la tabla de tramos (`segments`), que
+    el motor copia a `RebalanceSummary` sin usarla para decidir. Sin `b_hat` (o con NaN) el
+    texto dice «b̂ no estimable». Una violación del contrato da `ENTRADA_BACKTEST_INVALIDA`.
+  - Se rebalancea cuando hay posición y el tramo de la fila i difiere del tramo que cubre la
+    posición (el de la señal de entrada, actualizado tras cada ajuste); también cubre una
+    entrada ejecutada el primer día de un tramo nuevo, que se ajusta al cierre siguiente. Todo
+    ajuste ejecutado cuenta como rebalanceo, también con Δq_x = 0.
+  - Tope de apalancamiento del ajuste: el objetivo se escala si la exposición bruta supera
+    `max_leverage` × el capital del cierre de la decisión (comparación estricta, sin la
+    tolerancia del 1 %). Los costes del Δ de la pierna y van en la comisión y el slippage del
+    evento, que lleva además `delta_q_y` y `factor_apalancamiento`.
+  - Con `integer_units`, el redondeo a 0 se detecta al ejecutar el ajuste (depende de los
+    precios de i + 1): el ajuste se omite (evento `rebalanceo_no_ejecutable`) y la salida
+    `recalibracion` se decide en ese cierre y se ejecuta en el siguiente. β_k = 0 y un cambio
+    de signo sin cortos se detectan al decidir el ajuste.
+  - `RECALIBRATION`, como `END_OF_WINDOW`, no activa enfriamiento ni rearme.
+  - En un tramo no válido el motor bloquea las entradas aunque z sea finito (evento
+    `senal_ignorada_recalibracion`), como salvaguarda; el contrato sigue esperando z = NaN.
+  - Columna diaria `z_tramo`: z en la primera fila de cada tramo nuevo y NaN en el resto, para
+    marcar los saltos en el gráfico.
+  - `RebalanceSummary.by_trade` lista todas las operaciones, también las que no se
+    rebalancearon, con comisión, slippage, `entry_tramo` y `max_holding_bars` (el tiempo
+    máximo se fija por operación con la vida media del tramo de entrada; `Trade` no gana
+    campos). `BacktestResult.max_holding_bars` sigue siendo el de la vida media de formación.
+  - Notas: la formación lleva `TRAIN_FIXED_BETA_NOTE` («Formación con el β fijo de formación:
+    la recalibración de β (ventanas de 252 observaciones, cada 21) se aplica solo en la
+    validación y la prueba.»); la validación y la prueba recalibradas llevan
+    `RECALIBRATION_NOTE` con el resumen de tramos y el número y el coste de los rebalanceos
+    (orden en H38).
+- **Fecha:** 2026-12-06
+
+### H19 — Comparación de β fijo y recalibrado
+- **Decisión:** el cliente hace dos `POST /backtest` (con `beta_recalibration = null` y con los
+  parámetros) y muestra solo la validación, lado a lado: Sharpe, PnL neto, drawdown máximo,
+  operaciones, número de rebalanceos y su coste (separados del resto), β por tramo en
+  escalones con el β fijo como referencia y las dos curvas de capital.
+- **Alternativas:** un endpoint propio.
+- **Justificación:** no hace falta un contrato nuevo.
+- **Fecha:** 2026-12-06
+
+### H20 — Ajuste de umbrales solo con la validación
+- **Decisión:** `POST /backtest/thresholds`, síncrono y solo sobre la validación. Rejilla
+  editable: por defecto 5 × 4 con el stop actual (entrada 1,5; 1,75; 2; 2,25; 2,5 y salida 0;
+  0,25; 0,5; 0,75), como mucho 8 × 6 × 4 = 192 combinaciones. Criterio: Sharpe neto de
+  validación entre las celdas con al menos 10 operaciones cerradas; desempate hacia la celda
+  actual (menor distancia `|Δentrada| + |Δsalida| + |Δstop|`) y después el orden de la
+  rejilla. Tabla en el orden de la rejilla (entrada → salida → stop). Aviso fijo con el error
+  estándar del Sharpe y el máximo esperado por azar (MATEMATICAS §16.4). La celda se llama
+  «mayor Sharpe de validación en la rejilla» y las de menos de 10 operaciones, «n < 10». Nunca
+  se aplica sola y nunca se simula la prueba. Al aplicarla, el registro `threshold_tuning`
+  queda en la configuración (H33).
+- **Alternativas:** un trabajo en segundo plano; el puntaje R1 como objetivo; aplicar el
+  máximo automáticamente.
+- **Justificación:** §8.1 y §17. Unos 1,5 s en el peor caso, medido al diseñar la fase 4.
+- **Concreción al implementar:**
+  - Una rejilla sin ninguna combinación con salida < entrada < stop se rechaza con
+    `REJILLA_INVALIDA` antes de leer datos (no se evaluaría nada y el registro necesita K ≥ 1).
+    Los valores se dan en z y se guardan en el orden enviado; 2 y 2,0 cuentan como duplicados.
+    Con `stop_values = None` se usa el stop de la estrategia.
+  - Una división sin validación (`analysis.split.validation ≤ 0` o una `frozen_split` con
+    `n_validation = 0`) da `CONFIGURACION_ANALISIS_INVALIDA` antes de leer datos, el mismo
+    código que el ranking; si son los datos los que dejan la validación vacía, el mismo error
+    llega después de `run_pair`.
+  - `sharpe_se = 1/√(n_validación/ppy)` con la longitud de la validación de la entrada del
+    motor y `periods_per_year(analysis.calendar)`, los mismos valores que anualizan el Sharpe:
+    300 observaciones con 252 por año dan 0,92 y 1,2 años, como el texto fijo del aviso (MATEMATICAS §16.4).
+  - Celdas elegibles: `n_trades ≥ 10` (operaciones cerradas, el mismo recuento que el aviso de
+    muestra insuficiente) y Sharpe finito. La distancia del desempate se redondea a 9
+    decimales (|1,9 − 2| y |2,1 − 2| empatan); los Sharpe se comparan sin redondear.
+  - Cada celda lleva `index`, `is_current`, `omitted_code` y `omitted_reason`. Un `LabError` al
+    construir la entrada de la validación o al simular una celda la deja omitida con
+    `SIMULACION_NO_POSIBLE` y su mensaje: no cuenta en K y no hace fallar la rejilla.
+  - `tuning_record` es una plantilla (`ThresholdTuningTemplate`) con todos los campos del
+    registro salvo `chosen`, `applied` y `edited_after`: el alumno elige la celda y el cliente
+    completa el registro. Es nula con K = 0 o con la estrategia bloqueada.
+  - `blocking_causes` sigue la regla de `api.dto.blocked_reason`: las causas de estado de datos
+    insuficientes; si no, los descartes de `STRATEGY_BLOCKING_CODES`; en último caso, las
+    causas de estado. Con la estrategia bloqueada: 200 con `strategy_allowed = false`, sin
+    celdas y la nota «La rejilla no se calcula: la estrategia está bloqueada para este par.».
+  - Notas después del texto fijo, en el orden de H38.
+- **Fecha:** 2026-12-06
+
+### H21 — Universo sintético
+- **Decisión:** preset `SINT-UNI` de 14 series (`SINT-UNI-01` … `SINT-UNI-14`) con semilla 7,
+  1.500 sesiones hábiles desde 2018-01-01, en seis grupos: G1 (3 series cointegradas,
+  λ = 0,05), G2 (3, λ = 0,10), G3 (2, λ = 0,25), LENTO (2, λ = 0,004), CNC (2 paseos
+  correlacionados sin cointegración) e IND (2 paseos independientes); 8 de los 91 pares son
+  verdaderos. La verdad del generador se sirve en `GET /api/universe/synthetic`, visible solo
+  tras el ranking. Escenario `SINT-RUP-A/B` (cambio de β). Prueba Monte Carlo de la FDP en la suite
+  lenta.
+- **Alternativas:** 12 series sin G3; nombres que revelan el grupo.
+- **Justificación:** enseña potencia, vida media, costes y FDR. Medido con la semilla 7
+  (`rank_universe`, prueba de regresión): m = 182 (91 pares, ninguno excluido), 14 pruebas y
+  7 pares con p ajustado ≤ 5 %, y **5 pares ✅, todos verdaderos, y 0 falsos**: G2 da sus 3
+  pares, G3 su par y G1 1 par ✅ (03/04) y 2 «inestable» (03/07 y 04/07, rechazados por BH
+  pero con estabilidad baja: E5); el par LENTO (10/12) sale con evidencia insuficiente
+  (p ajustado 0,6886). Filas en orden: 02/06, 06/08, 02/08, 03/04 y 05/09. El prototipo con que
+  se diseñó la fase 4 daba 4 ✅; la diferencia viene del generador definitivo. El ranking tarda unos 12 s.
+  Lo que garantiza la familia está en H39.
+- **Concreción al implementar:**
+  - La permutación de los números se sortea la última con el generador principal, después de
+    todos los grupos (el hueco k en orden de grupos recibe el número perm[k] + 1). Con la
+    semilla 7: 1 IND, 2 G2, 3 G1, 4 G1, 5 G3, 6 G2, 7 G1, 8 G2, 9 G3, 10 LENTO, 11 IND,
+    12 LENTO, 13 CNC y 14 CNC.
+  - Las notas de origen son neutras: todas dicen lo mismo salvo «Serie NN de 14». Los grupos
+    solo aparecen en `synthetic_universe_truth`, que da cada par verdadero en las dos
+    direcciones y un texto de lección por grupo.
+  - CNC e IND son paseos con deriva 0,0002 y volatilidad 0,01, como las tendencias de los
+    grupos; CNC usa ρ = 0,9 entre sus dos paseos.
+  - `generate_universe(seed)` acepta cualquier semilla (de 0 a 2⁶³ − 1) con los mismos
+    símbolos; el proveedor solo sirve la semilla 7, así que la caché no puede devolver dos
+    universos con el mismo símbolo.
+  - `PHASE4_PRESET_SYMBOLS` va aparte de `PRESET_SYMBOLS` para no tocar las listas ni las
+    referencias de la fase 3 (`ALL_PRESET_SYMBOLS` une las dos). La búsqueda devuelve primero
+    los presets, después las 14 series del universo y después los pares del usuario.
+  - `SINT-RUP`: β pasa de 1,0 a 1,4 en s = floor(0,75·1.500) = 1.125 (sesión 1.126,
+    2022-04-25, dentro de la validación de 60/20/20), con λ = 0,1 y σ = 0,004 (el ruido de
+    G2). Con σ = 0,01 el mayor error de β tras el cambio era 0,108, por encima del límite de
+    0,1 de la prueba de la recalibración; con 0,004 es 0,043 con la semilla 7, 19 de las
+    semillas 1 a 20 quedan por debajo de 0,1 y todas tienen `strategy_allowed`. α es
+    continuo: para t ≥ s, α′ = α + (β − β′)·ln B_{s−1}, así que el precio no salta en el
+    cambio. Con la misma semilla, `SINT-RUP-B` es idéntica a `SINT-COI-B`.
+  - El escenario `cambio_beta` se ofrece en `POST /api/data/synthetic` solo con sus valores
+    por defecto (sin campos `beta_after` ni `shift_fraction`).
+  - La referencia de series sintéticas cubre los 4 presets y 7 juegos de parámetros (el
+    defecto de cada escenario, la semilla 11 y dos pares con parámetros no por defecto); cada
+    serie se resume con sus fechas y los cierres en `float.hex`, y la nota de origen aparte.
+  - Interno: la ayuda de pruebas `tests/ranking_support.py` está en la raíz de `tests/` para
+    importarla desde `unit/` e `integration/`.
+- **Fecha:** 2026-12-06
+
+### H22 — Ubicación en la interfaz y estado local
+- **Decisión:** el ranking va en la pestaña 3; la recalibración y la rejilla, en la 5; el
+  avance y la comparación de β, en la 6; la tabla de archivos, en la 8; cuatro temas nuevos,
+  en la 9. Los resultados viven en estado local (G50) y los pesos tienen borrador (G35).
+- **Alternativas:** un store global.
+- **Justificación:** G14 y G97.
+- **Fecha:** 2026-12-06
+
+### H23 — Ayudas
+- **Decisión:** G90 se mantiene para las ayudas de métricas. Conceptos nuevos en
+  `/api/glossary`: «avance por ventanas», «tramo de evaluación», «fin de ventana», «β
+  recalibrado», «rebalanceo», «puntaje compuesto», «familia FDR del universo» y «sesgo de
+  selección de la rejilla».
+- **Alternativas:** mover todas las ayudas a `metric_help`.
+- **Justificación:** es el menor cambio de contrato.
+- **Fecha:** 2026-12-06
+
+### H24 — Exportaciones nuevas y ZIP de β fijo intacto
+- **Decisión:** ZIP del ranking (6 archivos, H8), ZIP del avance (5), CSV de la rejilla
+  (cliente, con `nombreArchivo`) y `recalibraciones.csv` + `rebalanceos.csv` solo en el modo
+  recalibrado. El resumen de rebalanceos va en `BacktestResult.rebalancing` (nulo con β fijo);
+  `Metrics` y `Trade` no ganan campos. Con β fijo, los bytes del ZIP no cambian (prueba con el
+  SHA-256 de referencia de cada archivo, generado antes de la fase 4).
+- **Alternativas:** añadir `n_rebalances` y `rebalance_costs` a `Metrics` y `Trade` (cambia
+  `estadisticas.csv` de todos los ZIP, porque se vuelca `Metrics` entero); aceptar el cambio
+  de bytes según I4.
+- **Justificación:** I4 y los ZIP de la fase 3: un alumno puede comparar exportaciones
+  anteriores.
+- **Concreción al implementar:**
+  - Referencia: tres casos (con prueba, con prueba en Excel-es y sin prueba) de `SINT-COI`
+    2018-01-01..2023-09-29, con `GIT_COMMIT = 'referencia-fase3'` y la fecha del servicio de
+    datos fijada. El fixture guarda también la versión de plotly.js y un hash de
+    `informe.html` sin el bundle de plotly; si plotly cambia, la prueba omite la comparación
+    del informe y del ZIP completo y sigue comprobando el resto. `generado_sobre = 'f2a48b9'`.
+  - `diario.csv` nunca lleva las columnas `beta`, `tramo` ni `z_tramo`, tampoco en el modo
+    recalibrado: viven en `BacktestResult.daily` (JSON de la API) y el detalle por tramo, en
+    `recalibraciones.csv` y `rebalanceos.csv`.
+  - En el ZIP, `recalibraciones.csv` y `rebalanceos.csv` van justo después de
+    `pruebas_estadisticas.csv`. `rebalanceos.csv` incluye además `delta_cantidad_y`, `costes` y
+    `factor_apalancamiento`. Un tramo cuyas fechas caen en la validación y en la prueba
+    aparece en las tablas de los dos segmentos.
+  - `estadisticas.csv` añade `rebalanceos_numero` y `rebalanceos_costes` después de
+    `tiempo_maximo_observaciones`, solo en los backtests con rebalanceo.
+  - Informe HTML: la traza «z por tramos usado por el backtest (β recalibrado)», la fila de
+    configuración «Recalibración de β (validación y prueba)», la sección «Recalibración de β» y
+    los textos ampliados de piernas y z solo aparecen en el modo recalibrado. El LEEME gana la
+    sección «RECALIBRACIÓN DE β» después de PIERNAS (parámetros, los dos textos obligatorios de MATEMATICAS §10.1 y §10.2 y un
+    resumen por tramo con los costes de rebalanceo «ya incluidos en los costes de las
+    operaciones»), una línea más en PIERNAS y las líneas de los dos archivos nuevos en
+    ARCHIVOS, también solo en ese modo.
+  - `avance_config.json` = `run_config.json` de la configuración final más la clave
+    `"avance_por_ventanas"` `{observaciones_estimacion, observaciones_evaluacion, paso, nota}`,
+    con claves ordenadas, sangría 2, `ensure_ascii=False` y salto de línea final.
+    `parse_run_config` ignora la clave extra y el hash verifica (probado).
+- **Fecha:** 2026-12-06
+
+### H25 — Validación y códigos nuevos (complementa E12 y F45)
+- **Decisión:** `BetaRecalibration` → `CONFIGURACION_ESTRATEGIA_INVALIDA` (código nuevo);
+  `fdr_family` y `direction` en el ranking → `CONFIGURACION_ANALISIS_INVALIDA` (valores en
+  [0, 1], longitud par entre 4 y 870, hash de 64 hexadecimales). Rejilla → `REJILLA_INVALIDA`;
+  pesos → `PESOS_INVALIDOS`; universo → `UNIVERSO_DUPLICADO`, `UNIVERSO_INSUFICIENTE`,
+  `UNIVERSO_SIN_HISTORIAL_COMUN`; además `RANKING_EN_CURSO`, `TRABAJO_DE_OTRO_TIPO`,
+  `TRABAJO_NO_TERMINADO`, `TRABAJO_SIN_RESULTADO`, `RANKING_CONFIG_HASH_DISTINTO`,
+  `RANKING_CONFIG_VERSION_DESCONOCIDA`, `RECALIBRACION_CON_Z_MOVIL`,
+  `RECALIBRACION_NO_DISPONIBLE_EN_AVANCE`, `VENTANAS_INSUFICIENTES` y
+  `FAMILIA_FDR_NO_COINCIDE`. Motivos (no errores): `P_NO_CALCULABLE` y `CALCULO_NO_POSIBLE`,
+  también como motivos de exclusión de la familia (H35). `CONFIGURACION_ANALISIS_INVALIDA`
+  cubre además la división sin validación en el ranking y en la rejilla, y `min_train_obs` o
+  `stability_window` > 504 en el avance. Cada código se registra en la descripción del 400 de
+  su ruta, en la lista de errores del trabajo cuando procede, en los textos del cliente y en la
+  tabla de errores de ARQUITECTURA. Todo en español.
+- **Alternativas:** dejar que fallen los cálculos.
+- **Justificación:** E12.
+- **Concreción al implementar:**
+  - Códigos nuevos además de los anteriores: `UNIVERSO_DEMASIADO_GRANDE` (más de 30 series;
+    menos de 2 sigue siendo `UNIVERSO_INSUFICIENTE`), `DIVISION_INVALIDA` (H3),
+    `RANKING_CONFIG_INVALIDO` (H29) y los motivos de exclusión `SIN_ENGLE_GRANGER` y
+    `SERIE_NO_CARGADA` (H1, H37).
+  - `close_at_end` con menos de 4 observaciones y cualquier violación del contrato de la tabla
+    de recalibración usan el código existente `ENTRADA_BACKTEST_INVALIDA`.
+  - Los registros de procedencia (`ThresholdTuningRecord`, `SelectionRecord`) no tienen código
+    propio: un registro no válido da errores de pydantic con mensaje en español
+    (`RUN_CONFIG_INVALIDO` en archivos, 422 en la API). Los modelos usan
+    `allow_inf_nan=False`. `_PROBLEMS_ES` de `run_config.py` gana `string_pattern_mismatch` →
+    «no tiene el formato esperado».
+- **Fecha:** 2026-12-06
+
+### H26 — Mínimo de formación con una división congelada o por fechas de corte
+- **Decisión:** `validate_pair` gana `train_end: date | None`. Con `frozen_split` o
+  `cut_dates`, `analyze_pair` le pasa la fecha final de la formación y `validate_pair` cuenta
+  las fechas alineadas ≤ `train_end` en lugar de `floor(n·fracción de formación)`. La
+  comprobación posterior de `analyze_pair` (`len(train) < min_train_obs`, sobre el índice con
+  ejecutables) no cambia.
+- **Alternativas:** fracciones artificiales (0,8/0/0,2).
+- **Justificación:** evita falsos ⛔ en ventanas y universos. En los estudios existentes el
+  valor coincide (división coherente).
+- **Concreción al implementar:**
+  - Mensaje: «Datos insuficientes: hay N observaciones comunes y la muestra de formación
+    (hasta el AAAA-MM-DD) tiene X; se necesitan al menos M en formación. Amplía el rango de
+    fechas o elige activos con más historia en común.», con `fin_formacion` y `n_formacion` en
+    los detalles.
+  - Cambio para los llamadores con `frozen_split`: una división congelada con 420
+    observaciones de formación (menos que `min_train_obs = 500`) se bloquea ahora en
+    `validate_pair`, antes de construir la división, así que `an.split` es `None` y el mensaje
+    cita la fecha final de la formación; antes llegaba a la comprobación posterior con la
+    división ya construida. El estado (⛔ por datos insuficientes) no cambia.
+- **Fecha:** 2026-12-06
+
+### H27 — El ranking y el avance no ven precios de la prueba (complementa F5, F25 y §8.1)
+- **Decisión:** antes de analizar, cada serie (de análisis y ejecutable) se corta en el final
+  de la validación común (ranking) o en el final del rango mostrado (avance). En el avance,
+  además, cada ventana se decide solo con sus 504 observaciones. Solo se usan **fechas**
+  posteriores (para la división común y la configuración de la fila). La pestaña 3 sigue
+  validando la muestra completa (fase 3) y lo explica si el estado cambia.
+- **Alternativas:** analizar la muestra completa como `run_pair` (la clasificación dependería
+  de precios ≤ 0, saltos o faltantes de la prueba).
+- **Justificación:** §8.1 y §17: la selección no puede usar la prueba, tampoco a través de la
+  validación de datos.
+- **Concreción al implementar:** la rejilla de umbrales (H20) es una operación de un solo par,
+  como `POST /backtest`: usa `run_pair` con su comportamiento de la fase 3 (valida la muestra
+  completa, sin simular la prueba) y sus celdas solo simulan la validación.
+- **Fecha:** 2026-12-06
+
+### H28 — Aviso de selección por el ranking
+- **Decisión:** `RunConfig.selection_record = {ranking_hash, n_pairs, rank}` (procedencia, en
+  `HASH_EXCLUDED`, omitido si es nulo) en la configuración de cada fila clasificada. Con
+  `selection_record`, y solo con él, el servidor añade a `RunResult.notes`, a los avisos de los
+  backtests, al LEEME y al informe HTML: «La validación de este par ya se usó para elegirlo en
+  un ranking de N pares (puntaje con Sharpe de validación): es optimista. Solo la prueba de un
+  estudio es una medida honesta.». La rejilla lo suma a su aviso de K. Con `fdr_family` sin
+  `selection_record` (par descartado dentro de la familia) solo se añade la nota de familia
+  «Este par se evaluó en un ranking de N pares: su estado usa la familia del universo
+  (m = M).», que no habla de la validación. `StudyUpdate` gana `threshold_tuning` (sustituye el
+  registro; por sí solo no cuenta como cambio de parámetros).
+- **Alternativas:** el aviso solo en el cliente; no avisar (el ranking ya avisa).
+- **Justificación:** R1 usa la validación para elegir y §8.1 reserva la selección a la
+  formación: el sesgo existe y debe viajar con el par.
+- **Concreción al implementar:**
+  - `SelectionRecord`: `n_pairs` y `rank` entre 1 y 435, y `rank ≤ n_pairs` (error en
+    español). `n_pairs` es el número de pares evaluados (clasificados + descartados, como
+    mucho 435); no cuentan los no evaluados ni los de una serie no cargada.
+  - Precedencia: `selection_record` sustituye a la nota de familia (solo se muestra la de
+    selección); la nota de umbrales (H33) va siempre después.
+  - Nota nueva `FAMILY_NOT_APPLIED_NOTE` para un par con `fdr_family` que queda ⛔ antes de
+    Engle–Granger: «Este par se evaluó en un ranking de N pares, pero con estos datos quedó
+    bloqueado antes de Engle–Granger: la familia del universo (m = M) no se aplicó.».
+    También aparece en el LEEME sin backtests.
+  - En la rejilla, la nota de selección es «Además, esta validación ya se usó para elegir el
+    par en un ranking de N pares: la rejilla vuelve a usarla, y el sesgo se acumula.».
+  - Historial de estudios: `StudyChange` gana `kind` (`'parametros'` por defecto o
+    `'procedencia'`) y `note`. Un cambio con solo `threshold_tuning` añade una entrada
+    `kind = 'procedencia'`, `fields = ['threshold_tuning']`, nota «procedencia de los umbrales
+    actualizada», con el mismo hash antes y después y sin hash de prueba. Un cambio con
+    parámetros nuevos y `threshold_tuning` añade una sola entrada `'parametros'` cuyos campos
+    incluyen `'threshold_tuning'`, y el motivo de contaminación solo nombra los parámetros.
+    Reenviar un registro idéntico no hace nada; `update_config` usa un centinela (`KEEP`) para
+    que `None` signifique «borrar el registro».
+- **Fecha:** 2026-12-06
+
+### H29 — Reproducción del ranking
+- **Decisión:** `POST /universe/rank/replay` con el contenido exacto de `ranking_config.json`
+  (`UniverseRankConfigIn`, `extra="forbid"`). Verifica `schema_version` y `ranking_hash`
+  (`RANKING_CONFIG_HASH_DISTINTO`); usa las fechas de corte congeladas tras comprobar su
+  coherencia con los datos (`DIVISION_INCOHERENTE`); ignora `code_version` y `series_meta`
+  (con una nota si la versión difiere). Prueba de ida y vuelta byte a byte.
+- **Alternativas:** que `UniverseRankRequest` acepte esos campos como opcionales (mezcla
+  petición y registro).
+- **Justificación:** el mismo patrón que `run_config.json` (I5), con un contrato claro.
+- **Concreción al implementar:**
+  - Orden de la verificación: primero la versión, sobre el objeto sin validar; un
+    `ranking_hash` ausente cuenta como `RANKING_CONFIG_HASH_DISTINTO`.
+  - Código nuevo `RANKING_CONFIG_INVALIDO` para un `ranking_config.json` que no es UTF-8 o
+    JSON válido, no es un objeto, tiene claves de primer nivel desconocidas o campos con tipos
+    erróneos.
+  - `rank_universe` recibe `cut_dates` (`UniverseCutDates`) para reproducir; las verifica
+    contra los datos con `universe_cut_dates(frozen=…)`. Con `studies = None` (solo pruebas y
+    uso interno) no se comprueba la reserva.
+- **Fecha:** 2026-12-06
+
+### H30 — Métricas del agregado del avance
+- **Decisión:** rendimiento diario = PnL neto del día / capital inicial; retorno total =
+  Σ PnL neto / capital inicial; retorno anualizado aritmético; Sharpe = media/desviación·√ppy
+  sobre esos rendimientos; drawdown sobre la curva aditiva. Función `aggregate_metrics`; por
+  ventana, `compute_metrics` (MATEMATICAS §13.3).
+- **Alternativas:** `compute_metrics` sobre la curva aditiva (rendimientos pnl/equity_{t−1} y
+  capitalización: mal definidos con capital fijo).
+- **Justificación:** coherente con H16.
+- **Concreción al implementar:**
+  - Los rendimientos son r_t = pnl_neto_t/C₀ para las filas 1..n−1: la fila 0 es el punto de
+    partida, como en `compute_metrics`. Retorno anualizado = media(r)·ppy; volatilidad =
+    desv(r, ddof = 1)·√ppy. Convención visible: «rf = 0; anualizado con 252 (…);
+    rendimientos diarios = PnL neto / capital inicial fijo, sin capitalizar, incluidos los
+    días sin posición».
+  - `insufficient_sample = n_trades < 10` en cada ventana, también en las que no operan. El
+    agregado añade el aviso de muestra insuficiente a sus métricas si suma menos de 10
+    operaciones.
+- **Fecha:** 2026-12-06
+
+### H31 — Proxy ejecutable en el universo (§2.2)
+- **Decisión:** `ElegirUniverso` detecta las series no ejecutables (el mismo criterio que
+  `_is_non_executable`), ofrece el proxy sugerido sin marcarlo y avisa antes de lanzar de
+  cuántas series quedan sin proxy y de que sus pares se descartarán con `PROXY_REQUERIDO`.
+- **Alternativas:** sustituir el índice por su proxy en silencio; prohibir los índices en el
+  universo.
+- **Justificación:** §2.2: pedir y sugerir el proxy, nunca sustituirlo en silencio; el
+  descarte no sorprende al alumno.
+- **Fecha:** 2026-12-06
+
+### H32 — Validez de un tramo de la recalibración (complementa E8, O7 y O5; precisa H18)
+- **Decisión:** un tramo es válido si 0 < b̂_k < 1 con datos suficientes (`fit_ou(…,
+  estimated_residual=True, require_unit_root_rejection=False)`), la misma regla que la
+  estabilidad del OU (E8). El ADF del tramo (N = 2) se informa (`adf_pvalue`, `adf_rejects` y
+  el recuento «K_r de K») y no decide. El permiso para operar sigue siendo el de la formación
+  (O7 completo). Un tramo no válido cierra la posición y bloquea las entradas (salida
+  `recalibracion`). Ventana por defecto: 252. Texto obligatorio de potencia con la tabla
+  medida en MATEMATICAS §10.2.
+- **Alternativas:** (1) O7 completo en cada tramo (la versión anterior de esta decisión); (2) una ventana por
+  defecto de 504; (3) mantener el tramo anterior mientras el nuevo no sea válido, con aviso.
+- **Justificación:** medido con `backend/scripts/potencia_tramos.py` (300 réplicas por fila,
+  semilla fija, y = x + u con u un OU): con O7 en cada tramo y una ventana de 252, un OU
+  verdadero con λ = 0,05 solo tiene un 33 % de tramos válidos (84 % con λ = 0,10), mientras que
+  la regla 0 < b̂ < 1 da un 100 %. El alumno vería «rupturas» que son falta de potencia, lo que
+  E8 ya rechazó para las ventanas de 252. (2) sube al 82 % y al 99 %, pero sigue filtrando por
+  potencia y duplica el retraso ante un cambio real de β. (3) deja operar con un β que la
+  propia recalibración considera superado y complica el motor. La regla elegida dice la
+  verdad en los dos sentidos: no inventa rupturas y no promete detectarlas (con λ = 0, el 99 %
+  de los tramos tiene 0 < b̂ < 1). Un tramo válido no prueba que la relación siga viva.
+- **Concreción al implementar:**
+  - `half_life_out_of_range` de cada tramo usa `half_life_min` y `half_life_max` del
+    `AnalysisConfig` ([1, 126] por defecto): se informa y no invalida el tramo.
+    `adf_rejects` = p del ADF ≤ `alpha_level` del análisis (0,05 por defecto); sin p
+    calculable queda nulo y no cuenta como rechazo en «K_r de K».
+  - Los campos y los motivos de un tramo no válido están en H18.
+- **Fecha:** 2026-12-06
+
+### H33 — Ciclo de vida de `threshold_tuning` (precisa H6)
+- **Decisión:** el registro guarda el par en el que se ajustó (`pair_key`, `pair_label`), los
+  umbrales aplicados (`applied`) y `edited_after`. En el cliente vive junto a la estrategia:
+  sobrevive al cambio de par; editar los umbrales a mano lo conserva con
+  `edited_after = true`; solo lo borran «Restaurar los umbrales por defecto», una nueva
+  aplicación de la rejilla (que lo sustituye) o `aplicarRunConfig`. El servidor redacta el
+  aviso con ese par: mismo par «Validación optimista: estos umbrales se eligieron con la
+  validación de este par (K = 20).»; otro par «Estos umbrales se eligieron con la validación
+  de KO/PEP (K = 20), no con la de este par. Para este par la validación no se usó en el
+  ajuste, pero los umbrales no son los de partida: compáralos con los valores por defecto.»;
+  editado, con « y después se editaron a mano». El ranking lo recibe siempre que la
+  estrategia actual lo tenga.
+- **Alternativas:** borrarlo al cambiar de par; borrarlo al editar los umbrales.
+- **Justificación:** en el store la estrategia sobrevive al cambio de par: borrar el registro
+  perdería la procedencia de unos umbrales que siguen ahí, y el ranking lanzado después no
+  avisaría. Editar a mano tras ver la rejilla sigue estando informado por ella.
+- **Concreción al implementar:**
+  - Campos y límites de `ThresholdTuningRecord`: `k_evaluated` (1..192), `entry_values`
+    (1..8 valores), `exit_values` (1..6), `stop_values` (1..4, o `None` = el stop de la
+    estrategia), `chosen` y `previous` como celdas (valores, no índices),
+    `evaluated_config_hash` (64 hexadecimales en minúscula), `pair_key` (≤ 200 caracteres),
+    `pair_label` (≤ 100), `applied` y `edited_after` (`false` por defecto).
+  - Formato de `pair_key`: `'proveedor:SÍMBOLO|proveedor:SÍMBOLO'`, con las piernas ordenadas
+    (el orden de A y B no importa), el proveedor en minúscula y el símbolo en mayúscula, como
+    `studies.pair_key`. `config_pair_key(pair)` y `pair_label(pair)` viven en `run_config.py`
+    para que el servidor construya y compare la clave en un solo sitio.
+  - «Editado» se detecta de forma conservadora: el sufijo aparece si `edited_after` es
+    verdadero O si los umbrales actuales `(entry_z, exit_z, stop_z)` difieren de `applied`.
+    «Mismo par» significa `record.pair_key == config_pair_key(config.pair)`.
+- **Fecha:** 2026-12-06
+
+### H34 — Segmento de un tramo del avance en el motor
+- **Decisión:** `BacktestInput.segment` y `BacktestResult.segment` pasan a ser `Segment | None`;
+  `None` = tramo de evaluación del avance. Sin aviso de formación y con «tramo» en el aviso de
+  operación abierta. Los llamadores actuales siguen pasando un `Segment` (sin cambios en el
+  JSON ni en el ZIP).
+- **Alternativas:** `Segment.TRAIN` (aviso «DENTRO DE MUESTRA» falso); `Segment.VALIDATION`
+  (confunde el tramo con la validación); un valor nuevo del enum (cambia el openapi y los enums
+  del cliente).
+- **Justificación:** el tramo no es ninguno de los tres segmentos de la división (H17).
+- **Concreción al implementar:**
+  - Con `segment = None`, el aviso de capital agotado es una constante aparte,
+    `CAPITAL_EXHAUSTED_WARNING_TRAMO` («…durante el tramo.»); `CAPITAL_EXHAUSTED_WARNING` no
+    cambia.
+  - Los avisos de un tramo son solo los del motor más, con el z móvil,
+    `ROLLING_Z_TRAMO_NOTE` (evita «formación» y «prueba»). El banner ilustrativo y las causas
+    no se copian ahí (sus mensajes contienen «prueba de Engle–Granger»): van en sus campos.
+- **Fecha:** 2026-12-06
+
+### H35 — Robustez del ranking por par (complementa F41 e I2)
+- **Decisión:** en las dos pasadas, un `LabError` o una excepción numérica (`LinAlgError`,
+  `ValueError`, `FloatingPointError`, `ZeroDivisionError`, `OverflowError`) deja el par ⛔
+  `CALCULO_NO_POSIBLE` (o `SIMULACION_NO_POSIBLE` en la pasada 2), con registro en el log; un
+  par sin `PairAnalysis` queda fuera de la familia con su motivo. Las demás excepciones
+  (errores de programación) tumban el trabajo con `ERROR_INTERNO`. La cabecera da el recuento
+  si pasa del 10 %. La validación no simulada tiene su propia nota en `s_validacion`.
+- **Alternativas:** capturar todo (`Exception`); no capturar nada.
+- **Justificación:** un fallo numérico de un par no debe tirar un trabajo de 3 minutos, pero un
+  error del código no debe esconderse como un estado estadístico.
+- **Concreción al implementar:**
+  - Un fallo numérico en la pasada 2 da `SIMULACION_NO_POSIBLE` con «El cálculo numérico falló
+    en este par (detalle en el registro del servidor).» y `logger.exception`; internamente se
+    envuelve en un `DataError` con código `CALCULO_NUMERICO`, pero el código visible de la
+    causa sigue siendo `SIMULACION_NO_POSIBLE`.
+  - `pydantic.ValidationError` hereda de `ValueError`, pero no se trata como numérica: se
+    propaga como error de programación (`ERROR_INTERNO`).
+  - Si `complete_ou_stability` falla (`LabError` o numérica), el par sigue clasificado:
+    `cv_lambda = None` y esa mitad de s_calidad_ou vale 0, con la nota «CV de λ no calculable
+    (la estabilidad del OU por ventanas falló)…».
+  - La nota de ranking incompleto cuenta los pares cuya pasada 1 falló sobre los pares
+    analizados de verdad (sin reservados ni series no cargadas) y aparece por encima del 10 %:
+    «N pares no se pudieron calcular: el ranking está incompleto.» (o la forma en singular).
+- **Fecha:** 2026-12-06
+
+### H36 — Contrato de los trabajos del ranking (complementa F22, F41 y F45)
+- **Decisión:** `JobManager.submit(kind, fn, *, title, exclusive_kind=None)`: con
+  `exclusive_kind` comprueba que no haya otro trabajo de ese tipo pendiente o en curso y
+  encola dentro de `self._lock`; si lo hay, `RANKING_EN_CURSO`. Lo usan `POST /universe/rank`
+  y `/replay`. La exportación de un trabajo distingue `TRABAJO_NO_ENCONTRADO` (404),
+  `TRABAJO_DE_OTRO_TIPO` (400), `TRABAJO_NO_TERMINADO` y `TRABAJO_SIN_RESULTADO` (409, en
+  `CONFLICT_CODES`). Cada fila del ranking lleva solo `config_parts`; el `RunConfig` se
+  reconstruye con `row_run_config` (servidor) o `configDeFila` (cliente). Como mucho 10
+  resultados de ranking retenidos.
+- **Alternativas:** comprobar en la ruta (carrera entre dos POST); un 400 genérico para la
+  exportación; el `RunConfig` completo en cada fila (≈ 2 MB por resultado).
+- **Justificación:** sin carreras; errores tipados en español (F45); memoria acotada.
+- **Concreción al implementar:**
+  - `row_run_config` fija `data_origin` por fila (`SINTETICO` si la fila es sintética), no el
+    valor del universo, como hace `run_pair`. Lleva `threshold_tuning` de la configuración del
+    ranking; `code_version`, `config_hash` y las semillas quedan vacíos porque los rellena
+    `run_pair`.
+  - Fixture `ranking.json` compartido con el cliente: `{descripcion, resultado, esperados}`
+    (el resultado reducido a 2 filas clasificadas, 1 descartada dentro de la familia y 1
+    fuera; `esperados` con `pair_key`, `tipo`, `con_familia` y `run_config`), con
+    `SINT-UNI-01`, `02`, `06` y `08` (semilla 7) y la colineal `SINT-UNI-02X` (2 ×
+    `SINT-UNI-02`), servidas desde memoria con instantáneas fijas `fixture_<símbolo>` y
+    `code_version = 'fixture-ranking'`. Se compara como JSON (semántica), porque prettier lo
+    reformatea.
+- **Fecha:** 2026-12-06
+
+### H37 — Series del universo que no cargan
+- **Decisión:** si una serie del universo (o su ejecutable) no se puede cargar, la serie entera
+  va a `series_not_loaded`, con `exec_symbol` relleno cuando el fallo es del ejecutable, y sus
+  pares salen de la familia con `SERIE_NO_CARGADA` y aparecen en `no_evaluados.csv`.
+  `UniverseRankConfig.series` solo guarda las series cargadas (fijadas a su instantánea); las
+  que fallaron no entran en el hash. Si cargan menos de 2: `DataError UNIVERSO_INSUFICIENTE`.
+- **Alternativas:** fallar todo el ranking por una serie; analizar la serie sin su ejecutable.
+- **Justificación:** un fallo de un proveedor no debe tirar un trabajo largo, pero tampoco
+  puede cambiar en silencio la serie operada (§2.2). Fuera del hash, un replay con las mismas
+  series cargadas da el mismo hash.
+- **Fecha:** 2026-12-06
+
+### H38 — Orden de las notas que genera el servidor
+- **Decisión:** las notas tienen un orden fijo, para que los textos de la interfaz, el LEEME y
+  las pruebas coincidan:
+  - Cabecera del ranking: (1) aviso permanente del orden y de que no hay PnL de cartera,
+    (2) umbrales uniformes con sus valores, (3) validación optimista por selección, (4) la
+    prueba común no se mira, o no hay prueba común, (5) validación corta (< 126 sesiones),
+    (6) ranking incompleto (H35), (7) procedencia de los umbrales de la rejilla con el par del
+    registro (H6, H33), (8) datos SINTÉTICOS.
+  - Avance por ventanas: (1) rango, (2) potencia con 504 observaciones (MATEMATICAS §13.3), (3) reutilización de la selección,
+    (4) observaciones sin usar (si r > 0), (5) z móvil, (6) familia del ranking ignorada
+    («…cada ventana del avance decide su estado con la familia propia del par (m = 2)…»)
+    cuando la configuración trae `fdr_family`, (7) datos SINTÉTICOS, (8) notas de procedencia
+    (selección y umbrales, sin la nota de familia).
+  - Rejilla: el texto fijo del sesgo de selección (MATEMATICAS §16.4); las cifras de esta rejilla (K, error estándar, años,
+    E[máx], E[máx]·error estándar, con coma decimal); la procedencia (con `selection_record`,
+    la nota de la rejilla en lugar de la de `run_pair`; las notas de familia y de umbrales
+    tal cual); las combinaciones omitidas; las que no se pudieron simular; «ninguna celda llega
+    a 10 operaciones» si procede; y «La rejilla nunca cambia la estrategia…». Con la estrategia
+    bloqueada: la nota de bloqueo y las notas de procedencia.
+  - `bt.warnings` de un backtest: banner ilustrativo, aviso del z móvil, notas de procedencia
+    (selección o familia, después umbrales), nota de recalibración (validación y prueba) y,
+    al final, los avisos del propio motor.
+- **Alternativas:** dejar el orden a cada llamador.
+- **Justificación:** I4 (exportación determinista) y textos comparables entre pestañas.
+- **Fecha:** 2026-12-06
+
+### H39 — Lo que garantiza la familia BH del ranking (complementa E4, H1 y H21)
+- **Decisión:** la afirmación que se documenta y se prueba es sobre los pares ✅, no sobre los
+  rechazos brutos de BH. La prueba Monte Carlo (suite lenta, semillas 100–119 de `SINT-UNI`)
+  exige que la FDP media de los ✅ sea ≤ q + 0,03 y que ningún falso rechazo de BH llegue a ✅.
+  Medido: la FDP de los ✅ es 0 en las 20 semillas; la FDP media de los rechazos brutos (p
+  ajustado ≤ 5 % en la dirección elegida) es 0,098, por encima de q + 0,03. BY
+  (`fdr_method = "by"`) es la opción conservadora cuando la dependencia es fuerte. La
+  documentación no dice que BH por sí solo mantenga la FDP ≤ q en un universo.
+- **Alternativas:** afirmar el control de BH sobre los rechazos brutos; usar BY por defecto.
+- **Justificación:** los pares que comparten serie son dependientes y no cumplen las
+  condiciones de BH (independencia o dependencia positiva): los falsos rechazos llegan en
+  bloque (dos grupos con tendencias que parecen cointegradas en la muestra, o una serie que no
+  parece I(1); semilla 119: 36 falsos de 43 rechazos). Todos quedan «inestable» o «supuestos
+  dudosos» por la estabilidad y las comprobaciones de I(1), nunca ✅. BY controla la FDR con
+  cualquier dependencia, a costa de potencia: con m = 176 multiplica los p de BH por
+  c(176) = 5,7505 (MATEMATICAS §5.6). Medido con BY en las mismas semillas: FDP media de los
+  rechazos brutos 0,041 (semilla 119: 33 falsos de 40 rechazos) y FDP de los ✅ 0; con la
+  semilla 7 da los mismos 5 ✅. BY reduce el problema pero no lo elimina: en la semilla 119
+  los 36 falsos rechazos de BH salen «supuestos dudosos», porque alguna serie no parece I(1)
+  y entonces los p de Engle–Granger de todos sus pares dejan de ser fiables a la vez; eso no
+  lo corrige ningún ajuste por pruebas múltiples. BH sigue por defecto (E4) porque las demás
+  comprobaciones filtran los rechazos en bloque.
 - **Fecha:** 2026-12-06

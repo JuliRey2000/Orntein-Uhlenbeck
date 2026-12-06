@@ -24,17 +24,23 @@ Las decisiones citadas entre paréntesis (E2, O2, S1, …) están explicadas en
 3. [Series I(0) e I(1): pruebas ADF y KPSS](#3-series-i0-e-i1-pruebas-adf-y-kpss)
 4. [Cointegración: prueba de Engle–Granger](#4-cointegración-prueba-de-englegranger)
 5. [Pruebas múltiples: Benjamini–Hochberg](#5-pruebas-múltiples-benjaminihochberg)
+   - [5.6 Familia del universo](#56-familia-del-universo)
 6. [Estabilidad entre ventanas y estado del par](#6-estabilidad-entre-ventanas-y-estado-del-par)
 7. [El spread y el hedge ratio](#7-el-spread-y-el-hedge-ratio)
 8. [El proceso de Ornstein–Uhlenbeck](#8-el-proceso-de-ornsteinuhlenbeck)
 9. [Bandas, intervalos e incertidumbre de parámetros](#9-bandas-intervalos-e-incertidumbre-de-parámetros)
 10. [z-score fijo y z-score móvil](#10-z-score-fijo-y-z-score-móvil)
+    - [10.1 Spread recalibrado: por qué no es un único OU](#101-spread-recalibrado-por-qué-no-es-un-único-ou)
+    - [10.2 Potencia de un tramo de 252 observaciones](#102-potencia-de-un-tramo-de-252-observaciones)
 11. [Reglas de la estrategia](#11-reglas-de-la-estrategia)
 12. [Dimensionamiento de las piernas](#12-dimensionamiento-de-las-piernas)
 13. [División de la muestra y convención de ejecución](#13-división-de-la-muestra-y-convención-de-ejecución)
+    - [13.3 Aritmética, potencia y métricas del agregado del avance por ventanas](#133-aritmética-potencia-y-métricas-del-agregado-del-avance-por-ventanas)
 14. [PnL: ganancias y pérdidas en dinero](#14-pnl-ganancias-y-pérdidas-en-dinero)
 15. [Costes](#15-costes)
+    - [15.4 Coste ida y vuelta en unidades del spread](#154-coste-ida-y-vuelta-en-unidades-del-spread)
 16. [Métricas](#16-métricas)
+    - [16.4 Sesgo de selección de una rejilla y de un ranking: E[máx de K normales]](#164-sesgo-de-selección-de-una-rejilla-y-de-un-ranking-emáx-de-k-normales)
 17. [Mapa de fórmulas y código](#17-mapa-de-fórmulas-y-código)
 18. [Referencias](#18-referencias)
 
@@ -497,6 +503,98 @@ p̃_(i) = min_{k ≥ i} min(1, c(m)·m·p_(k)/k)
 **En el código:** `mrlab.stats.multitest` (`benjamini_hochberg`,
 `benjamini_yekutieli`, `adjust_pvalues`). Una prueba automática verifica que el
 resultado coincide con `statsmodels.stats.multitest.multipletests`.
+
+### 5.6 Familia del universo
+
+**Intuición.** Un par elegido dentro de un universo no se probó solo: se probó
+junto a todos los demás. Si el ranking evaluó 91 pares, la familia de BH tiene
+m = 2 × 91 = 182 pruebas, y el p ajustado de ese par sale de esa familia, no de
+m = 2. Un p que con m = 2 parece contundente puede dejar de serlo cuando se
+reconoce que se buscó entre muchos pares.
+
+**Fórmula** (decisiones H1 y H9):
+
+```text
+Familia:       m = 2·K     K = pares con Engle–Granger calculado en las dos direcciones,
+                               estadístico finito y p finito en [0, 1]
+Orden:         series por (proveedor, símbolo); pares (i, j) con i < j;
+               de cada par, [p(A sobre B), p(B sobre A)]
+p ajustado:    el de 5.2 (BH) o el de 5.5 (BY) con esa m
+Estado:        evidencia si el p ajustado de la dirección elegida ≤ 0,05
+               (y el resto del diagnóstico de la sección 6.3)
+```
+
+- Quedan fuera de la familia, y se listan con su motivo: los pares ⛔ sin
+  Engle–Granger, los colineales (estadístico −∞), los p no calculables, los pares
+  cuyo cálculo falló, los pares con la prueba reservada por un estudio y los de
+  una serie que no se pudo cargar. Los ⛔ con Engle–Granger calculado sí entran:
+  la hipótesis se probó.
+- Al abrir un par desde el ranking, `AnalysisConfig.fdr_family` lleva los p de la
+  familia (el par propio en las posiciones 0 y 1). La pestaña 3 muestra entonces
+  el mismo estado que la tabla del ranking, con el p original y el p ajustado del
+  universo lado a lado; el p con m = 2 va en «Detalle».
+
+**Ejemplo con BH** (calculado con `adjust_pvalues`):
+
+| Familia | p (A sobre B) | p (B sobre A) | p ajustados (BH) | Decisión |
+|---|---|---|---|---|
+| El par solo (m = 2) | 0,001 | 0,02 | 0,002 ; 0,02 | Evidencia |
+| El par junto a otras 130 pruebas con p = 1 (m = 132) | 0,001 | 0,02 | 0,132 ; 1 | Evidencia insuficiente |
+
+Con p = 1 en las otras 130 pruebas («130 pruebas sin ninguna señal») el resultado
+no depende del azar:
+
+```text
+p̃_(1) = min(132·0,001/1 ; 132·0,02/2 ; 132·1/j …) = min(0,132 ; 1,32 ; 1 …) = 0,132
+```
+
+El par es el mismo; lo que cambia es lo que se sabe de cómo se encontró. Con BY,
+la misma familia de 132 pruebas da 0,7212 (c(132) = 5,4638).
+
+**Ejemplo con BY: m = 176 (88 pares).** `c(176) = Σ_{k=1..176} 1/k = 5,7505`. Un
+par con p = (0,0001; 0,0003) junto a otras 174 pruebas con p = 1:
+
+| Método | Primer p ajustado | Segundo p ajustado | Umbral del menor p (rechaza si p ≤) |
+|---|---|---|---|
+| BH | 176·0,0001/1 = 0,0176 | 176·0,0003/2 = 0,0264 | 0,05/176 = 0,000284 |
+| BY | 0,0176·5,7505 = 0,1012 | 0,0264·5,7505 = 0,1518 | 0,05/(176·5,7505) = 0,0000494 |
+
+Con BH el par tiene evidencia; con BY, no. Otros valores de referencia:
+c(182) = 5,7840 (el universo sintético `SINT-UNI`, 91 pares) y c(870) = 7,3463
+(30 series, 435 pares).
+
+**Qué garantiza la familia y qué no (decisión H39).** BH controla la FDR si las
+pruebas son independientes o tienen dependencia positiva. En un universo, los
+pares que comparten una serie dependen unos de otros de otra forma: si una serie
+no parece I(1), o si dos grupos tienen tendencias que en la muestra parecen
+cointegradas, los falsos rechazos llegan en bloque. Medido con `rank_universe` en
+20 semillas del universo sintético (100–119):
+
+| Qué se cuenta | FDP media |
+|---|---|
+| Rechazos brutos de BH (p ajustado ≤ 0,05 en la dirección elegida) | 0,098 |
+| Rechazos brutos de BY | 0,041 |
+| Pares ✅ con BH (familia + estabilidad + comprobaciones de I(1)) | 0 en las 20 semillas |
+| Pares ✅ con BY | 0 en las 20 semillas |
+
+La peor semilla (119) da 43 rechazos de BH, 36 de ellos falsos (40 y 33 con BY).
+Los 36 salen «supuestos dudosos»: alguna serie no parece I(1), y entonces los p de
+Engle–Granger de todos sus pares dejan de ser fiables a la vez; eso no lo corrige
+ningún ajuste por pruebas múltiples, tampoco BY. Ningún falso rechazo llega a ✅:
+quedan «inestable» o «supuestos dudosos» por la estabilidad (sección 6) y las
+comprobaciones de I(1) (sección 3). Lo que afirma el
+laboratorio es eso: con esas comprobaciones, la FDP de los pares ✅ se mantiene
+≤ q + 0,03 (una prueba automática lo verifica en la suite lenta). **BH por sí
+solo no lo garantiza en un universo.** BY es la opción conservadora cuando
+sospechas una dependencia fuerte (muchas series del mismo sector, un índice y sus
+componentes), a costa de potencia.
+
+Con la semilla 7 (el preset `SINT-UNI`): m = 182, 14 pruebas y 7 pares con p
+ajustado ≤ 0,05, y 5 pares ✅, todos verdaderos. Con BY, los mismos 5 ✅.
+
+**En el código:** `mrlab.analysis.ranking` (`rank_universe`: familia, exclusiones
+y estado), `mrlab.stats.multitest` (`family_order`, `adjust_pvalues`) y
+`mrlab.analysis.pair_pipeline` (`FdrFamily`, `apply_evidence_family`).
 
 ---
 
@@ -1107,6 +1205,137 @@ Con `w = 63` por defecto. No usa información futura, pero tiene tres problemas:
 
 **En el código:** `mrlab.model.ou.zscore`, `mrlab.model.ou.rolling_zscore`.
 
+### 10.1 Spread recalibrado: por qué no es un único OU
+
+**Intuición.** Con β fijo, el spread de validación y prueba sigue la misma fórmula
+que en formación, y z mide distancias en unidades de un único OU. Si β se
+recalibra cada 21 días, cada tramo tiene su propio spread y su propio OU. La
+serie que resulta de pegar los tramos no tiene una vida media, unas bandas ni una
+σ_eq únicas: cada tramo trae las suyas.
+
+**Fórmula** (decisión H18; f = ln con spread logarítmico, identidad con spread en
+precios):
+
+```text
+Malla:        t_k = último día de formación + k·every            (every = 21 por defecto)
+Estimación:   MCO de f(y) sobre f(x) en [t_k − window + 1, t_k]  → α_k, β_k   (window = 252)
+              OU del residuo de esa misma regresión                → b̂_k, μ_k, σ_eq,k, λ_k
+Validez:      0 < b̂_k < 1 y datos suficientes                     (sección 10.2)
+Uso, para t_k < t ≤ t_{k+1}:
+              X_t = f(y_t) − α_k − β_k·f(x_t)
+              z_t = (X_t − μ_k) / σ_eq,k
+```
+
+- Los parámetros del tramo k solo usan datos ≤ t_k y se aplican desde t_k + 1: no
+  hay información futura.
+- z salta en los cambios de tramo aunque los precios no se muevan, porque cambian
+  α_k, β_k, μ_k y σ_eq,k. El gráfico marca esos saltos.
+- La vida media, las bandas y σ_eq de la pestaña 4 son las del spread con β fijo
+  de formación; no describen el spread recalibrado. La formación (ilustrativa)
+  usa siempre el β fijo.
+- El primer día de un tramo nuevo con una posición abierta se mantiene `q_y` y se
+  ajusta la pierna x al β nuevo (rebalanceo): `q_x* = −β_k·q_y·P_y/P_x` con spread
+  logarítmico y `q_x* = −β_k·q_y` con spread en precios. Cada ajuste paga
+  comisión y slippage sobre `|Δq_x|·P_x` (sección 15.1).
+
+El laboratorio lo muestra con este texto:
+
+> «Con β recalibrado, el spread se redefine cada 21 días: X_t = f(y_t) − α_k −
+> β_k·f(x_t). Cada tramo tiene su propio OU (μ_k, σ_eq,k, λ_k), así que la serie
+> completa no es un único proceso OU de parámetros constantes: la vida media, las
+> bandas y σ_eq de la pestaña 4 se refieren al spread con β fijo de formación.
+> Recalibrar adapta β a lo que pase, también a una relación que se está rompiendo,
+> y cada ajuste paga costes de rebalanceo.»
+
+**Ejemplo: `SINT-RUP` (datos SINTÉTICOS).** El β verdadero pasa de 1,0 a 1,4 el
+2022-04-25, dentro de la validación de 60/20/20, con λ = 0,1 y σ = 0,004, así que
+σ_eq = σ/√(2λ) = 0,004/√0,2 ≈ 0,0089.
+
+- **β fijo** (1,0014, estimado en formación): tras el cambio, el spread acumula
+  0,4·Δln x. Un movimiento de x del 10 % añade 0,4·ln 1,1 = 0,0381, unas 4,26 σ_eq
+  (por encima del stop de 3,5); uno del 5 % añade 0,0195, unas 2,18 σ_eq. El |z|
+  máximo es 3,68 en la validación y 7,96 en la prueba. En la prueba, 7 de sus 10
+  operaciones terminan por el stop en z.
+- **β recalibrado** (ventana 252, cada 21): β_k se mueve entre 0,95 y 1,05 hasta
+  el tramo que empieza el 2022-06-30 y después sube: 1,07 (2022-07-29), 1,20
+  (2022-10-26) y ≈ 1,40 desde el 2023-01-23. Sigue el cambio con unos 9 meses de
+  retraso, porque la ventana de 252 tarda en llenarse de datos posteriores al
+  cambio. Los 29 tramos son válidos, con σ_eq,k entre 0,0066 y 0,0109 y vida media
+  entre 3,1 y 8,1 días: 29 OU distintos, no uno. En la prueba ninguna operación
+  termina por el stop en z.
+
+Es un cambio de β limpio en datos simulados. Con datos reales, recalibrar también
+se adapta a una relación que se está rompiendo, y un tramo válido no prueba que
+la relación siga viva (sección 10.2).
+
+**En el código:** `mrlab.model.recalibration` (`recalibration_path`,
+`RECALIBRATION_EXPLANATION`), `mrlab.analysis.runner` (z por tramos de la
+validación y la prueba) y `mrlab.backtest.engine` (rebalanceo y salida
+`recalibracion`).
+
+### 10.2 Potencia de un tramo de 252 observaciones
+
+**Intuición.** Un OU verdadero con vida media de 14 días, observado durante 252
+días, no siempre parece estacionario: la prueba ADF necesita muestras largas para
+distinguir una reversión lenta de un paseo aleatorio. Si cada tramo tuviera que
+pasar la regla O7 completa (sección 8.5), un par cointegrado de verdad perdería
+muchos tramos por falta de potencia, y el alumno lo leería como una ruptura.
+
+**Regla** (decisión H32, la misma que la estabilidad del OU, E8):
+
+```text
+Tramo válido  ⇔  datos suficientes  y  0 < b̂_k < 1
+ADF del residuo del tramo (N = 2):        se calcula y se informa («K_r de K»); NO decide
+Vida media del tramo fuera de [1, 126]:   se marca; NO invalida
+Permiso para operar:                      el de la formación (O7 completo)
+Tramo no válido:                          cierra la posición y no deja entrar (salida «recalibracion»)
+```
+
+**Medición.** `cd backend && python scripts/potencia_tramos.py` (semilla 20261206,
+300 réplicas por fila, datos SIMULADOS): x es un paseo aleatorio con deriva 0,0002
+y volatilidad 0,01; y = x + u, con u un OU discreto de b = e^{−λ}. En cada réplica
+se estima la MCO de y sobre x en la ventana y se ajusta el OU del residuo con
+`fit_ou` (residuo estimado, 12 rezagos como máximo).
+
+| λ verdadero | Vida media | Ventana | O7 completo (el ADF rechaza, N = 2) | 0 < b̂ < 1 | 0 < b̂ < 1 y vida media en [1, 126] |
+|---|---|---|---|---|---|
+| 0,05 | 13,9 d | 252 | 0,33 | 1,00 | 1,00 |
+| 0,05 | 13,9 d | 504 | 0,82 | 1,00 | 1,00 |
+| 0,10 | 6,9 d | 252 | 0,84 | 1,00 | 1,00 |
+| 0,10 | 6,9 d | 504 | 0,99 | 1,00 | 1,00 |
+| 0,25 | 2,8 d | 252 | 0,99 | 1,00 | 1,00 |
+| 0,25 | 2,8 d | 504 | 1,00 | 1,00 | 1,00 |
+| 0 | sin reversión | 252 | 0,07 | 0,99 | 0,95 |
+| 0 | sin reversión | 504 | 0,04 | 0,99 | 0,90 |
+
+Cómo leerla:
+
+- **O7 completo filtra por potencia.** Con λ = 0,05 y 252 observaciones, solo el
+  33 % de los tramos de un OU verdadero lo pasaría (un tercio); con 504, el 82 %.
+  Con λ = 0,10, el 84 % y el 99 %.
+- **0 < b̂ < 1 no inventa rupturas:** el 100 % de los tramos de un OU verdadero es
+  válido en todas las filas.
+- **Pero tampoco las detecta.** Sin reversión (λ = 0, una relación rota), el 99 %
+  de los tramos sigue teniendo 0 < b̂ < 1 (es el sesgo de Dickey–Fuller de la
+  sección 8.5); exigir además la vida media en [1, 126] solo lo baja al 95 % y al
+  90 %.
+
+Por eso un tramo solo exige 0 < b̂ < 1, el ADF del tramo se muestra sin decidir y
+**un tramo válido no prueba que la relación siga viva**. La evidencia de
+cointegración del par es la de la formación; la recalibración no la renueva. El
+laboratorio lo dice así:
+
+> «Potencia. Cada tramo se estima con 252 observaciones. Con tan pocas, la prueba
+> ADF tiene poca potencia: con un OU verdadero de vida media de 14 días, rechaza
+> la raíz unitaria solo en un tercio de las ventanas de 252. Por eso un tramo solo
+> exige 0 < b̂ < 1 y el ADF del tramo se muestra sin decidir. La otra cara: un
+> tramo válido no prueba que la relación siga viva. Con una relación rota, casi
+> todos los tramos siguen teniendo 0 < b̂ < 1. La evidencia de cointegración del
+> par es la de la formación; la recalibración no la renueva.»
+
+**En el código:** `mrlab.model.recalibration` (`RECALIBRATION_POWER_NOTE`) y
+`backend/scripts/potencia_tramos.py` (la misma tabla; con `--json`, en JSON).
+
 ---
 
 ## 11. Reglas de la estrategia
@@ -1295,6 +1524,126 @@ precios posteriores a `t` no cambia señales, posiciones ni PnL hasta `t`.
 
 **En el código:** `mrlab.backtest.split`, `mrlab.backtest.engine`.
 
+### 13.3 Aritmética, potencia y métricas del agregado del avance por ventanas
+
+**Intuición.** Una sola división formación/validación da un solo resultado de
+validación. El avance por ventanas (walk-forward) repite la estimación hacia
+delante: estima con una **ventana de estimación** de 504 observaciones, opera el
+**tramo de evaluación** de 126 observaciones que la sigue, avanza 126 y vuelve a
+estimar. Cada tramo de evaluación queda fuera de la muestra de su ventana de
+estimación. No es la prueba: las ventanas recorren solo formación y validación, y
+el periodo de prueba sigue reservado (decisiones H13, H17 y H27).
+
+**Aritmética de las ventanas:**
+
+```text
+E = 504 (estimación),  V = 126 (evaluación),  paso = V        (fijos en la v1)
+n          = observaciones del rango: formación + validación
+             (todos los datos si la fracción de prueba es 0)
+n_ventanas = floor((n − E) / V)
+r          = (n − E) mod V        las r observaciones más antiguas no se usan (se informa)
+Ventana k (k = 1…n_ventanas), posiciones dentro del rango:
+  estimación   [r + (k−1)·V,      r + (k−1)·V + E)
+  evaluación   [r + (k−1)·V + E,  r + k·V + E)
+Mínimo:        n ≥ E + V = 630
+```
+
+Las ventanas están ancladas al final: el último tramo de evaluación termina en la
+última observación del rango, porque las fechas recientes importan más.
+
+| n (rango) | n_ventanas | r | Observaciones evaluadas |
+|---|---|---|---|
+| 629 | — | — | error `VENTANAS_INSUFICIENTES` |
+| 630 | 1 | 0 | 126 |
+| 1.200 (1.500 observaciones con 60/20/20) | 5 | 66 | 630 |
+| 1.500 (1.500 observaciones sin prueba) | 7 | 114 | 882 |
+| 2.320 | 14 | 52 | 1.764 |
+
+Con n = 1.200, la ventana 1 estima con las posiciones [66, 570) y evalúa
+[570, 696); la ventana 5 estima con [570, 1.074) y evalúa [1.074, 1.200). Con 629
+observaciones el trabajo termina con «No hay datos suficientes para el avance por
+ventanas: hay 629 observaciones en formación + validación; el avance necesita al
+menos 504 + 126 = 630.».
+
+Cada ventana decide con sus 504 observaciones (Engle–Granger con m = 2 y la
+dirección elegida de nuevo, α, β, el OU con O7 y la estabilidad), y su tramo de
+evaluación usa esos α, β, μ y σ_eq ya estimados. Cada ventana empieza sin
+posición y con el capital inicial. Una posición abierta al final del tramo se
+cierra: no se deciden entradas en las 3 últimas observaciones y la salida
+`fin_de_ventana` se decide en la penúltima y se ejecuta en la última (sección
+13.2).
+
+**Potencia con 504 observaciones.** Con menos observaciones, la prueba de
+Engle–Granger y la validez del OU (O7, que es la misma prueba) tienen menos
+potencia. Fracción de réplicas que pasan O7 completo para un OU verdadero con
+λ = 0,05 (vida media 13,9 días), con el cálculo de la sección 10.2 (semilla
+20261206, 300 réplicas, datos SIMULADOS):
+
+| Observaciones | Pasa O7 completo |
+|---|---|
+| 252 | 0,33 |
+| 504 (una ventana del avance) | 0,82 |
+| 900 (la formación de 1.500 observaciones con 60/20/20) | 1,00 |
+
+Un par cointegrado de verdad con esa vida media pasa O7 en la formación completa,
+pero alrededor de una ventana de cada cinco del avance sale «sin operar». La fila
+de 900 se obtiene con el mismo script ampliando las ventanas:
+
+```text
+cd backend && python -c "import sys; sys.path.insert(0, 'scripts'); import potencia_tramos as pt; pt.CASES = ((0.05, 0.003),); pt.WINDOWS = (252, 504, 900); print(*pt.power_table(), sep='\n')"
+```
+
+El laboratorio lo explica con este texto (con el tamaño real de la formación de
+la configuración):
+
+> «Cada ventana estima con 504 observaciones, frente a 900 de la formación
+> completa: la prueba de Engle–Granger (y la validez del OU, que es la misma
+> prueba, O7) tiene menos potencia. Más ventanas de un par cointegrado de verdad
+> saldrán «sin operar», y esto no prueba que la relación se haya roto.»
+
+**Métricas del agregado** (decisión H30). Cada ventana opera con el capital
+inicial C₀ fijo: lo ganado en una ventana no se reinvierte en la siguiente. Por
+eso la curva agregada es aditiva y los rendimientos se miden sobre C₀, no sobre la
+curva. Si la curva está en 9.000 y el día gana 90, `pct_change` diría 1 %, pero la
+ventana arriesgaba 10.000: el rendimiento es 0,9 %.
+
+```text
+Curva agregada         E_t = C₀ + Σ_{s ≤ t} PnL neto_s
+Rendimiento diario     r_t = PnL neto_t / C₀       (t = 1…n−1; la fila 0 es el punto de partida;
+                                                     incluye los días sin posición)
+Retorno total          R = Σ PnL neto / C₀
+Retorno anualizado     = media(r)·P                (aritmético, sin capitalizar)
+Volatilidad            = desv(r)·sqrt(P)           (ddof = 1)
+Sharpe                 = media(r) / desv(r)·sqrt(P)    (rf = 0)
+Drawdown               = E_t − max_{s ≤ t} E_s      (en moneda y en fracción de C₀)
+```
+
+Dentro de cada ventana el capital sí evoluciona desde C₀, así que las métricas
+por ventana son las de la sección 16.1. La convención aparece junto al número:
+«rf = 0; anualizado con 252 (acciones, ETF y pares mixtos); rendimientos diarios =
+PnL neto / capital inicial fijo, sin capitalizar, incluidos los días sin
+posición».
+
+**Ejemplo** (C₀ = 10.000; PnL neto diario 0, 20, −35, 30, −15 y 10; P = 252):
+
+| Concepto | Cálculo | Valor |
+|---|---|---|
+| Rendimientos | 20/10.000 ; −35/10.000 ; … | 0,002 ; −0,0035 ; 0,003 ; −0,0015 ; 0,001 |
+| Curva | 10.000 + Σ PnL | 10.000 ; 10.020 ; 9.985 ; 10.015 ; 10.000 ; 10.010 |
+| Retorno total | 10/10.000 | 0,1 % |
+| Retorno anualizado | 0,0002·252 | 5,04 % |
+| Volatilidad | 0,0026599·sqrt(252) | 4,22 % |
+| Sharpe | 0,0002/0,0026599·sqrt(252) | 1,19 |
+| Drawdown máximo | 9.985 − 10.020 | −35 (−0,35 % de C₀) |
+
+Con 5 rendimientos el Sharpe no significa nada (sección 16.3): el ejemplo solo
+muestra la aritmética. Con menos de 10 operaciones en una ventana o en el total
+aparece el aviso de muestra insuficiente.
+
+**En el código:** `mrlab.analysis.walkforward` (`window_plan`,
+`out_of_sample_zscore`, `aggregate_metrics`, `run_walkforward`) y
+`mrlab.backtest.engine` (`close_at_end` y la salida `fin_de_ventana`).
+
 ---
 
 ## 14. PnL: ganancias y pérdidas en dinero
@@ -1401,6 +1750,55 @@ cubrir los costes.
 
 **En el código:** `mrlab.backtest.costs`, `mrlab.strategy.params.CostParams`.
 
+### 15.4 Coste ida y vuelta en unidades del spread
+
+**Intuición.** El componente de costes del puntaje del ranking (R1, decisión H5)
+compara lo que cuesta una operación completa con lo que captura una operación
+típica, las dos cosas en unidades del spread. Una operación de z_entrada a
+z_salida captura cerca de `(z_entrada − z_salida)·σ_eq` de spread (sección 15.3);
+el coste de ida y vuelta, expresado en las mismas unidades, dice qué parte se
+lleva.
+
+**Fórmula:**
+
+```text
+c = comisión; s_y, s_x = slippage de cada pierna        (fracciones: pb / 10.000)
+
+Spread logarítmico (por unidad de nocional de y):
+  C_X = 2·[(c + s_y) + |β|·(c + s_x)]
+Spread en precios (por unidad de y; P_y, P_x = últimos precios de formación):
+  C_X = 2·[(c + s_y)·P_y + |β|·(c + s_x)·P_x]
+
+cociente  = C_X / ((z_entrada − z_salida)·σ_eq)
+s_costes  = clip(1 − cociente, 0, 1)
+```
+
+- El 2 cuenta la entrada y la salida; cada pierna paga comisión y slippage en las
+  dos.
+- Sin préstamo ni financiación: dependen de la duración, que no se conoce al
+  puntuar.
+- Con spread en precios, `P_y` y `P_x` son los cierres de las series de análisis
+  el último día de formación, para que C_X esté en las mismas unidades que σ_eq.
+  El slippage es el de la clase de activo de la pierna que de verdad se opera (el
+  ejecutable, si lo hay).
+- Sin σ_eq válida, s_costes = 0 (sin información no hay premio).
+
+**Ejemplos** (comisión 5 pb, z_entrada = 2, z_salida = 0,5):
+
+| Caso | C_X | (z_e − z_s)·σ_eq | Cociente | s_costes |
+|---|---|---|---|---|
+| Log, β = 1, acciones (s = 5 pb), σ_eq = 3 % | 2·(0,001 + 0,001) = 0,004 | 1,5·0,03 = 0,045 | 0,089 | 0,91 |
+| Log, β = 1, acciones, σ_eq = 0,5 % | 0,004 | 1,5·0,005 = 0,0075 | 0,533 | 0,47 |
+| Log, β = 1, cripto (s = 10 pb) | 2·(0,0015 + 0,0015) = 0,006 | — | — | — |
+| Log, β = 1,5, acciones | 2·(0,001 + 1,5·0,001) = 0,005 | — | — | — |
+| Precios, β = 1,2, P_y = 50, P_x = 40, σ_eq = 1,0 | 2·(0,001·50 + 1,2·0,001·40) = 0,196 | 1,5 | 0,131 | 0,87 |
+
+Las dos primeras filas son los casos de la sección 15.3: con σ_eq = 3 % los costes
+se llevan alrededor de un 9 % del movimiento; con 0,5 %, más de la mitad.
+
+**En el código:** `mrlab.analysis.ranking` (`cost_in_spread_units`,
+`score_costes`).
+
 ---
 
 ## 16. Métricas
@@ -1458,10 +1856,79 @@ Un Sharpe es una **estimación**, con error. Con rendimientos aproximadamente
 independientes, el error estándar del Sharpe anualizado es del orden de
 `1/sqrt(años)` (Lo, 2002). En una validación de 2 años, un Sharpe de 0,79 tiene un
 error estándar de ≈ 0,7: no se distingue de cero. Por eso el laboratorio
-insiste en el tamaño de la muestra y nunca ordena pares por resultados
-retrospectivos.
+insiste en el tamaño de la muestra y nunca ordena pares por su PnL. El puntaje del
+ranking de un universo (R1) usa el Sharpe de validación como uno de sus seis
+componentes (peso 0,15) y avisa de que la validación de un par elegido así queda
+optimista (sección 16.4).
 
 **En el código:** `mrlab.backtest.metrics`.
+
+### 16.4 Sesgo de selección de una rejilla y de un ranking: E[máx de K normales]
+
+**Intuición.** Si pruebas K combinaciones de umbrales y te quedas con la de mayor
+Sharpe de validación, ese máximo sale alto aunque ninguna combinación tenga
+ventaja real: entre muchos intentos, el azar produce alguno bueno. Lo mismo pasa
+al ordenar K pares por su Sharpe de validación. El valor esperado de ese máximo
+por puro azar da una referencia de cuánto puede deberse a la suerte.
+
+**Fórmula** (decisión H20):
+
+```text
+Error estándar del Sharpe anualizado (sección 16.3):
+  SE = 1 / sqrt(años) = 1 / sqrt(n / P)      (n = observaciones de la validación; P = 252 o 365)
+
+Si los K Sharpe fueran independientes, sin señal (media 0) y con desviación SE:
+  E[máx] = SE · E[máx de K normales estándar]
+  E[máx de K normales estándar] = ∫ x · K·φ(x)·Φ(x)^(K−1) dx
+```
+
+φ y Φ son la densidad y la función de distribución de la normal estándar. La
+integral se calcula numéricamente.
+
+| K | E[máx de K normales] |
+|---|---|
+| 1 | 0 |
+| 2 | 0,5642 |
+| 5 | 1,1630 |
+| 10 | 1,5388 |
+| 20 (rejilla por defecto, 5 × 4) | 1,8675 |
+| 25 | 1,9653 |
+| 91 (pares de 14 series) | 2,4737 |
+| 192 (rejilla máxima, 8 × 6 × 4) | 2,7325 |
+| 435 (pares de 30 series) | 2,9941 |
+
+**Ejemplos:**
+
+- **Rejilla por defecto.** Validación de 300 observaciones con P = 252: 1,19 años,
+  SE = 1/sqrt(300/252) = 0,9165. Con K = 20: E[máx] = 1,8675 × 0,9165 ≈ 1,71. Un
+  «mayor Sharpe de validación en la rejilla» de 1,7 es lo que daría el azar en
+  promedio. El laboratorio lo dice así: «Elegir el mayor de K resultados
+  sobreajusta a la validación. Con K = 20 combinaciones y un error estándar del
+  Sharpe de 0,92 (1,2 años de validación), el máximo esperado por azar, si las
+  combinaciones fueran independientes, es ≈ 1,87 × 0,92 ≈ 1,7. Las celdas vecinas
+  están muy correlacionadas, así que es una cota superior orientativa. La única
+  medida honesta es la prueba de un estudio.»
+- **Validación más larga.** 504 observaciones: SE = 0,7071 y, con K = 20,
+  E[máx] = 1,8675 × 0,7071 ≈ 1,32.
+- **Cripto.** 300 observaciones con P = 365: 0,82 años y SE = 1,1030.
+- **Ranking.** 91 pares con una validación de 300 observaciones:
+  2,4737 × 0,9165 ≈ 2,27, si los Sharpe de los pares fueran independientes.
+
+Para tener en cuenta:
+
+- Es una cota superior orientativa. Las celdas vecinas de una rejilla dan
+  resultados muy parecidos y los pares que comparten una serie también se
+  parecen: el número efectivo de intentos es menor que K.
+- La convención del error estándar es la de las métricas: n son las
+  observaciones de la validación y P las del calendario (252, o 365 en pares de
+  dos criptomonedas), los mismos valores que anualizan el Sharpe.
+- **El sesgo se acumula.** Si un par se eligió en un ranking y después se
+  ajustaron sus umbrales con la rejilla, su validación se usó dos veces para
+  elegir (decisión H28). Solo la prueba de un estudio, que se ejecuta una vez, no
+  está contaminada por ninguna de las dos selecciones.
+
+**En el código:** `mrlab.analysis.thresholds` (`expected_max_normal`,
+`sharpe_standard_error`, `SELECTION_BIAS_NOTE`).
 
 ---
 
@@ -1480,7 +1947,11 @@ retrospectivos.
 | Parámetros, estados, dimensionamiento | 11, 12 | `mrlab/strategy/` |
 | División, motor, costes, métricas | 13–16 | `mrlab/backtest/` |
 | Estado del par y causas | 6.3 | `mrlab/analysis/pair_pipeline.py` |
-| Escenarios sintéticos | 2.2 | `mrlab/data/providers/synthetic.py` |
+| Escenarios sintéticos y universo `SINT-UNI` | 2.2, 5.6, 10.1 | `mrlab/data/providers/synthetic.py` |
+| Familia del universo, ranking y puntaje R1 | 5.6, 15.4 | `mrlab/analysis/ranking.py` |
+| Recalibración de β y potencia de los tramos | 10.1, 10.2 | `mrlab/model/recalibration.py`, `backend/scripts/potencia_tramos.py` |
+| Avance por ventanas | 13.3 | `mrlab/analysis/walkforward.py` |
+| Rejilla de umbrales y sesgo de selección | 16.4 | `mrlab/analysis/thresholds.py` |
 
 ---
 
