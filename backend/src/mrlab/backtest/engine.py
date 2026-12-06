@@ -69,6 +69,45 @@ capital_final = capital_inicial + Σ pnl_net; realizado + no realizado = total.
 Realizado = suma del PnL neto de operaciones cerradas; no realizado = PnL neto
 acumulado (bruto − costes ya incurridos) de la operación abierta.
 
+FASE 4 (decisiones H15, H18, H32 y H34). Con los valores por defecto nada cambia:
+- ``BacktestInput.segment = None`` es un tramo de evaluación del avance por ventanas
+  (H34): sin el aviso de formación y con «tramo» en lugar de «segmento» en los avisos.
+- ``BacktestInput.close_at_end`` (H15): no se deciden entradas en i ≥ n−3 (si había
+  señal, evento «entrada_omitida_fin_de_ventana»); en i = n−2, con posición abierta,
+  la condición ``END_OF_WINDOW`` («fin_de_ventana») se suma a las activas y
+  ``select_exit`` decide por prioridad; la orden se ejecuta en n−1 con costes. Así
+  ninguna operación queda abierta al final. Exige n ≥ 4.
+- ``BacktestInput.recalibration`` (β recalibrado por tramos, H18 y H32): tabla alineada
+  con los precios (``beta``, ``half_life``, ``valid``, ``tramo``); la fila t tiene los
+  parámetros que definen z_t y el motor solo lee filas ≤ i.
+  * Entrada: ``size_position`` y ``requires_short`` usan el β de la fila de la señal;
+    el tiempo máximo se fija por operación con la vida media del tramo de la señal.
+  * Con posición abierta y un tramo distinto del que cubre la posición (primer día de
+    un tramo nuevo, decisión en i y ejecución en i+1): tramo válido y ninguna salida
+    activa → orden «ajuste»: se mantiene q_y y la pierna x va al objetivo
+    q_x* = −β_k·q_y·P_y/P_x (log) o −β_k·q_y (precios) con los precios de i+1; Δq_x
+    paga comisión y slippage (C1), atribuidos a la operación (C3), y entra en
+    ``notional_traded``. Si el objetivo supera ``max_leverage`` × el capital de la
+    decisión, se escalan las dos piernas en la misma orden. Evento «rebalanceo_beta».
+  * Tramo no válido → condición ``RECALIBRATION`` («recalibracion») con el detalle «sin
+    reversión estimable en la recalibración k (b̂ = …)» (evento «salida_recalibracion»);
+    sin entradas mientras el tramo no sea válido. También es ``RECALIBRATION`` un ajuste
+    no ejecutable: β cambia de signo y exigiría un corto sin ventas en corto, β_k = 0, o
+    con unidades enteras alguna pierna queda en 0 al ejecutarse (evento
+    «rebalanceo_no_ejecutable» en i+1 y salida decidida en ese mismo cierre).
+  * Una salida activa tiene prioridad sobre el ajuste (un solo hueco ``pending``).
+  * ``BacktestResult.rebalancing`` (``RebalanceSummary``) resume los rebalanceos; es
+    ``None`` con β fijo. ``Metrics`` y ``Trade`` no ganan campos: los costes de los
+    ajustes ya están en ``Trade.commission``/``slippage`` y en las columnas de costes.
+  * Columnas diarias extra, solo con recalibración y después de las de
+    ``DAILY_COLUMNS``: ``beta`` (β vigente), ``tramo`` (k) y ``z_tramo`` (z en el primer
+    día de cada tramo nuevo, donde z salta por el cambio de parámetros; NaN en los demás).
+- Eventos nuevos: «entrada_omitida_fin_de_ventana», «fin_de_ventana» (decisión en n−2),
+  «rebalanceo_beta» (al ejecutarse, con ``trade_id``, ``tramo``, ``beta_anterior``,
+  ``beta_nuevo``, ``delta_q_x``, ``delta_q_y``, ``comision``, ``slippage`` y, si se escaló
+  por apalancamiento, ``factor_apalancamiento``), «rebalanceo_no_ejecutable»,
+  «salida_recalibracion» (decisión, con el detalle) y «senal_ignorada_recalibracion».
+
 Columnas de ``daily`` (en este orden): date, z, state, q_y, q_x, price_y,
 price_x, pnl_gross, cost_commission, cost_slippage, cost_borrow,
 cost_financing, cost_total, pnl_net, equity, gross_exposure, net_exposure,
@@ -85,7 +124,7 @@ from typing import Literal
 
 import numpy as np
 import pandas as pd
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from mrlab.backtest.costs import carry_costs, transaction_costs
 from mrlab.backtest.metrics import Metrics, compute_metrics
@@ -104,6 +143,7 @@ from mrlab.strategy.state_machine import (
     PositionState,
     Side,
     active_exit_conditions,
+    by_priority,
     entry_signal,
     rearm_cleared,
     select_exit,
@@ -126,6 +166,19 @@ CRYPTO_SHORT_WARNING = (
 )
 
 CAPITAL_EXHAUSTED_WARNING = "El capital del par se agotó durante el segmento."
+#: Lo mismo en un tramo de evaluación del avance por ventanas (``segment = None``, H34).
+CAPITAL_EXHAUSTED_WARNING_TRAMO = "El capital del par se agotó durante el tramo."
+
+#: Observaciones mínimas con ``close_at_end``: entradas decididas como muy tarde en n−4,
+#: salida decidida en n−2 y ejecutada en n−1 (H15).
+CLOSE_AT_END_MIN_OBS = 4
+
+#: Columnas obligatorias de ``RecalibrationInput.frame`` (sección C.3). ``b_hat`` es opcional.
+RECALIBRATION_COLUMNS = ("beta", "half_life", "valid", "tramo")
+
+#: Columnas diarias extra con β recalibrado (después de ``DAILY_COLUMNS``; no van en
+#: ``diario.csv`` con β fijo).
+RECALIBRATION_DAILY_COLUMNS = ("beta", "tramo", "z_tramo")
 
 DAILY_COLUMNS = [
     "date",
@@ -159,11 +212,69 @@ class LegSpec:
     asset_class: AssetClass
 
 
+class RecalibrationSegment(BaseModel):
+    """Una fila de la tabla de tramos de la recalibración de β (sección C.2, H32).
+
+    La construye quien calcula la recalibración (``model/recalibration.py``); el motor no la
+    usa para decidir, solo la copia a ``RebalanceSummary.segments``. μ, σ_eq, λ y la vida
+    media solo se rellenan si el tramo es válido (§17)."""
+
+    k: int = Field(description="Número del tramo (0 = estimado en el último día de formación)")
+    estimation_start: date = Field(description="Primera fecha de la ventana de estimación")
+    estimation_end: date = Field(description="Última fecha de la ventana de estimación (t_k)")
+    applies_from: date | None = Field(
+        None, description="Primera fecha en que se aplica (t_k + 1); null si no llega a aplicarse"
+    )
+    alpha: float | None = Field(None, description="α del tramo (MCO en la ventana)")
+    beta: float | None = Field(None, description="β del tramo (MCO en la ventana)")
+    valid: bool = Field(description="Tramo válido: 0 < b̂ < 1 con datos suficientes (H32)")
+    reason: str | None = Field(None, description="Motivo si el tramo no es válido")
+    b_hat: float | None = Field(None, description="b̂ del AR(1) del residuo del tramo")
+    adf_pvalue: float | None = Field(
+        None, description="p del ADF del residuo del tramo (N = 2); se informa, no decide"
+    )
+    adf_rejects: bool | None = Field(
+        None, description="True si el ADF del tramo rechaza la raíz unitaria (informativo)"
+    )
+    mu: float | None = Field(None, description="μ del OU del tramo (solo si es válido)")
+    sigma_eq: float | None = Field(None, description="σ_eq del OU del tramo (solo si es válido)")
+    lam: float | None = Field(None, description="λ del OU del tramo (solo si es válido)")
+    half_life: float | None = Field(
+        None, description="Vida media del tramo (solo si es válido), en la unidad del par"
+    )
+    half_life_out_of_range: bool = Field(
+        False, description="Vida media del tramo fuera de [1, 126]: se marca y no bloquea"
+    )
+
+
+@dataclass(frozen=True)
+class RecalibrationInput:
+    """β recalibrado por tramos (sección C.3, H18 y H32).
+
+    ``frame`` tiene el mismo índice que ``BacktestInput.prices`` y las columnas
+    ``RECALIBRATION_COLUMNS``:
+    - ``beta``: β del tramo vigente en la fila t (el que define z_t); finito si ``valid``;
+    - ``half_life``: vida media del tramo (NaN si no hay): fija el tiempo máximo de las
+      operaciones que entran con una señal de ese tramo;
+    - ``valid``: validez del tramo (0 < b̂ < 1, H32);
+    - ``tramo``: número k del tramo (entero, no decreciente);
+    - ``b_hat`` (opcional): b̂ del tramo, para el detalle de la salida «recalibracion».
+    La fila t contiene los parámetros que definen z_t y el motor solo lee filas ≤ i.
+    ``segments`` (tabla de C.2) no interviene en la simulación: se copia al resumen."""
+
+    frame: pd.DataFrame
+    segments: tuple[RecalibrationSegment, ...] = ()
+
+
 @dataclass(frozen=True)
 class BacktestInput:
     """Entrada del motor. ``prices`` (columnas "y", "x") son precios EJECUTABLES;
     ``z`` está indexado igual y se calculó solo con información ≤ t.
-    ``y`` es la pierna dependiente (A) del spread elegido."""
+    ``y`` es la pierna dependiente (A) del spread elegido.
+
+    ``segment = None``: tramo de evaluación del avance por ventanas (H34). ``close_at_end``
+    cierra al final la posición abierta (H15) y ``recalibration`` activa el β por tramos
+    (H18); por defecto, ninguno de los dos."""
 
     prices: pd.DataFrame
     z: pd.Series
@@ -173,8 +284,10 @@ class BacktestInput:
     leg_y: LegSpec
     leg_x: LegSpec
     calendar: CalendarType
-    segment: Segment
+    segment: Segment | None
     origin: DataOrigin = DataOrigin.HISTORICAL
+    close_at_end: bool = False
+    recalibration: RecalibrationInput | None = None
 
 
 class Trade(BaseModel):
@@ -214,9 +327,35 @@ class Event(BaseModel):
     details: dict = {}
 
 
+class TradeRebalance(BaseModel):
+    """Rebalanceos de una operación con β recalibrado (incluidas las que no tuvieron)."""
+
+    trade_id: int = Field(description="Operación")
+    n_rebalances: int = Field(description="Rebalanceos de β ejecutados durante la operación")
+    commission: float = Field(description="Comisión de esos rebalanceos")
+    slippage: float = Field(description="Slippage de esos rebalanceos")
+    costs: float = Field(description="Comisión + slippage de esos rebalanceos")
+    entry_tramo: int = Field(description="Tramo de la señal de entrada")
+    max_holding_bars: int = Field(
+        description="Tiempo máximo de la operación, con la vida media del tramo de entrada"
+    )
+
+
+class RebalanceSummary(BaseModel):
+    """Resumen de los rebalanceos con β recalibrado (sección C.3, H24). Solo desglosa: sus
+    costes ya están dentro de ``Trade.commission``/``slippage`` y de los costes diarios."""
+
+    n_rebalances: int = Field(description="Rebalanceos de β ejecutados")
+    rebalance_commission: float = Field(description="Comisión pagada en los rebalanceos")
+    rebalance_slippage: float = Field(description="Slippage pagado en los rebalanceos")
+    rebalance_costs: float = Field(description="Comisión + slippage de los rebalanceos")
+    by_trade: list[TradeRebalance] = Field(description="Desglose por operación")
+    segments: list[RecalibrationSegment] = Field(description="Tabla de tramos (sección C.2)")
+
+
 @dataclass
 class BacktestResult:
-    segment: Segment
+    segment: Segment | None  # None: tramo de evaluación del avance por ventanas (H34)
     daily: pd.DataFrame
     trades: list[Trade]
     events: list[Event]
@@ -232,6 +371,8 @@ class BacktestResult:
     origin: DataOrigin
     execution_convention: str = EXECUTION_CONVENTION
     warnings: list[str] = field(default_factory=list)
+    #: Resumen de los rebalanceos con β recalibrado; None con β fijo (H24).
+    rebalancing: RebalanceSummary | None = None
 
 
 def _fmt(x: float, decimals: int = 2) -> str:
@@ -240,12 +381,25 @@ def _fmt(x: float, decimals: int = 2) -> str:
 
 @dataclass
 class _Order:
-    kind: Literal["entrada", "salida", "reduccion"]
+    kind: Literal["entrada", "salida", "reduccion", "ajuste"]
     signal_idx: int
     side: Side | None = None  # entrada
     reason: ExitReason | None = None  # salida
     q_y: float = 0.0  # reducción: cantidades objetivo
     q_x: float = 0.0
+    tramo: int | None = None  # ajuste: tramo nuevo
+    beta: float = math.nan  # ajuste: β del tramo nuevo
+
+
+@dataclass(frozen=True)
+class _RecalRows:
+    """Columnas de ``RecalibrationInput.frame`` como listas (el motor lee la fila i o anteriores)."""
+
+    beta: list[float]
+    half_life: list[float | None]
+    valid: list[bool]
+    tramo: list[int]
+    b_hat: list[float | None]
 
 
 def _validate_input(
@@ -260,6 +414,13 @@ def _validate_input(
     if len(prices) == 0:
         raise DataError(
             "El segmento no tiene observaciones: no hay nada que simular.", code="SEGMENTO_VACIO"
+        )
+    if inp.close_at_end and len(prices) < CLOSE_AT_END_MIN_OBS:
+        raise ConfigError(
+            f"El cierre al final del tramo necesita al menos {CLOSE_AT_END_MIN_OBS} observaciones "
+            "(la última entrada se decide en n−4 y la salida se decide en n−2 y se ejecuta en "
+            f"n−1); hay {len(prices)}.",
+            code="ENTRADA_BACKTEST_INVALIDA",
         )
     if not isinstance(prices.index, pd.DatetimeIndex):
         raise ConfigError(
@@ -293,6 +454,66 @@ def _validate_input(
     return prices.index, py.tolist(), px.tolist(), inp.z.to_numpy(dtype=float).tolist()
 
 
+def _recalibration_error(message: str) -> ConfigError:
+    return ConfigError(
+        f"La tabla de la recalibración de β del backtest no es válida: {message}",
+        code="ENTRADA_BACKTEST_INVALIDA",
+    )
+
+
+def _validate_recalibration(inp: BacktestInput) -> _RecalRows | None:
+    """Comprueba el contrato de ``RecalibrationInput.frame`` y lo pasa a listas."""
+    rec = inp.recalibration
+    if rec is None:
+        return None
+    frame = rec.frame
+    if not isinstance(frame, pd.DataFrame):
+        raise _recalibration_error("debe ser una tabla (DataFrame).")
+    missing = [c for c in RECALIBRATION_COLUMNS if c not in frame.columns]
+    if missing:
+        raise _recalibration_error(
+            "faltan las columnas " + ", ".join(f"«{c}»" for c in missing) + "."
+        )
+    if not frame.index.equals(inp.prices.index):
+        raise _recalibration_error(
+            "debe tener exactamente las mismas fechas que los precios del segmento."
+        )
+    try:
+        beta = frame["beta"].to_numpy(dtype=float)
+        half_life = frame["half_life"].to_numpy(dtype=float)
+        tramo = frame["tramo"].to_numpy(dtype=float)
+        b_hat = (
+            frame["b_hat"].to_numpy(dtype=float)
+            if "b_hat" in frame.columns
+            else np.full(len(frame), np.nan)
+        )
+    except (TypeError, ValueError) as exc:
+        raise _recalibration_error(
+            "«beta», «half_life», «tramo» y «b_hat» deben ser numéricas."
+        ) from exc
+    valid_col = frame["valid"]
+    if valid_col.dtype != bool and not valid_col.isin([True, False]).all():
+        raise _recalibration_error("«valid» debe ser verdadero o falso en cada fecha.")
+    valid = valid_col.astype(bool).to_numpy()
+    if not (np.isfinite(tramo).all() and (tramo == np.round(tramo)).all()):
+        raise _recalibration_error("«tramo» debe ser un número entero en cada fecha.")
+    if (np.diff(tramo) < 0).any():
+        raise _recalibration_error("«tramo» no puede disminuir con el tiempo.")
+    bad = valid & ~np.isfinite(beta)
+    if bad.any():
+        first = inp.prices.index[int(np.argmax(bad))].date().isoformat()
+        raise _recalibration_error(
+            f"un tramo válido necesita un β finito (primera fecha afectada: {first})."
+        )
+    return _RecalRows(
+        beta=beta.tolist(),
+        half_life=[float(h) if math.isfinite(h) else None for h in half_life],
+        valid=[bool(v) for v in valid],
+        tramo=[int(t) for t in tramo],
+        b_hat=[float(b) if math.isfinite(b) else None for b in b_hat],
+    )
+
+
 class _Simulator:
     """Estado mutable de una simulación. Cada paso usa solo datos hasta el cierre actual."""
 
@@ -301,9 +522,12 @@ class _Simulator:
         self.p = params
         self.c = costs
         self.index, self.py, self.px, self.z = _validate_input(inp)
+        self.recal = _validate_recalibration(inp)
         self.n = len(self.py)
         self.max_bars = params.max_holding_bars(inp.half_life)
         self.capital0 = params.initial_capital
+        # Palabra de los textos: un tramo del avance no es un segmento de la división (H34).
+        self.unit = "segmento" if inp.segment is not None else "tramo"
 
         self.equity = params.initial_capital
         self.q_y = 0.0
@@ -316,6 +540,12 @@ class _Simulator:
         self.cooldown_until = -1  # primer cierre en que se puede volver a evaluar una entrada
         self.rearm_blocked: set[Side] = set()
         self.last_blocked: tuple[str, Side] | None = None
+        # Operación abierta: tiempo máximo y tramo/β con que está cubierta la pierna x.
+        self.trade_max_bars = self.max_bars
+        self.hedge_tramo: int | None = None
+        self.hedge_beta = inp.beta
+        self.recal_failure: str | None = None  # ajuste no ejecutable → salida «recalibracion»
+        self.rebalances: dict[int, TradeRebalance] = {}  # por trade_id (solo con recalibración)
 
         self.trades: list[Trade] = []
         self.events: list[Event] = []
@@ -330,7 +560,30 @@ class _Simulator:
         columns = {col: self.rows[col] for col in DAILY_COLUMNS if col != "date"}
         columns["trade_id"] = pd.Series(self.rows["trade_id"], dtype=object)
         daily = pd.DataFrame({"date": self.index.to_numpy(), **columns}, columns=DAILY_COLUMNS)
+        if self.recal is not None:
+            tramo = self.recal.tramo
+            daily["beta"] = self.recal.beta
+            daily["tramo"] = tramo
+            daily["z_tramo"] = [
+                self.z[i] if i > 0 and tramo[i] != tramo[i - 1] else math.nan for i in range(self.n)
+            ]
         return daily, self.trades, self.events
+
+    def rebalance_summary(self) -> RebalanceSummary | None:
+        """Resumen de los rebalanceos (None con β fijo)."""
+        if self.recal is None:
+            return None
+        by_trade = [self.rebalances[t.trade_id] for t in self.trades]
+        commission = sum(r.commission for r in by_trade)
+        slippage = sum(r.slippage for r in by_trade)
+        return RebalanceSummary(
+            n_rebalances=sum(r.n_rebalances for r in by_trade),
+            rebalance_commission=commission,
+            rebalance_slippage=slippage,
+            rebalance_costs=commission + slippage,
+            by_trade=by_trade,
+            segments=list(self.inp.recalibration.segments) if self.inp.recalibration else [],
+        )
 
     def _step(self, i: int) -> None:
         notes: list[str] = []
@@ -401,6 +654,8 @@ class _Simulator:
             return self._execute_entry(i, order, equity_prev, notes)
         if order.kind == "salida":
             return self._execute_exit(i, order, notes)
+        if order.kind == "ajuste":
+            return self._execute_rebalance(i, order, equity_prev, notes)
         return self._execute_reduction(i, order, notes)
 
     def _execute_entry(
@@ -410,8 +665,10 @@ class _Simulator:
         assert side is not None
         label = SIDE_LABELS[side]
         # Nocional decidido con el capital del cierre de la señal; cantidades al precio de ejecución.
+        # Con β recalibrado, el β vigente en la señal (fila signal_idx).
+        beta = self._beta_at(order.signal_idx)
         sizing = size_position(
-            side, self.inp.beta, self.inp.spread_type, self.py[i], self.px[i], equity_prev, self.p
+            side, beta, self.inp.spread_type, self.py[i], self.px[i], equity_prev, self.p
         )
         if not sizing.executable:
             self._event(
@@ -439,6 +696,21 @@ class _Simulator:
         self.trade = trade
         self.entry_idx = i
         self.state = STATE_FOR_SIDE[side]
+        self.hedge_beta = beta
+        self.recal_failure = None
+        if self.recal is not None:
+            # Tiempo máximo con la vida media del tramo de la señal de entrada.
+            self.trade_max_bars = self.p.max_holding_bars(self.recal.half_life[order.signal_idx])
+            self.hedge_tramo = self.recal.tramo[order.signal_idx]
+            self.rebalances[trade.trade_id] = TradeRebalance(
+                trade_id=trade.trade_id,
+                n_rebalances=0,
+                commission=0.0,
+                slippage=0.0,
+                costs=0.0,
+                entry_tramo=self.hedge_tramo,
+                max_holding_bars=self.trade_max_bars,
+            )
         costs = self._trade_legs(i, sizing.q_y, sizing.q_x, trade)
         self.q_y, self.q_x = sizing.q_y, sizing.q_x
         if sizing.reduced:
@@ -463,6 +735,8 @@ class _Simulator:
         self.q_y = self.q_x = 0.0
         self.realized += trade.net_pnl
         self.trade = None
+        self.hedge_tramo = None
+        self.recal_failure = None
         if reason in STOP_REASONS and self.p.cooldown_bars > 0:
             self.state = PositionState.COOLDOWN
             self.cooldown_until = i + self.p.cooldown_bars
@@ -480,6 +754,81 @@ class _Simulator:
         self.q_y, self.q_x = order.q_y, order.q_x
         notes.append(f"Reducción por apalancamiento ejecutada (operación {trade.trade_id})")
         return costs
+
+    def _execute_rebalance(
+        self, i: int, order: _Order, equity_prev: float, notes: list[str]
+    ) -> tuple[float, float]:
+        """Ajuste de la pierna x al β del tramo nuevo (C.3): se mantiene q_y, con costes C1."""
+        trade = self.trade
+        assert trade is not None and order.tramo is not None
+        p = self.p
+        k, beta_k = order.tramo, order.beta
+        price_y, price_x = self.py[i], self.px[i]
+        if self.inp.spread_type == SpreadType.LOG:
+            target_x = -beta_k * self.q_y * price_y / price_x
+        else:
+            target_x = -beta_k * self.q_y
+        new_q_y, new_q_x = self.q_y, target_x
+        gross = abs(new_q_y * price_y) + abs(new_q_x * price_x)
+        cap = p.max_leverage * equity_prev
+        factor = 1.0
+        if gross > cap:
+            # El objetivo supera el apalancamiento máximo: las dos piernas en la misma orden.
+            factor = cap / gross if cap > 0 else 0.0
+            new_q_y, new_q_x = new_q_y * factor, new_q_x * factor
+        if p.integer_units:
+            new_q_y, new_q_x = float(math.trunc(new_q_y)), float(math.trunc(new_q_x))
+        if new_q_y == 0 or new_q_x == 0:
+            why = (
+                "al redondear a unidades enteras (hacia cero) una de las piernas queda en 0 "
+                "unidades"
+            )
+            self.recal_failure = f"el ajuste a la recalibración {k} no es ejecutable: {why}"
+            self._event(
+                i,
+                "rebalanceo_no_ejecutable",
+                f"Operación {trade.trade_id}: el ajuste de la pierna x a la recalibración {k} "
+                f"(β {_fmt(self.hedge_beta, 4)} → {_fmt(beta_k, 4)}) no se ejecutó: {why}. Se "
+                "cierra la posición al cierre siguiente.",
+                {"trade_id": trade.trade_id, "tramo": k, "beta_nuevo": beta_k},
+            )
+            notes.append(f"Rebalanceo de β no ejecutable (operación {trade.trade_id})")
+            return 0.0, 0.0
+        dq_y, dq_x = new_q_y - self.q_y, new_q_x - self.q_x
+        commission, slippage = self._trade_legs(i, dq_y, dq_x, trade)
+        beta_prev = self.hedge_beta
+        self.q_y, self.q_x = new_q_y, new_q_x
+        self.hedge_tramo, self.hedge_beta = k, beta_k
+        record = self.rebalances[trade.trade_id]
+        record.n_rebalances += 1
+        record.commission += commission
+        record.slippage += slippage
+        record.costs = record.commission + record.slippage
+        details = {
+            "trade_id": trade.trade_id,
+            "tramo": k,
+            "beta_anterior": beta_prev,
+            "beta_nuevo": beta_k,
+            "delta_q_x": dq_x,
+            "delta_q_y": dq_y,
+            "comision": commission,
+            "slippage": slippage,
+        }
+        message = (
+            f"Operación {trade.trade_id}: recalibración {k}, β {_fmt(beta_prev, 4)} → "
+            f"{_fmt(beta_k, 4)}. La pierna x pasa de {_fmt(self.q_x - dq_x, 4)} a "
+            f"{_fmt(self.q_x, 4)} unidades (comisión {_fmt(commission)}, slippage "
+            f"{_fmt(slippage)})."
+        )
+        if factor < 1.0:
+            details["factor_apalancamiento"] = factor
+            message += (
+                f" El objetivo superaba el apalancamiento máximo ({_fmt(p.max_leverage)}×): "
+                f"las dos piernas se reducen un {_fmt((1 - factor) * 100, 1)} % en la misma orden."
+            )
+        self._event(i, "rebalanceo_beta", message, details)
+        notes.append(f"Rebalanceo de β ejecutado: recalibración {k} (operación {trade.trade_id})")
+        return commission, slippage
 
     def _trade_legs(self, i: int, dq_y: float, dq_x: float, trade: Trade) -> tuple[float, float]:
         """Costes de transacción de operar |Δq| en cada pierna al cierre i (atribuidos a ``trade``)."""
@@ -519,6 +868,8 @@ class _Simulator:
                 notes.append(f"Rearme liberado: {SIDE_LABELS[side]}")
         if self.state == PositionState.COOLDOWN and i >= self.cooldown_until:
             self.state = PositionState.FLAT
+        if self.recal is not None and i > 0 and self.recal.tramo[i] != self.recal.tramo[i - 1]:
+            notes.append(self._new_tramo_note(i))
         if i == self.n - 1:
             # En el último cierre no se crean órdenes, pero un capital agotado se registra.
             if self.trade is not None and self.equity <= 0:
@@ -526,7 +877,7 @@ class _Simulator:
                     i,
                     "capital_agotado",
                     f"Operación {self.trade.trade_id}: el capital del par llegó a "
-                    f"{_fmt(self.equity)} en el último cierre del segmento con la posición "
+                    f"{_fmt(self.equity)} en el último cierre del {self.unit} con la posición "
                     "abierta; ya no queda un cierre siguiente para ejecutar la salida forzada.",
                     {"capital": self.equity},
                 )
@@ -544,7 +895,7 @@ class _Simulator:
         assert trade is not None
         p = self.p
         active = active_exit_conditions(
-            trade.side, z, trade.net_pnl, i - self.entry_idx, self.max_bars, p
+            trade.side, z, trade.net_pnl, i - self.entry_idx, self.trade_max_bars, p
         )
         if self.equity <= 0:
             active = [ExitReason.FORCED, *active]
@@ -555,7 +906,24 @@ class _Simulator:
                 "abierta; se fuerza la salida al cierre siguiente y no se abrirán nuevas posiciones.",
                 {"capital": self.equity},
             )
-        elif not active and leverage > p.max_leverage * (1 + LEVERAGE_TOLERANCE):
+        recal_detail: str | None = None
+        rebalance: _Order | None = None
+        if self.recal is not None:
+            recal_detail, rebalance = self._recalibration_check(i, trade)
+            if recal_detail is not None:
+                active.append(ExitReason.RECALIBRATION)
+        if self.inp.close_at_end and i == self.n - 2:
+            active.append(ExitReason.END_OF_WINDOW)
+        active = by_priority(active)
+        if not active and rebalance is not None:
+            # Tramo nuevo válido y ninguna salida activa: ajuste de la pierna x (un solo hueco).
+            self.pending = rebalance
+            notes.append(
+                f"Ajuste de la pierna x a la recalibración {rebalance.tramo} pendiente (β de la "
+                f"posición: {_fmt(self.hedge_beta, 4)})"
+            )
+            return
+        if not active and leverage > p.max_leverage * (1 + LEVERAGE_TOLERANCE):
             factor = p.max_leverage * self.equity / gross_exposure
             new_q_y, new_q_x = self.q_y * factor, self.q_x * factor
             if p.integer_units:
@@ -599,6 +967,31 @@ class _Simulator:
         if len(active) > 1:
             note += f" (condiciones activas: {', '.join(EXIT_REASON_LABELS[r] for r in active)})"
         notes.append(note)
+        if recal_detail is not None:
+            k = self.recal.tramo[i] if self.recal is not None else None
+            self._event(
+                i,
+                "salida_recalibracion",
+                f"Operación {trade.trade_id}: {recal_detail}; se cierra la posición al cierre "
+                f"siguiente{self._priority_text(reason, ExitReason.RECALIBRATION)}.",
+                {"trade_id": trade.trade_id, "tramo": k, "motivo": recal_detail},
+            )
+        if ExitReason.END_OF_WINDOW in active:
+            self._event(
+                i,
+                "fin_de_ventana",
+                f"Operación {trade.trade_id}: fin de la ventana; la posición se cierra en el último "
+                f"cierre del {self.unit}, sin dejar resultados no realizados"
+                f"{self._priority_text(reason, ExitReason.END_OF_WINDOW)}.",
+                {"trade_id": trade.trade_id},
+            )
+
+    @staticmethod
+    def _priority_text(applied: ExitReason, own: ExitReason) -> str:
+        """Coletilla cuando la salida aplicada es otra condición de mayor prioridad."""
+        if applied == own:
+            return ""
+        return f" (se aplica «{EXIT_REASON_LABELS[applied]}», de mayor prioridad)"
 
     def _decide_entry(self, i: int, z: float, notes: list[str]) -> None:
         side = entry_signal(z, self.p)
@@ -618,6 +1011,60 @@ class _Simulator:
         notes.append(
             f"Señal de entrada: {SIDE_LABELS[side]} (z = {_fmt(z)}); se ejecuta al cierre siguiente"
         )
+
+    def _recalibration_check(self, i: int, trade: Trade) -> tuple[str | None, _Order | None]:
+        """Con posición abierta y β recalibrado: (detalle de la salida «recalibracion» o None,
+        orden de ajuste o None). Solo lee la fila i."""
+        rec = self.recal
+        assert rec is not None
+        k = rec.tramo[i]
+        if not rec.valid[i]:
+            return self._no_reversion_detail(i), None
+        if self.recal_failure is not None:
+            return self.recal_failure, None
+        if k == self.hedge_tramo:
+            return None, None
+        beta_k = rec.beta[i]
+        if beta_k == 0:
+            return (
+                f"con el β de la recalibración {k} (β = 0) la pierna x quedaría en 0 unidades",
+                None,
+            )
+        if not self.p.allow_short and requires_short(trade.side, beta_k):
+            return (
+                f"el β de la recalibración {k} ({_fmt(beta_k, 4)}) cambia el signo de la "
+                f"cobertura y exigiría vender en corto {self.inp.leg_x.symbol}, con las ventas en "
+                "corto desactivadas",
+                None,
+            )
+        return None, _Order("ajuste", i, tramo=k, beta=beta_k)
+
+    def _b_hat_text(self, i: int) -> str:
+        assert self.recal is not None
+        b_hat = self.recal.b_hat[i]
+        return f"b̂ = {_fmt(b_hat, 4)}" if b_hat is not None else "b̂ no estimable"
+
+    def _no_reversion_detail(self, i: int) -> str:
+        """Detalle de la salida «recalibracion» por un tramo no válido (C.3)."""
+        assert self.recal is not None
+        k = self.recal.tramo[i]
+        return f"sin reversión estimable en la recalibración {k} ({self._b_hat_text(i)})"
+
+    def _new_tramo_note(self, i: int) -> str:
+        rec = self.recal
+        assert rec is not None
+        if rec.valid[i]:
+            return f"Recalibración {rec.tramo[i]}: β = {_fmt(rec.beta[i], 4)}"
+        return (
+            f"Recalibración {rec.tramo[i]} no válida: sin reversión estimable "
+            f"({self._b_hat_text(i)}); sin entradas en este tramo"
+        )
+
+    def _beta_at(self, i: int) -> float:
+        """β vigente en la fila i: el del tramo con recalibración, el fijo sin ella."""
+        if self.recal is None:
+            return self.inp.beta
+        return self.recal.beta[i]
 
     def _entry_block(self, i: int, side: Side, z: float) -> tuple[str, str, str] | None:
         """(tipo de evento, mensaje, nota corta) si la señal de entrada no puede generar orden."""
@@ -646,8 +1093,16 @@ class _Simulator:
                 "de entrar otra vez por el mismo lado.",
                 "Señal bloqueada por rearme",
             )
-        if not p.allow_short and requires_short(side, self.inp.beta):
-            short_y, short_x = short_legs(side, self.inp.beta)
+        if self.recal is not None and not self.recal.valid[i]:
+            return (
+                "senal_ignorada_recalibracion",
+                f"Señal de {label} (z = {_fmt(z)}) ignorada: {self._no_reversion_detail(i)}; no se "
+                "abren posiciones mientras el tramo no sea válido.",
+                "Señal ignorada: tramo de la recalibración no válido",
+            )
+        beta = self._beta_at(i)
+        if not p.allow_short and requires_short(side, beta):
+            short_y, short_x = short_legs(side, beta)
             legs = [
                 leg.symbol
                 for leg, short in ((self.inp.leg_y, short_y), (self.inp.leg_x, short_x))
@@ -658,6 +1113,14 @@ class _Simulator:
                 f"Señal de {label} (z = {_fmt(z)}) no ejecutable: habría que vender en corto "
                 f"{' y '.join(legs)} y las ventas en corto están desactivadas. {PAIRS_NEED_BOTH_LEGS}",
                 "Señal no ejecutable (sin ventas en corto)",
+            )
+        if self.inp.close_at_end and i >= self.n - 3:
+            return (
+                "entrada_omitida_fin_de_ventana",
+                f"Señal de {label} (z = {_fmt(z)}) omitida: quedan menos de tres cierres hasta el "
+                f"final del {self.unit}; la operación duraría como mucho una barra y solo pagaría "
+                "los costes de ida y vuelta.",
+                "Entrada omitida: fin de ventana",
             )
         return None
 
@@ -696,6 +1159,7 @@ def _result_warnings(
         )
     if inp.origin == DataOrigin.SYNTHETIC:
         warnings.append("Datos SINTÉTICOS: no son precios históricos.")
+    unit = "segmento" if inp.segment is not None else "tramo"
     limit = params.stop_loss_pct * params.initial_capital
     for t in trades:
         if t.exit_reason == ExitReason.STOP_MONEY and t.net_pnl < -limit:
@@ -706,7 +1170,7 @@ def _result_warnings(
             )
         if t.open_at_end:
             warnings.append(
-                f"La operación {t.trade_id} quedó abierta al final del segmento: su resultado figura "
+                f"La operación {t.trade_id} quedó abierta al final del {unit}: su resultado figura "
                 "como no realizado (no se fuerza el cierre)."
             )
     n_not_exec = sum(e.kind == "senal_no_ejecutable" for e in events)
@@ -714,7 +1178,11 @@ def _result_warnings(
         warnings.append(f"Se registraron {n_not_exec} señales no ejecutables (ver eventos).")
     exhausted = bool((daily["equity"] <= 0).any()) if len(daily) else False
     if exhausted or any(e.kind == "capital_agotado" for e in events):
-        warnings.append(CAPITAL_EXHAUSTED_WARNING)
+        warnings.append(
+            CAPITAL_EXHAUSTED_WARNING
+            if inp.segment is not None
+            else CAPITAL_EXHAUSTED_WARNING_TRAMO
+        )
     crypto_shorts = _crypto_short_symbols(inp, trades)
     if crypto_shorts:
         warnings.append(CRYPTO_SHORT_WARNING.format(symbols=", ".join(crypto_shorts)))
@@ -743,4 +1211,5 @@ def run_backtest(inp: BacktestInput, params: StrategyParams, costs: CostParams) 
         calendar=inp.calendar,
         origin=inp.origin,
         warnings=_result_warnings(inp, params, trades, events, daily),
+        rebalancing=sim.rebalance_summary(),
     )

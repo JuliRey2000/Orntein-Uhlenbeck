@@ -119,12 +119,24 @@ def test_select_exit_priority(active, expected):
 
 
 def test_priority_constants():
-    assert EXIT_PRIORITY[1:] == (
+    # Fase 4 (H15, H18): «recalibracion» y «fin_de_ventana» entre los stops y el tiempo máximo;
+    # las cuatro razones de la especificación conservan su orden relativo.
+    assert EXIT_PRIORITY == (
+        ExitReason.FORCED,
+        ExitReason.STOP_MONEY,
+        ExitReason.STOP_Z,
+        ExitReason.RECALIBRATION,
+        ExitReason.END_OF_WINDOW,
+        ExitReason.MAX_TIME,
+        ExitReason.NORMAL,
+    )
+    spec_reasons = (
         ExitReason.STOP_MONEY,
         ExitReason.STOP_Z,
         ExitReason.MAX_TIME,
         ExitReason.NORMAL,
     )
+    assert tuple(r for r in EXIT_PRIORITY if r in spec_reasons) == spec_reasons
     assert STOP_REASONS == {ExitReason.STOP_MONEY, ExitReason.STOP_Z}
     assert REARM_REASONS == {ExitReason.STOP_MONEY, ExitReason.STOP_Z, ExitReason.MAX_TIME}
     assert set(EXIT_REASON_LABELS) == set(ExitReason)

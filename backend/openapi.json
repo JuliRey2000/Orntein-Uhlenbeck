@@ -5654,7 +5654,9 @@
           "stop_z",
           "tiempo_maximo",
           "salida_normal",
-          "salida_forzada"
+          "salida_forzada",
+          "recalibracion",
+          "fin_de_ventana"
         ],
         "title": "ExitReason",
         "description": "Condición de salida. Prioridad: stop monetario > stop z > tiempo máximo > salida normal («salida_forzada»: capital agotado o reducción imposible)."

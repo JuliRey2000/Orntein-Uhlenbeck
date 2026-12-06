@@ -86,6 +86,8 @@ const COLOR_MOTIVO: Record<ExitReason, string> = {
   tiempo_maximo: COLORES_SERIES[6],
   salida_normal: COLORES.ganancia,
   salida_forzada: COLORES.texto,
+  recalibracion: COLORES_SERIES[4],
+  fin_de_ventana: COLORES.textoSecundario,
 };
 
 /** z del segmento con los umbrales y las señales de entrada y salida de cada operación. */

@@ -205,6 +205,8 @@ export const ETIQUETAS_MOTIVO_SALIDA: Record<ExitReason, string> = {
   tiempo_maximo: 'Tiempo máximo',
   salida_normal: 'Salida normal (|z| ≤ salida)',
   salida_forzada: 'Salida forzada (capital agotado o reducción imposible)',
+  recalibracion: 'Recalibración de β',
+  fin_de_ventana: 'Fin de ventana',
 };
 
 export const ETIQUETAS_DIRECCION: Record<Direction, string> = {

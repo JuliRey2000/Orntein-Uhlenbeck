@@ -9,7 +9,9 @@ Reglas (convención de ejecución en ``mrlab.backtest.engine``):
 - Stop monetario: PnL neto acumulado de la operación abierta ≤ −stop_loss_pct ×
   capital inicial del par.
 - Tiempo máximo: observaciones mantenidas desde la ejecución de la entrada ≥ máximo.
-- Prioridad si coinciden: stop monetario > stop z > tiempo máximo > salida normal.
+- Prioridad si coinciden: stop monetario > stop z > tiempo máximo > salida normal
+  (con las salidas del motor: salida forzada > stop monetario > stop z >
+  recalibración > fin de ventana > tiempo máximo > salida normal).
   Se registran TODAS las condiciones activas y la aplicada.
 - No hay entradas con posición abierta, en CERRANDO, ni durante ENFRIAMIENTO.
 - Rearme (si ``rearm``): tras salir por stop (z o monetario) o tiempo máximo de
@@ -26,6 +28,16 @@ Además de las cuatro razones de la especificación existe ``FORCED`` (salida
 forzada), que solo decide el motor: capital agotado con posición abierta, o una
 reducción por apalancamiento que dejaría una pierna en 0 unidades enteras. Tiene
 la máxima prioridad y no activa enfriamiento ni rearme.
+
+Fase 4: dos razones más que también decide solo el motor (``mrlab.backtest.engine``):
+- ``RECALIBRATION`` («recalibracion», H18 y H32): con β recalibrado, el tramo nuevo no
+  es válido (0 < b̂ < 1 no se cumple) o el ajuste de la pierna x no es ejecutable
+  (cambio de signo de β sin ventas en corto, o 0 unidades enteras).
+- ``END_OF_WINDOW`` («fin_de_ventana», H15): con ``close_at_end``, la posición abierta en
+  el penúltimo cierre del tramo se cierra en el último.
+Las dos quedan por debajo de los stops y por encima del tiempo máximo y de la salida
+normal, y ninguna activa enfriamiento ni rearme (están fuera de ``STOP_REASONS`` y de
+``REARM_REASONS``).
 
 Funciones puras usadas por el motor; no conocen el estado (eso lo hace el motor).
 """
@@ -59,12 +71,16 @@ class ExitReason(StrEnum):
     FORCED = (
         "salida_forzada"  # solo la decide el motor (capital agotado, apalancamiento no reducible)
     )
+    RECALIBRATION = "recalibracion"  # solo la decide el motor (β recalibrado: tramo no válido)
+    END_OF_WINDOW = "fin_de_ventana"  # solo la decide el motor (cierre al final del tramo)
 
 
 EXIT_PRIORITY: tuple[ExitReason, ...] = (
     ExitReason.FORCED,
     ExitReason.STOP_MONEY,
     ExitReason.STOP_Z,
+    ExitReason.RECALIBRATION,
+    ExitReason.END_OF_WINDOW,
     ExitReason.MAX_TIME,
     ExitReason.NORMAL,
 )
@@ -80,6 +96,8 @@ EXIT_REASON_LABELS = {
     ExitReason.MAX_TIME: "Tiempo máximo",
     ExitReason.NORMAL: "Salida normal (reversión)",
     ExitReason.FORCED: "Salida forzada",
+    ExitReason.RECALIBRATION: "Recalibración de β",
+    ExitReason.END_OF_WINDOW: "Fin de ventana",
 }
 
 SIDE_LABELS = {
@@ -148,6 +166,11 @@ def select_exit(active: list[ExitReason]) -> ExitReason | None:
         if reason in active:
             return reason
     return None
+
+
+def by_priority(active: list[ExitReason]) -> list[ExitReason]:
+    """Las condiciones activas sin repetir, en el orden de ``EXIT_PRIORITY``."""
+    return [reason for reason in EXIT_PRIORITY if reason in active]
 
 
 def rearm_cleared(side: Side, z: float, params: StrategyParams) -> bool:

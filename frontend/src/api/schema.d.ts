@@ -2274,7 +2274,7 @@ export interface components {
          * @description Condición de salida. Prioridad: stop monetario > stop z > tiempo máximo > salida normal («salida_forzada»: capital agotado o reducción imposible).
          * @enum {string}
          */
-        ExitReason: "stop_monetario" | "stop_z" | "tiempo_maximo" | "salida_normal" | "salida_forzada";
+        ExitReason: "stop_monetario" | "stop_z" | "tiempo_maximo" | "salida_normal" | "salida_forzada" | "recalibracion" | "fin_de_ventana";
         /**
          * ExportRequest
          * @description Configuración a exportar y formato de los CSV.
