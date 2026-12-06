@@ -3,7 +3,15 @@
  * laboratorio, SIEMPRE sin la prueba (include_test = false). La prueba solo se ve dentro
  * de un estudio (sección «Estudio y prueba fuera de muestra»).
  */
-import { Aviso, Boton, Cargando, EstadoVacio, EtiquetaSintetico, MensajeError } from '@/components';
+import {
+  Aviso,
+  Boton,
+  Cargando,
+  ErrorReservado,
+  EstadoVacio,
+  EtiquetaSintetico,
+  MensajeError,
+} from '@/components';
 import {
   formatMoneda,
   formatMultiplicador,
@@ -21,8 +29,6 @@ import {
   useLab,
   useOperacion,
 } from '@/store';
-
-import { ErrorReservado } from './ErrorReservado';
 
 const n = (x: number) => formatNumber(x, { decimales: 2, minDecimales: 0 });
 

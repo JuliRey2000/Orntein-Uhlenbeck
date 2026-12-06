@@ -18,6 +18,7 @@ import {
 } from '@/components';
 import { ETIQUETAS_ORIGEN, etiquetaProveedor } from '@/lib/estados';
 import { formatEntero, formatRangoFechas } from '@/lib/format';
+import { useAccion, useInforme } from '@/lib/useAccion';
 import { selectParCompleto, useLab, useOperacion, useShallow } from '@/store';
 
 import {
@@ -33,7 +34,6 @@ import {
 } from './archivos';
 import { EnlacesInforme } from './EnlacesInforme';
 import { AYUDAS_EXPORTACION } from './textos';
-import { useAccion, useInforme } from './useAccion';
 
 /** Exportación del análisis actual: ZIP, informe HTML y run_config.json de la configuración fijada. */
 export function ExportarAnalisis() {

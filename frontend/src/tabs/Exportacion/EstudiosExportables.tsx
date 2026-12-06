@@ -11,12 +11,12 @@ import {
   TablaDatos,
 } from '@/components';
 import { formatFecha } from '@/lib/format';
+import { useAccion, useInforme } from '@/lib/useAccion';
 import { useLab, useOperacion, useShallow } from '@/store';
 
 import { formatTamano } from './archivos';
 import { EnlacesInforme } from './EnlacesInforme';
 import { AYUDAS_EXPORTACION } from './textos';
-import { useAccion, useInforme } from './useAccion';
 
 type Tipo = 'zip' | 'informe';
 

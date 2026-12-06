@@ -4,9 +4,18 @@
  */
 import type { Data } from 'plotly.js-dist-min';
 
-import type { CorrelationOut, SeriesMetaOut, SeriesQueryIn, SeriesRefIn } from '@/api/schema';
+import type { CorrelationOut } from '@/api/schema';
 import { formatEntero, formatNumber, formatRangoFechas } from '@/lib/format';
-import { COLORES, COLORES_SERIES, type CorteReservado } from '@/lib/plotly';
+import {
+  COLORES,
+  COLORES_SERIES,
+  ESCALA_DIVERGENTE,
+  trazaMapaCalorBase,
+  type CorteReservado,
+} from '@/lib/plotly';
+
+// Promovidas a la base (G82); se reexportan para no romper los imports de la pestaña.
+export { consultaDesdeMeta, consultaSerie } from '@/api/tipos';
 
 /** Máximo de series en el explorador: una por color de la paleta categórica (orden fijo). */
 export const MAX_SERIES = COLORES_SERIES.length;
@@ -26,37 +35,9 @@ export function colorSerie(i: number): string {
 
 /**
  * Escala divergente para correlaciones de −1 a +1: rojo (negativa) ↔ gris neutro (0) ↔
- * azul (positiva). Simétrica y sin color en el punto medio.
+ * azul (positiva). Es la escala común de G27 (`ESCALA_DIVERGENTE` de lib/plotly).
  */
-export const ESCALA_CORRELACION: [number, string][] = [
-  [0, '#a32627'],
-  [0.25, '#e98b8b'],
-  [0.5, '#efefef'],
-  [0.75, '#84b9f3'],
-  [1, '#1757ac'],
-];
-
-/** Consulta de una serie para la API a partir de una referencia del par o de la caché. */
-export function consultaSerie(ref: SeriesRefIn): SeriesQueryIn {
-  return {
-    provider: ref.provider,
-    symbol: ref.symbol,
-    snapshot_id: ref.snapshot_id ?? null,
-    start: ref.start ?? null,
-    end: ref.end ?? null,
-  };
-}
-
-/** Consulta de una serie a partir de sus metadatos (fijada a su instantánea). */
-export function consultaDesdeMeta(meta: SeriesMetaOut): SeriesQueryIn {
-  return {
-    provider: meta.asset.provider,
-    symbol: meta.asset.symbol,
-    snapshot_id: meta.snapshot_id ?? null,
-    start: meta.requested_start ?? meta.coverage_start ?? null,
-    end: meta.requested_end ?? meta.coverage_end ?? null,
-  };
-}
+export const ESCALA_CORRELACION: [number, string][] = ESCALA_DIVERGENTE;
 
 export type Metodo = 'pearson' | 'spearman';
 
@@ -75,23 +56,19 @@ export function trazaMapaCalor(r: CorrelationOut, metodo: Metodo): Data[] {
   const matriz = metodo === 'pearson' ? r.pearson : r.spearman;
   const texto = matriz.map((fila, i) => fila.map((v, j) => textoCelda(v, r.nobs[i]?.[j])));
   return [
-    {
-      type: 'heatmap',
+    trazaMapaCalorBase({
       z: matriz,
       x: r.symbols,
       y: r.symbols,
+      texto,
       zmin: -1,
       zmax: 1,
       zmid: 0,
-      colorscale: ESCALA_CORRELACION,
-      text: texto as unknown as string[],
-      texttemplate: '%{text}',
-      textfont: { size: 12 },
+      escala: ESCALA_CORRELACION,
       hovertemplate: `%{y} · %{x}<br>${NOMBRES_METODO[metodo]}: %{z:.2f}<extra></extra>`,
-      xgap: 2,
-      ygap: 2,
-      colorbar: { title: { text: 'ρ' }, thickness: 12, tickformat: '.1f' },
-    },
+      tituloBarra: 'ρ',
+      formatoBarra: '.1f',
+    }),
   ];
 }
 

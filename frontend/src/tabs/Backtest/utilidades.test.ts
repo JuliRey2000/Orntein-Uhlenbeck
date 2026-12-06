@@ -1,7 +1,11 @@
 import type { RunConfig } from '@/api';
 import { DEFECTOS_ANALISIS, DEFECTOS_COSTES, DEFECTOS_ESTRATEGIA } from '@/store';
 
+import { COLORES } from '@/lib/plotly';
+
+import { COLOR_MOTIVO } from './graficos';
 import {
+  ETIQUETAS_EVENTO,
   acumulada,
   cambiosParaEstudio,
   cambiosRespectoA,
@@ -13,6 +17,14 @@ import {
   textoMuestraInsuficiente,
   textoValor,
 } from './utilidades';
+
+// Motor del backend, si está disponible (en la imagen Docker del frontend no lo está).
+const fuentesMotor = import.meta.glob<string>('../../../../backend/src/mrlab/backtest/engine.py', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+});
+const motor = Object.values(fuentesMotor)[0];
 
 const efectiva = {
   analysis: DEFECTOS_ANALISIS,
@@ -55,6 +67,33 @@ describe('etiquetas y avisos', () => {
   it('eventos del motor en español', () => {
     expect(etiquetaEvento('senal_no_ejecutable')).toBe('Señal no ejecutable');
     expect(etiquetaEvento('nuevo_tipo')).toBe('nuevo tipo');
+  });
+
+  it('eventos de la fase 4: fin de ventana y recalibración de β', () => {
+    expect(etiquetaEvento('fin_de_ventana')).toBe('Cierre al final de la ventana');
+    expect(etiquetaEvento('entrada_omitida_fin_de_ventana')).toBe(
+      'Entrada omitida (fin de ventana cercano)',
+    );
+    expect(etiquetaEvento('rebalanceo_beta')).toBe('Rebalanceo por recalibración de β');
+    expect(etiquetaEvento('salida_recalibracion')).toBe('Salida por recalibración de β');
+    // En el avance por ventanas se habla de «ventana», nunca de «prueba».
+    expect(Object.values(ETIQUETAS_EVENTO).join(' ')).not.toMatch(/prueba/i);
+  });
+
+  it('cada motivo de salida tiene su color, distinto del de la línea de salida', () => {
+    const colores = Object.values(COLOR_MOTIVO);
+    expect(new Set(colores).size).toBe(colores.length);
+    expect(colores).not.toContain(COLORES.umbralSalida);
+    expect(COLOR_MOTIVO.fin_de_ventana).not.toBe(COLORES.textoSecundario);
+  });
+
+  it.runIf(motor !== undefined)('cada tipo de evento del motor tiene etiqueta en español', () => {
+    const tipos = new Set<string>();
+    for (const m of motor!.matchAll(/self\._event\(\s*\w+,\s*"([a-z_]+)"/g)) tipos.add(m[1]!);
+    // Señales bloqueadas: `_entry_block` devuelve (tipo, mensaje, nota).
+    for (const m of motor!.matchAll(/return \(\s*"([a-z_]+)",/g)) tipos.add(m[1]!);
+    expect(tipos.size).toBeGreaterThanOrEqual(12);
+    expect([...tipos].filter((k) => !(k in ETIQUETAS_EVENTO))).toEqual([]);
   });
 
   it('muestra insuficiente por debajo de 10 operaciones', () => {

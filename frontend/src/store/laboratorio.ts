@@ -27,6 +27,19 @@
  *   razones que dependen de la simulación sí pueden cambiar).
  * - Un resultado que llega después de un cambio que lo invalida se descarta.
  *
+ * Procedencia (fase 4, decisiones H9, H28 y H33; diseño D.3 y D.4):
+ * - La familia del ranking (`config.analysis.fdr_family`) y la división congelada
+ *   (`divisionCongelada`, la común del ranking) dependen de los datos del par: se borran al
+ *   cambiarlo. Cambiar otro campo del análisis quita la familia (el par vuelve a m = 2) y lo
+ *   avisa en `avisoAnalisis`; cambiar `analysis.split` quita la división congelada.
+ * - `registroSeleccion` (`selection_record`) es propio del par: se conserva al cambiar el
+ *   análisis y se borra al pasar a otro par (otros activos A y B).
+ * - `registroUmbrales` (`threshold_tuning`) sigue a los umbrales, no al par: cambiar de par lo
+ *   conserva; editarlos a mano lo marca `edited_after = true`; solo lo borran
+ *   `restaurarUmbrales()`, restablecer la estrategia, otra aplicación de la rejilla (lo
+ *   sustituye) y `aplicarRunConfig` (toma el de la configuración cargada o ninguno).
+ * - Los cuatro viajan en `construirRunConfig`; `include_test` es siempre false.
+ *
  * Estado de la API (decisión G99): GET /api/health no se consulta solo al cargar. Si
  * cualquier petición falla por falta de conexión (API_NO_DISPONIBLE), `operaciones.salud`
  * pasa a error («API no disponible» en la cabecera); si después cualquier petición va bien,
@@ -38,11 +51,21 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 
 import { api as apiPorDefecto, type ApiLab, type ClaveSerie } from '@/api';
 import { ApiError, CODIGOS_CLIENTE, aApiError } from '@/api/errores';
-import type { RunConfigIn, SeriesMetaOut, SeriesRefIn, SymbolErrorOut } from '@/api/schema';
+import type {
+  AnalysisConfigIn,
+  RunConfigIn,
+  SeriesMetaOut,
+  SeriesRefIn,
+  StrategyParamsIn,
+  SymbolErrorOut,
+  ThresholdTuningRecord,
+} from '@/api/schema';
 import { refDesdeMeta } from '@/api/tipos';
 import { enumerar } from '@/lib/format';
 
+import { mismosUmbrales, umbralesDe } from './defectos';
 import { comprobada, FORMA } from './forma';
+import { clavePar } from './selectores';
 import type {
   ConfigEdicion,
   EstadoLab,
@@ -50,8 +73,19 @@ import type {
   LabState,
   Operacion,
   ParElegido,
+  SeccionConfig,
   SeriesCargadas,
 } from './tipos';
+
+/**
+ * Aviso al quitar la familia del ranking por un cambio del análisis (H9): con otra
+ * configuración los p-values del par ya no son los del ranking.
+ */
+export const AVISO_FAMILIA_QUITADA = 'El análisis cambió: el par vuelve a m = 2 (familia propia).';
+
+/** Aviso al quitar la división congelada (la común del ranking) por cambiar `analysis.split`. */
+export const AVISO_DIVISION_QUITADA =
+  'La división cambió: ya no se usan las fechas de corte de la configuración cargada (la división común del ranking), sino la nueva división del análisis.';
 
 const CLAVES: ClaveSerie[] = ['a', 'b', 'execA', 'execB'];
 
@@ -185,6 +219,10 @@ export function estadoInicial(): EstadoLab {
     analisisDesactualizado: false,
     configFijada: null,
     backtest: null,
+    divisionCongelada: null,
+    registroSeleccion: null,
+    registroUmbrales: null,
+    avisoAnalisis: null,
     estudios: [],
     estudioActivo: null,
     pruebaEstudio: null,
@@ -193,7 +231,11 @@ export function estadoInicial(): EstadoLab {
   };
 }
 
-/** Resultados que dejan de valer al cambiar el par. */
+/**
+ * Resultados que dejan de valer al cambiar el par, con la división congelada y el aviso del
+ * análisis (dependen de los datos del par). La familia del ranking y `selection_record` los
+ * trata `cambiarPar`; `threshold_tuning` sigue a los umbrales y no se toca (H33).
+ */
 function sinResultadosDelPar(): Partial<EstadoLab> {
   return {
     validacion: null,
@@ -203,7 +245,29 @@ function sinResultadosDelPar(): Partial<EstadoLab> {
     backtest: null,
     estudioActivo: null,
     pruebaEstudio: null,
+    divisionCongelada: null,
+    avisoAnalisis: null,
   };
+}
+
+/** El análisis sin la familia del ranking (vuelve a m = 2). */
+function sinFamilia(analysis: AnalysisConfigIn): AnalysisConfigIn {
+  const { fdr_family: _familia, ...resto } = analysis;
+  return resto;
+}
+
+/**
+ * `threshold_tuning` tras cambiar la estrategia (H33): unos umbrales distintos de los
+ * aplicados lo marcan `edited_after = true` (regla conservadora: se editaron viendo la
+ * rejilla). Una vez marcado, sigue marcado.
+ */
+function trasEditarUmbrales(
+  registro: ThresholdTuningRecord | null,
+  estrategia: StrategyParamsIn,
+): ThresholdTuningRecord | null {
+  if (!registro || registro.edited_after === true) return registro;
+  if (mismosUmbrales(umbralesDe(estrategia), registro.applied)) return registro;
+  return { ...registro, edited_after: true };
 }
 
 function igual(a: unknown, b: unknown): boolean {
@@ -220,11 +284,17 @@ function aplicarCambios<T extends object>(actual: T, cambios: Partial<T>): T {
   return r as T;
 }
 
+/** Lo que necesita `construirRunConfig`: el par, la configuración y su procedencia. */
+export type EstadoRunConfig = Pick<EstadoLab, 'par' | 'config'> &
+  Partial<Pick<EstadoLab, 'divisionCongelada' | 'registroSeleccion' | 'registroUmbrales'>>;
+
 /**
- * Construye el RunConfig a enviar con el par y la configuración en edición.
+ * Construye el RunConfig a enviar con el par, la configuración en edición (con
+ * `analysis.fdr_family` si la hay) y su procedencia: `frozen_split` (división congelada),
+ * `threshold_tuning` y `selection_record`, solo si existen.
  * Nunca incluye la prueba (include_test: false). Lanza si falta una pierna.
  */
-export function construirRunConfig(s: Pick<EstadoLab, 'par' | 'config'>): RunConfigIn {
+export function construirRunConfig(s: EstadoRunConfig): RunConfigIn {
   const { a, b, execA, execB } = s.par;
   if (!a || !b) {
     throw new ApiError(
@@ -244,6 +314,9 @@ export function construirRunConfig(s: Pick<EstadoLab, 'par' | 'config'>): RunCon
   if (Object.keys(s.config.analysis).length) config.analysis = { ...s.config.analysis };
   if (Object.keys(s.config.strategy).length) config.strategy = { ...s.config.strategy };
   if (Object.keys(s.config.costs).length) config.costs = { ...s.config.costs };
+  if (s.divisionCongelada) config.frozen_split = { ...s.divisionCongelada };
+  if (s.registroUmbrales) config.threshold_tuning = { ...s.registroUmbrales };
+  if (s.registroSeleccion) config.selection_record = { ...s.registroSeleccion };
   return config;
 }
 
@@ -411,7 +484,19 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
         ...(carga.entradas ?? []),
         { huecos: [...huecos], avisos, errores: [] },
       ]);
-      set({ par, series, ...sinResultadosDelPar(), ...extra, ...mostrados });
+      // Procedencia (H9, H28): la familia del ranking depende de los datos del par y se
+      // borra; `selection_record` solo si el par pasa a ser OTRO (otros activos A y B).
+      const s = get();
+      const procedencia: Partial<EstadoLab> = {
+        config: s.config.analysis.fdr_family
+          ? { ...s.config, analysis: sinFamilia(s.config.analysis) }
+          : s.config,
+        registroSeleccion:
+          s.registroSeleccion && clavePar(par) !== null && clavePar(par) === clavePar(s.par)
+            ? s.registroSeleccion
+            : null,
+      };
+      set({ par, series, ...sinResultadosDelPar(), ...procedencia, ...extra, ...mostrados });
     }
 
     /**
@@ -503,6 +588,30 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
         }
       }
       return { par, series, huecos, avisos };
+    }
+
+    /**
+     * Pone una estrategia y su `threshold_tuning` (H33). Si cambia algo, invalida el backtest
+     * y la configuración fijada y deja el análisis desactualizado: la procedencia de los
+     * umbrales también cambia las notas que genera el servidor.
+     */
+    function cambiarEstrategia(
+      strategy: StrategyParamsIn,
+      registroUmbrales: ThresholdTuningRecord | null,
+    ) {
+      const s = get();
+      if (igual(strategy, s.config.strategy) && igual(registroUmbrales, s.registroUmbrales)) {
+        return;
+      }
+      genEstrategia += 1;
+      cancelar(['backtest']);
+      set((st) => ({
+        config: { ...st.config, strategy },
+        registroUmbrales,
+        backtest: null,
+        configFijada: null,
+        analisisDesactualizado: st.analisis !== null,
+      }));
     }
 
     return {
@@ -799,13 +908,28 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
 
       // ------------------------------------------------------- configuración
       setAnalisis: (cambios) => {
-        const actual = get().config;
-        const analysis = aplicarCambios(actual.analysis, cambios);
+        const s = get();
+        const actual = s.config;
+        let analysis = aplicarCambios(actual.analysis, cambios);
         if (igual(analysis, actual.analysis)) return;
+        const avisos: string[] = [];
+        // H9: con otra configuración los p-values del par ya no son los del ranking. Solo un
+        // cambio explícito de la propia familia la conserva (o la sustituye).
+        const familia = actual.analysis.fdr_family;
+        if (familia && !('fdr_family' in cambios)) analysis = sinFamilia(analysis);
+        if (familia && !analysis.fdr_family) avisos.push(AVISO_FAMILIA_QUITADA);
+        // Otra división sustituye a la congelada (si no, la API seguiría usando la congelada).
+        let divisionCongelada = s.divisionCongelada;
+        if (divisionCongelada && !igual(analysis.split, actual.analysis.split)) {
+          divisionCongelada = null;
+          avisos.push(AVISO_DIVISION_QUITADA);
+        }
         genPar += 1;
         cancelar(['validar', 'analizar', 'backtest']);
         set({
           config: { ...actual, analysis },
+          divisionCongelada,
+          ...(avisos.length > 0 ? { avisoAnalisis: avisos.join(' ') } : {}),
           validacion: null,
           analisis: null,
           analisisDesactualizado: false,
@@ -815,17 +939,31 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
       },
 
       setEstrategia: (cambios) => {
-        const actual = get().config;
-        const strategy = aplicarCambios(actual.strategy, cambios);
-        if (igual(strategy, actual.strategy)) return;
-        genEstrategia += 1;
-        cancelar(['backtest']);
-        set((s) => ({
-          config: { ...actual, strategy },
-          backtest: null,
-          configFijada: null,
-          analisisDesactualizado: s.analisis !== null,
-        }));
+        const { config, registroUmbrales } = get();
+        const strategy = aplicarCambios(config.strategy, cambios);
+        if (igual(strategy, config.strategy)) return;
+        cambiarEstrategia(strategy, trasEditarUmbrales(registroUmbrales, strategy));
+      },
+
+      aplicarRejilla: (plantilla, celda) => {
+        const umbrales = { entry_z: celda.entry_z, exit_z: celda.exit_z, stop_z: celda.stop_z };
+        // La plantilla del servidor más la celda elegida: sustituye cualquier registro anterior.
+        const registro: ThresholdTuningRecord = {
+          ...plantilla,
+          chosen: { ...umbrales },
+          applied: { ...umbrales },
+          edited_after: false,
+        };
+        cambiarEstrategia({ ...get().config.strategy, ...umbrales }, registro);
+      },
+
+      restaurarUmbrales: () => {
+        const strategy = aplicarCambios(get().config.strategy, {
+          entry_z: undefined,
+          exit_z: undefined,
+          stop_z: undefined,
+        });
+        cambiarEstrategia(strategy, null);
       },
 
       setCostes: (cambios) => {
@@ -843,27 +981,16 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
       },
 
       restablecerConfig: (seccion) => {
-        if (!seccion) {
-          const actual = get().config;
-          if (igual(actual, configVacia())) return;
-          genPar += 1;
-          genEstrategia += 1;
-          cancelar(['validar', 'analizar', 'backtest']);
-          set({
-            config: configVacia(),
-            validacion: null,
-            analisis: null,
-            analisisDesactualizado: false,
-            configFijada: null,
-            backtest: null,
-          });
-          return;
+        const secciones: SeccionConfig[] = seccion ? [seccion] : ['analysis', 'strategy', 'costs'];
+        for (const sec of secciones) {
+          const vacio = Object.fromEntries(
+            Object.keys(get().config[sec]).map((k) => [k, undefined]),
+          );
+          if (sec === 'analysis') get().setAnalisis(vacio);
+          // Los umbrales vuelven a los de partida: su procedencia (H33) ya no aplica.
+          else if (sec === 'strategy') cambiarEstrategia({}, null);
+          else get().setCostes(vacio);
         }
-        const actual = get().config[seccion];
-        const vacio = Object.fromEntries(Object.keys(actual).map((k) => [k, undefined]));
-        if (seccion === 'analysis') get().setAnalisis(vacio);
-        else if (seccion === 'strategy') get().setEstrategia(vacio);
-        else get().setCostes(vacio);
       },
 
       aplicarRunConfig: (config) => {
@@ -883,11 +1010,16 @@ export function crearLabStore(api: ApiLab = apiPorDefecto): LabStore {
           series,
           {
             config: {
+              // Con su familia del ranking (fdr_family), si la trae (H9).
               analysis: { ...(config.analysis ?? {}) },
               strategy: { ...(config.strategy ?? {}) },
               costs: { ...(config.costs ?? {}) },
             },
             sintetico: null,
+            // La procedencia de lo cargado (D.3, D.4): la suya o ninguna.
+            divisionCongelada: config.frozen_split ? { ...config.frozen_split } : null,
+            registroSeleccion: config.selection_record ? { ...config.selection_record } : null,
+            registroUmbrales: config.threshold_tuning ? { ...config.threshold_tuning } : null,
           },
           { motivo: 'cargaste una configuración guardada como par actual' },
         );

@@ -6,9 +6,10 @@
  *
  * Regla de la prueba fuera de muestra (8.1, F2, F24–F26): la interfaz NUNCA envía
  * `include_test: true` a /pairs/analyze, /backtest, /backtest/compare, /export ni al
- * crear un estudio. Estas funciones lo comprueban y rechazan con `ApiError`
- * («PRUEBA_SOLO_EN_ESTUDIO») sin llamar a la API. La única vía para ver la prueba
- * es `ejecutarPruebaEstudio(id)`.
+ * crear un estudio; tampoco (fase 4) al ranking del universo, a su reproducción y
+ * exportación, al avance por ventanas ni a la rejilla de umbrales. Estas funciones lo
+ * comprueban y rechazan con `ApiError` («PRUEBA_SOLO_EN_ESTUDIO») sin llamar a la API. La
+ * única vía para ver la prueba es `ejecutarPruebaEstudio(id)`.
  */
 import { crearCliente, desenvolver, type ClienteApi } from './cliente';
 import { descargaDesdeRespuesta, type Descarga } from './descargas';
@@ -44,9 +45,28 @@ import type {
   StudyUpdate,
   SyntheticOut,
   SyntheticRequest,
+  SyntheticUniverseOut,
+  ThresholdCell,
+  ThresholdGridRequest,
+  ThresholdGridResult,
+  ThresholdTuningRecord,
+  UniverseRankConfigIn,
+  UniverseRankRequest,
+  ScoreWeights,
   ValidateRequest,
   ValidationOut,
 } from './schema';
+
+/** Valores de la rejilla de umbrales (los que no se envían toman los de la API, D.1). */
+export type ValoresRejilla = Omit<ThresholdGridRequest, 'config'>;
+
+/** Opciones de la exportación del ranking (`POST /api/universe/rank/{id}/export`). */
+export interface OpcionesExportarRanking {
+  /** Pesos aplicados (reordenan el ZIP y cambian su hash); por defecto, los del cálculo. */
+  weights?: ScoreWeights | null;
+  /** Variante de los CSV para Excel en español (separador «;» y coma decimal). */
+  excelEs?: boolean;
+}
 
 /** Opciones comunes de cada llamada. */
 export interface OpcionesLlamada {
@@ -82,6 +102,43 @@ export function exigirSinPrueba(config: RunConfigIn, operacion: string): void {
         'muestra solo se ejecuta una vez, dentro de un estudio (pestaña «6. Backtest y riesgo»).',
     );
   }
+}
+
+/**
+ * Lanza si un cuerpo que no es un RunConfig (ranking del universo, su reproducción o su
+ * exportación) trae `include_test: true`. Sus tipos no tienen ese campo (la API lo rechaza),
+ * pero un objeto construido a mano o leído de un archivo editado podría traerlo.
+ */
+export function exigirCuerpoSinPrueba(cuerpo: object, operacion: string): void {
+  if ((cuerpo as { include_test?: unknown }).include_test === true) {
+    throw new ApiError(
+      CODIGOS_CLIENTE.PRUEBA_SOLO_EN_ESTUDIO,
+      `La interfaz no puede pedir el periodo de prueba en «${operacion}»: el ranking, el avance ` +
+        'por ventanas y la rejilla de umbrales solo usan la formación y la validación. La ' +
+        'prueba fuera de muestra solo se ejecuta una vez, dentro de un estudio (pestaña «6. ' +
+        'Backtest y riesgo»).',
+    );
+  }
+}
+
+/** Mensaje de un ranking_config.json que no se puede leer como JSON. */
+export const MENSAJE_RANKING_CONFIG_ILEGIBLE =
+  'El archivo no es un ranking_config.json válido: no se pudo leer como JSON. Usa el archivo ' +
+  'ranking_config.json del ZIP del ranking, sin editarlo.';
+
+/** Lee un ranking_config.json (archivo) o devuelve el objeto ya leído. */
+async function rankingConfigDe(origen: UniverseRankConfigIn | Blob): Promise<UniverseRankConfigIn> {
+  if (!(origen instanceof Blob)) return origen;
+  let datos: unknown;
+  try {
+    datos = JSON.parse(await origen.text());
+  } catch (e) {
+    throw new ApiError('RANKING_CONFIG_INVALIDO', MENSAJE_RANKING_CONFIG_ILEGIBLE, { cause: e });
+  }
+  if (datos === null || typeof datos !== 'object' || Array.isArray(datos)) {
+    throw new ApiError('RANKING_CONFIG_INVALIDO', MENSAJE_RANKING_CONFIG_ILEGIBLE);
+  }
+  return datos as UniverseRankConfigIn;
 }
 
 function formularioCsv(c: CamposCsv): FormData {
@@ -238,6 +295,106 @@ export function crearApi(cliente: ClienteApi = crearCliente()) {
       );
     },
 
+    /**
+     * POST /api/backtest/thresholds — rejilla de umbrales simulada SOLO en la validación
+     * (síncrona, K ≤ 192). Nunca aplica nada: usar una celda es una decisión del usuario, con
+     * confirmación, que se registra como `threshold_tuning` (D.3, H33). Con la estrategia
+     * bloqueada responde 200 con `strategy_allowed = false` y sin celdas.
+     */
+    rejillaUmbrales: async (
+      config: RunConfigIn,
+      valores: ValoresRejilla = {},
+      o: OpcionesLlamada = {},
+    ): Promise<ThresholdGridResult> => {
+      exigirSinPrueba(config, 'la rejilla de umbrales');
+      return desenvolver(
+        cliente.POST('/api/backtest/thresholds', {
+          body: { ...valores, config },
+          signal: o.signal,
+        }),
+      );
+    },
+
+    // ------------------------------------------------------------- universo
+    /**
+     * POST /api/universe/rank — 202 con el trabajo (`kind = "ranking"`); espera el resultado
+     * con `esperarTrabajo` y léelo con `resultadoRanking`. Un ranking a la vez
+     * (`RANKING_EN_CURSO`). Nunca usa la prueba.
+     */
+    rankingUniverso: async (
+      peticion: UniverseRankRequest,
+      o: OpcionesLlamada = {},
+    ): Promise<JobAccepted> => {
+      exigirCuerpoSinPrueba(peticion, 'el ranking del universo');
+      return desenvolver(cliente.POST('/api/universe/rank', { body: peticion, signal: o.signal }));
+    },
+
+    /**
+     * POST /api/universe/rank/replay — vuelve a calcular un ranking con su ranking_config.json
+     * (objeto ya leído o el archivo). 202 con el trabajo (`kind = "ranking"`).
+     */
+    reproducirRanking: async (
+      config: UniverseRankConfigIn | Blob,
+      o: OpcionesLlamada = {},
+    ): Promise<JobAccepted> => {
+      const cuerpo = await rankingConfigDe(config);
+      exigirCuerpoSinPrueba(cuerpo, 'reproducir el ranking');
+      return desenvolver(
+        cliente.POST('/api/universe/rank/replay', { body: cuerpo, signal: o.signal }),
+      );
+    },
+
+    /** GET /api/universe/synthetic — universo SINTÉTICO de 14 series y la verdad del generador. */
+    universoSintetico: (o: OpcionesLlamada = {}): Promise<SyntheticUniverseOut> =>
+      desenvolver(cliente.GET('/api/universe/synthetic', { signal: o.signal })),
+
+    /**
+     * POST /api/universe/rank/{id}/export — ZIP determinista del ranking (6 archivos; prefijo
+     * SINTETICO_ si alguna serie lo es). 404 si el trabajo ya no está en memoria: usa
+     * `reproducirRanking` con su ranking_config.json.
+     */
+    exportarRanking: async (
+      jobId: string,
+      opciones: OpcionesExportarRanking = {},
+      o: OpcionesLlamada = {},
+    ): Promise<Descarga> => {
+      const cuerpo = { weights: opciones.weights ?? null, excel_es: opciones.excelEs ?? false };
+      exigirCuerpoSinPrueba(cuerpo, 'exportar el ranking');
+      const llamada = cliente.POST('/api/universe/rank/{job_id}/export', {
+        params: { path: { job_id: jobId } },
+        body: cuerpo,
+        parseAs: 'blob',
+        signal: o.signal,
+      });
+      return descargaConNombre(llamada, 'ranking.zip');
+    },
+
+    // --------------------------------------------------- avance por ventanas
+    /**
+     * POST /api/walkforward — avance por ventanas (walk-forward) dentro de formación +
+     * validación; 202 con el trabajo (`kind = "avance_por_ventanas"`), que se lee con
+     * `resultadoAvance`. E = 504 y V = 126 son fijos (no se envían).
+     */
+    avanceVentanas: async (config: RunConfigIn, o: OpcionesLlamada = {}): Promise<JobAccepted> => {
+      exigirSinPrueba(config, 'el avance por ventanas');
+      return desenvolver(cliente.POST('/api/walkforward', { body: { config }, signal: o.signal }));
+    },
+
+    /** POST /api/walkforward/export — ZIP del avance por ventanas (síncrono; lo recalcula). */
+    exportarAvance: async (
+      config: RunConfigIn,
+      excelEs = false,
+      o: OpcionesLlamada = {},
+    ): Promise<Descarga> => {
+      exigirSinPrueba(config, 'exportar el avance por ventanas');
+      const llamada = cliente.POST('/api/walkforward/export', {
+        body: { config, excel_es: excelEs },
+        parseAs: 'blob',
+        signal: o.signal,
+      });
+      return descargaConNombre(llamada, 'avance.zip');
+    },
+
     // ------------------------------------------------------------- trabajos
     /** GET /api/jobs — trabajos en segundo plano. */
     trabajos: (o: OpcionesLlamada = {}): Promise<JobSummaryOut[]> =>
@@ -297,6 +454,35 @@ export function crearApi(cliente: ClienteApi = crearCliente()) {
           signal: o.signal,
         }),
       ),
+
+    /**
+     * PUT /api/studies/{id}/config con los umbrales de una celda de la rejilla y su procedencia
+     * (D.3, H28). `umbrales = null` solo cambia la procedencia, que por sí sola no contamina la
+     * prueba; `registro = null` borra la procedencia guardada. Cambiar los umbrales después de
+     * ejecutar la prueba la contamina de forma PERMANENTE: avisa antes de llamarla.
+     */
+    actualizarUmbralesEstudio: (
+      id: string,
+      umbrales: ThresholdCell | null,
+      registro: ThresholdTuningRecord | null,
+      o: OpcionesLlamada = {},
+    ): Promise<StudyOut> => {
+      const cambios: StudyUpdate = { threshold_tuning: registro };
+      if (umbrales) {
+        cambios.strategy = {
+          entry_z: umbrales.entry_z,
+          exit_z: umbrales.exit_z,
+          stop_z: umbrales.stop_z,
+        };
+      }
+      return desenvolver(
+        cliente.PUT('/api/studies/{study_id}/config', {
+          params: { path: { study_id: id } },
+          body: cambios,
+          signal: o.signal,
+        }),
+      );
+    },
 
     /**
      * POST /api/studies/{id}/test — ÚNICA vía para ejecutar el periodo de prueba (una vez).

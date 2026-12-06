@@ -20,6 +20,7 @@ export {
 } from './Controles';
 export { DialogoConfirmacion } from './DialogoConfirmacion';
 export { EstadoPar } from './EstadoPar';
+export { ErrorReservado } from './ErrorReservado';
 export { EstadoVacio } from './EstadoVacio';
 export { BandaSintetico, EtiquetaSintetico } from './EtiquetaSintetico';
 export { FichaSerie } from './FichaSerie';
@@ -30,6 +31,7 @@ export { InfoTooltip } from './InfoTooltip';
 export { LimiteError } from './LimiteError';
 export { MensajeError } from './MensajeError';
 export { PanelDescarte, type DatosDescarte } from './PanelDescarte';
+export { ParEnLineas } from './ParEnLineas';
 export { Dato, ListaDatos, Seccion, Tarjeta } from './Seccion';
 export { SelectorArchivo, type PropsSelectorArchivo } from './SelectorArchivo';
 export { TablaDatos, type ColumnaTabla } from './TablaDatos';

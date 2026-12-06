@@ -4,8 +4,9 @@
  * Para combinar varios valores en un objeto, usa `useShallow` (ver CONVENCIONES.md).
  */
 import { esMetaSintetica, ouValido } from '@/api/tipos';
-import type { OUValidOut, PairAnalysisOut, PairStatus } from '@/api/schema';
+import type { FdrFamily, OUValidOut, PairAnalysisOut, PairStatus, SeriesRefIn } from '@/api/schema';
 
+import { mismosUmbrales, umbralesDe } from './defectos';
 import type { EstadoLab, EstadoOperacion, Operacion } from './tipos';
 
 /** True si el par actual (o su análisis) usa datos SINTÉTICOS: activa la etiqueta y el estilo. */
@@ -73,4 +74,53 @@ export function selectAlgoCargando(s: EstadoLab): boolean {
  */
 export function selectAyudaMetrica(clave: string): (s: EstadoLab) => string | undefined {
   return (s) => s.glosario?.metric_help?.[clave];
+}
+
+/**
+ * Identidad del par A/B como texto, con el mismo criterio que el servidor
+ * (`config_pair_key`, `pair_key` de `threshold_tuning`): «proveedor:SÍMBOLO» de A y de B,
+ * ordenados (el orden de las piernas no importa) y unidos por «|». null si falta una pierna.
+ * Ejemplo: KO y PEP de Yahoo → «yahoo:KO|yahoo:PEP».
+ */
+export function clavePar(par: {
+  a: Pick<SeriesRefIn, 'provider' | 'symbol'> | null;
+  b: Pick<SeriesRefIn, 'provider' | 'symbol'> | null;
+}): string | null {
+  const { a, b } = par;
+  if (!a || !b) return null;
+  return [a, b]
+    .map((r) => `${r.provider.trim().toLowerCase()}:${r.symbol.trim().toUpperCase()}`)
+    .sort()
+    .join('|');
+}
+
+/** Clave del par actual (`clavePar`), o null sin par completo. */
+export function selectClavePar(s: EstadoLab): string | null {
+  return clavePar(s.par);
+}
+
+/** Familia del ranking del par actual (`analysis.fdr_family`), o null (familia propia, m = 2). */
+export function selectFamiliaRanking(s: EstadoLab): FdrFamily | null {
+  return s.config.analysis.fdr_family ?? null;
+}
+
+/**
+ * True si los umbrales actuales salen de la rejilla de OTRO par (H33): hay `threshold_tuning`
+ * y su `pair_key` no es el del par actual (o no hay par). El servidor redacta entonces la
+ * variante «otro par» del aviso.
+ */
+export function selectUmbralesDeOtroPar(s: EstadoLab): boolean {
+  const r = s.registroUmbrales;
+  return r !== null && r.pair_key !== clavePar(s.par);
+}
+
+/**
+ * True si los umbrales de la rejilla se editaron a mano después de aplicarla (H33):
+ * `edited_after` o, por la misma regla conservadora que el servidor, unos umbrales actuales
+ * distintos de los aplicados.
+ */
+export function selectUmbralesEditados(s: EstadoLab): boolean {
+  const r = s.registroUmbrales;
+  if (!r) return false;
+  return r.edited_after === true || !mismosUmbrales(umbralesDe(s.config.strategy), r.applied);
 }

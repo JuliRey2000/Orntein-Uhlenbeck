@@ -2,7 +2,9 @@ import { ApiError } from '@/api';
 import type { SeriesMetaOut, ValidationOut } from '@/api/schema';
 
 import {
+  ESCENARIOS,
   FORMULARIO_CSV_VACIO,
+  ORDEN_ESCENARIOS,
   comprobacionesValidacion,
   erroresCsv,
   errorRango,
@@ -229,5 +231,15 @@ describe('esNoEjecutable', () => {
     expect(esNoEjecutable(meta('X', { executable: false }))).toBe(true);
     expect(esNoEjecutable(meta('KO'))).toBe(false);
     expect(esNoEjecutable(null)).toBe(false);
+  });
+});
+
+describe('escenarios del generador SINTÉTICO', () => {
+  it('el formulario ofrece todos, incluido el cambio de β (fase 4), sin repetir', () => {
+    expect(ORDEN_ESCENARIOS).toContain('cambio_beta');
+    expect(new Set(ORDEN_ESCENARIOS).size).toBe(ORDEN_ESCENARIOS.length);
+    expect([...ORDEN_ESCENARIOS].sort()).toEqual(Object.keys(ESCENARIOS).sort());
+    expect(ORDEN_ESCENARIOS.at(-1)).toBe('cambio_beta');
+    expect(ESCENARIOS.cambio_beta.titulo).toBe('Par con cambio de β');
   });
 });

@@ -148,6 +148,56 @@ export const TITULOS_CAUSA: Record<string, string> = {
   SALTO_SOSPECHOSO: 'Salto sospechoso (posible error de ajuste)',
   HUECO_CRIPTO: 'Fechas que faltan en una serie cripto',
   DIVISION_INVALIDA: 'División de la muestra no válida',
+
+  // ---- Fase 4 (decisión H25): configuración, ranking, avance por ventanas y rejilla.
+  CONFIGURACION_INVALIDA: 'Configuración no válida',
+  CONFIGURACION_ESTRATEGIA_INVALIDA: 'Configuración de la estrategia no válida',
+  UMBRALES_INCONSISTENTES: 'Umbrales incoherentes (deben cumplir salida < entrada < stop)',
+  RECALIBRACION_CON_Z_MOVIL: 'La recalibración de β no admite el z móvil',
+  RECALIBRACION_NO_DISPONIBLE_EN_AVANCE:
+    'La recalibración de β no está disponible en el avance por ventanas',
+  FAMILIA_FDR_NO_COINCIDE: 'La familia del ranking no corresponde a este par',
+  REJILLA_INVALIDA: 'Rejilla de umbrales no válida',
+  PESOS_INVALIDOS: 'Pesos del puntaje no válidos (deben sumar 1)',
+  UNIVERSO_DUPLICADO: 'Una serie aparece dos veces en el universo',
+  UNIVERSO_INSUFICIENTE: 'El universo necesita al menos 2 series',
+  UNIVERSO_DEMASIADO_GRANDE: 'El universo supera el máximo de 30 series',
+  UNIVERSO_SIN_HISTORIAL_COMUN: 'Las series del universo no tienen bastantes fechas comunes',
+  RANKING_EN_CURSO: 'Ya hay un ranking en curso',
+  RANKING_CONFIG_INVALIDO: 'ranking_config.json no válido',
+  RANKING_CONFIG_HASH_DISTINTO: 'ranking_config.json modificado (su hash no coincide)',
+  RANKING_CONFIG_VERSION_DESCONOCIDA: 'Versión de ranking_config.json desconocida',
+  TRABAJO_NO_ENCONTRADO: 'Trabajo no encontrado (puede haber caducado)',
+  TRABAJO_DE_OTRO_TIPO: 'El trabajo es de otro tipo',
+  TRABAJO_NO_TERMINADO: 'El trabajo todavía no ha terminado',
+  TRABAJO_SIN_RESULTADO: 'El trabajo no tiene resultado (cancelado o con error)',
+  VENTANAS_INSUFICIENTES: 'Pocas observaciones para el avance por ventanas (mínimo 504 + 126)',
+  DIVISION_INCOHERENTE: 'La división no coincide con las fechas del par',
+  DIVISION_CONGELADA: 'La división del estudio está congelada',
+  // Motivos para quedar fuera de la familia del ranking (no son errores; H25, H35).
+  P_NO_CALCULABLE: 'Engle–Granger no dio un p-value válido',
+  SIN_ENGLE_GRANGER: 'Sin prueba de Engle–Granger (par ⛔)',
+  SERIE_NO_CARGADA: 'Una serie no se pudo cargar',
+  ENTRADA_BACKTEST_INVALIDA: 'Datos de entrada del backtest no válidos',
+  // Motivos de que la estrategia no opere (pestaña 5, rejilla y ventanas).
+  EG_NO_RECHAZA: 'Engle–Granger no rechaza la ausencia de cointegración',
+  OU_NO_VALIDO: 'El ajuste OU no es válido (sin vida media ni bandas)',
+  // Periodo de prueba (sección 8.1): solo un estudio lo ejecuta, una vez.
+  PERIODO_DE_PRUEBA_RESERVADO: 'Periodo de prueba reservado por un estudio',
+  PRUEBA_SOLO_EN_ESTUDIO: 'La prueba solo se ejecuta desde un estudio',
+  PRUEBA_YA_MOSTRADA: 'La prueba cae en fechas que otro estudio ya mostró',
+  // Datos y proveedores.
+  SIMBOLO_SIN_DATOS: 'El proveedor no tiene datos de ese símbolo',
+  SIN_DATOS_EN_RANGO: 'No hay datos en el rango pedido',
+  SNAPSHOT_NO_ENCONTRADO: 'Instantánea no encontrada en la caché',
+  PROVEEDOR_DESCONOCIDO: 'Proveedor desconocido o no habilitado',
+  ERROR_RED: 'Sin conexión con el proveedor de datos',
+  LIMITE_PETICIONES: 'El proveedor limitó las peticiones',
+  // Servidor.
+  CARPETA_DATOS_SIN_PERMISOS: 'El servidor no puede escribir en su carpeta de datos',
+  CUERPO_DEMASIADO_GRANDE: 'La petición es demasiado grande (más de 1 MB)',
+  ORIGEN_NO_PERMITIDO: 'Origen de la petición no permitido',
+  ERROR_INTERNO: 'Error interno del servidor',
 };
 
 /** Título de una causa: el de la tabla o, si el código es nuevo, el código legible. */

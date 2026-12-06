@@ -1,7 +1,7 @@
 import { EtiquetaSintetico } from '@/components';
+import type { InformeListo } from '@/lib/useAccion';
 
 import { formatTamano } from './archivos';
-import type { InformeListo } from './useAccion';
 
 const CLASE_ENLACE =
   'inline-flex items-center rounded-md border px-3 py-1.5 text-sm font-semibold focus-visible:outline-2';

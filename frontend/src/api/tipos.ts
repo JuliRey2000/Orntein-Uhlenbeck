@@ -8,6 +8,7 @@ import type {
   OUValidOut,
   PairAnalysisOut,
   SeriesMetaOut,
+  SeriesQueryIn,
   SeriesRefIn,
 } from './schema';
 
@@ -52,4 +53,29 @@ export function refDesdeMeta(meta: SeriesMetaOut): SeriesRefIn {
   if (start) ref.start = start;
   if (end) ref.end = end;
   return ref;
+}
+
+/**
+ * Consulta de una serie para la API (`SeriesQueryIn`, todos los campos presentes) a partir de
+ * una referencia del par, de la caché o del universo. Compartida (G82).
+ */
+export function consultaSerie(ref: SeriesRefIn): SeriesQueryIn {
+  return {
+    provider: ref.provider,
+    symbol: ref.symbol,
+    snapshot_id: ref.snapshot_id ?? null,
+    start: ref.start ?? null,
+    end: ref.end ?? null,
+  };
+}
+
+/** Consulta de una serie a partir de sus metadatos (fijada a su instantánea). Compartida (G82). */
+export function consultaDesdeMeta(meta: SeriesMetaOut): SeriesQueryIn {
+  return {
+    provider: meta.asset.provider,
+    symbol: meta.asset.symbol,
+    snapshot_id: meta.snapshot_id ?? null,
+    start: meta.requested_start ?? meta.coverage_start ?? null,
+    end: meta.requested_end ?? meta.coverage_end ?? null,
+  };
 }

@@ -77,6 +77,13 @@ export const COLORES = {
   /** Caída (drawdown) y pérdidas. */
   perdida: '#dc3c3d',
   ganancia: '#0a8a1f',
+  /**
+   * Salidas de la fase 4 (marcas «x» del gráfico de z): recalibración de β (fucsia oscuro) y
+   * cierre al final de la ventana (cian oscuro). Contraste ≥ 4,5:1 sobre blanco y distintos de
+   * las líneas de umbral; el texto al pasar el ratón nombra siempre el motivo.
+   */
+  recalibracion: '#a21caf',
+  finDeVentana: '#0e7490',
   /** Sombreado de los segmentos de la muestra. */
   formacion: 'rgba(107, 114, 128, 0.10)',
   validacion: 'rgba(37, 125, 224, 0.08)',
@@ -743,4 +750,71 @@ export function trazaLinea(o: {
     hovertemplate: `%{y:${o.formatoY ?? ',.4~f'}}<extra>${o.nombre}</extra>`,
     connectgaps: false,
   };
+}
+
+/**
+ * Escala divergente (G27) para valores con un centro natural (correlaciones de −1 a +1,
+ * diferencias de Sharpe alrededor de 0…): rojo (negativo) ↔ gris neutro (centro) ↔ azul
+ * (positivo). Simétrica y sin color en el punto medio; usar siempre con `zmid` en el centro.
+ */
+export const ESCALA_DIVERGENTE: [number, string][] = [
+  [0, '#a32627'],
+  [0.25, '#e98b8b'],
+  [0.5, '#efefef'],
+  [0.75, '#84b9f3'],
+  [1, '#1757ac'],
+];
+
+/** Opciones de `trazaMapaCalorBase`. */
+export interface OpcionesMapaCalor {
+  /** Matriz de valores: z[fila][columna]; null deja la celda vacía (nunca se rellena). */
+  z: (number | null)[][];
+  /** Rótulos de las columnas. */
+  x: (string | number)[];
+  /** Rótulos de las filas. */
+  y: (string | number)[];
+  /** Texto de cada celda (p. ej. «0,70<br>n = 1.499»); se omite si no se da. */
+  texto?: string[][];
+  zmin?: number;
+  zmax?: number;
+  /** Centro de la escala; por defecto (zmin + zmax)/2 si ambos existen. */
+  zmid?: number;
+  /** Escala de color; por defecto la divergente de G27. */
+  escala?: [number, string][];
+  /** Plantilla del valor al pasar el cursor (Plotly), con `<extra></extra>` si se quiere. */
+  hovertemplate: string;
+  /** Título de la barra de color (p. ej. «ρ»). */
+  tituloBarra?: string;
+  /** Formato d3 de las marcas de la barra de color; por defecto '.1f'. */
+  formatoBarra?: string;
+}
+
+/**
+ * Mapa de calor con el estilo común (huecos de 2 px entre celdas, texto de 12 px, barra de
+ * color estrecha y escala divergente por defecto). Compartido por Correlaciones, el ranking
+ * del universo y la rejilla de umbrales (G82).
+ */
+export function trazaMapaCalorBase(o: OpcionesMapaCalor): Data {
+  const zmid =
+    o.zmid ?? (o.zmin !== undefined && o.zmax !== undefined ? (o.zmin + o.zmax) / 2 : undefined);
+  const traza: Record<string, unknown> = {
+    type: 'heatmap',
+    z: o.z,
+    x: o.x,
+    y: o.y,
+    ...(o.zmin !== undefined ? { zmin: o.zmin } : {}),
+    ...(o.zmax !== undefined ? { zmax: o.zmax } : {}),
+    ...(zmid !== undefined ? { zmid } : {}),
+    colorscale: o.escala ?? ESCALA_DIVERGENTE,
+    ...(o.texto ? { text: o.texto, texttemplate: '%{text}', textfont: { size: 12 } } : {}),
+    hovertemplate: o.hovertemplate,
+    xgap: 2,
+    ygap: 2,
+    colorbar: {
+      ...(o.tituloBarra ? { title: { text: o.tituloBarra } } : {}),
+      thickness: 12,
+      tickformat: o.formatoBarra ?? '.1f',
+    },
+  };
+  return traza;
 }

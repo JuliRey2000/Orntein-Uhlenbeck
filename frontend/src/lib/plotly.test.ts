@@ -9,6 +9,7 @@ import {
   COLORES_SERIES,
   configBase,
   configSintetica,
+  ESCALA_DIVERGENTE,
   fusionarLayout,
   layoutBase,
   LOCALE_ES,
@@ -16,6 +17,7 @@ import {
   NOMBRE_PNG_SINTETICO,
   segmentosMuestra,
   trazaLinea,
+  trazaMapaCalorBase,
   type PlotlyApi,
 } from './plotly';
 
@@ -76,6 +78,27 @@ describe('ayudas de Plotly', () => {
     expect(t.type).toBe('scatter');
     expect(t.connectgaps).toBe(false);
     expect(t.line).toEqual({ color: COLORES_SERIES[0], width: 2, dash: 'solid' });
+  });
+
+  it('colores de las salidas de la fase 4: contraste ≥ 4,5:1 y distintos de las líneas', () => {
+    const lineal = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    const luminancia = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => lineal(parseInt(hex.slice(i, i + 2), 16) / 255));
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    const contraste = (hex: string) => 1.05 / (luminancia(hex) + 0.05);
+    for (const color of [COLORES.recalibracion, COLORES.finDeVentana]) {
+      expect(contraste(color)).toBeGreaterThanOrEqual(4.5);
+      // Ninguno coincide con un color de línea, umbral o serie.
+      const otros = Object.entries(COLORES)
+        .filter(([k]) => k !== 'recalibracion' && k !== 'finDeVentana')
+        .map(([, v]) => v);
+      expect(otros).not.toContain(color);
+      expect(COLORES_SERIES as readonly string[]).not.toContain(color);
+    }
+    expect(COLORES.recalibracion).not.toBe(COLORES.finDeVentana);
+    // El rosa claro de la paleta no llegaba a 3:1 (por eso no se usa para una marca).
+    expect(contraste(COLORES_SERIES[4])).toBeLessThan(3);
   });
 
   it('paleta categórica: 8 colores fijos y distintos', () => {
@@ -293,5 +316,57 @@ describe('ayudas de Plotly', () => {
     const b = configSintetica(Plotly as unknown as PlotlyApi, configBase());
     expect(b.modeBarButtonsToAdd?.[0]).toBe(a.modeBarButtonsToAdd?.[0]);
     expect(b).toEqual(a);
+  });
+});
+
+describe('mapa de calor común (G27, G82)', () => {
+  it('la escala divergente es simétrica: gris neutro en el centro, rojo y azul en los extremos', () => {
+    expect(ESCALA_DIVERGENTE.map(([p]) => p)).toEqual([0, 0.25, 0.5, 0.75, 1]);
+    expect(ESCALA_DIVERGENTE[2]).toEqual([0.5, '#efefef']);
+    expect(ESCALA_DIVERGENTE[0]?.[1]).toBe('#a32627');
+    expect(ESCALA_DIVERGENTE[4]?.[1]).toBe('#1757ac');
+  });
+
+  it('trazaMapaCalorBase: estilo común, texto opcional y centro por defecto', () => {
+    const t = trazaMapaCalorBase({
+      z: [
+        [1, null],
+        [0.5, 1],
+      ],
+      x: ['A', 'B'],
+      y: ['A', 'B'],
+      texto: [
+        ['1,00', ''],
+        ['0,50', '1,00'],
+      ],
+      zmin: -1,
+      zmax: 1,
+      hovertemplate: '%{z}<extra></extra>',
+      tituloBarra: 'ρ',
+    }) as Record<string, unknown>;
+    expect(t).toMatchObject({
+      type: 'heatmap',
+      zmin: -1,
+      zmax: 1,
+      zmid: 0,
+      colorscale: ESCALA_DIVERGENTE,
+      texttemplate: '%{text}',
+      xgap: 2,
+      ygap: 2,
+      colorbar: { title: { text: 'ρ' }, thickness: 12, tickformat: '.1f' },
+    });
+    // La celda sin dato queda vacía (null), nunca se rellena.
+    expect((t.z as (number | null)[][])[0]?.[1]).toBeNull();
+
+    const sinTexto = trazaMapaCalorBase({
+      z: [[0.1]],
+      x: [1.5],
+      y: [0.25],
+      hovertemplate: '%{z}',
+      formatoBarra: '.2f',
+    }) as Record<string, unknown>;
+    expect(sinTexto).not.toHaveProperty('text');
+    expect(sinTexto).not.toHaveProperty('zmid');
+    expect(sinTexto.colorbar).toEqual({ thickness: 12, tickformat: '.2f' });
   });
 });

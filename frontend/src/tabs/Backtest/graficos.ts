@@ -80,14 +80,18 @@ export function figuraDrawdown(seg: Pick<BacktestSegmentOut, 'daily'>): Figura {
   };
 }
 
-const COLOR_MOTIVO: Record<ExitReason, string> = {
+/**
+ * Color de la marca de salida según su motivo. Todos distintos entre sí y de las líneas de
+ * umbral (la de salida es gris), con contraste suficiente sobre el fondo blanco.
+ */
+export const COLOR_MOTIVO: Record<ExitReason, string> = {
   stop_monetario: COLORES.umbralStop,
   stop_z: COLORES.perdida,
   tiempo_maximo: COLORES_SERIES[6],
   salida_normal: COLORES.ganancia,
   salida_forzada: COLORES.texto,
-  recalibracion: COLORES_SERIES[4],
-  fin_de_ventana: COLORES.textoSecundario,
+  recalibracion: COLORES.recalibracion,
+  fin_de_ventana: COLORES.finDeVentana,
 };
 
 /** z del segmento con los umbrales y las señales de entrada y salida de cada operación. */

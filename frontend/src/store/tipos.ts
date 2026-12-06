@@ -16,6 +16,8 @@ import type {
   ProxySuggestionOut,
   RunConfig,
   RunConfigIn,
+  SampleSplit,
+  SelectionRecord,
   SeriesMetaOut,
   SeriesRefIn,
   StrategyParamsIn,
@@ -26,6 +28,9 @@ import type {
   SymbolErrorOut,
   SyntheticOut,
   SyntheticRequest,
+  ThresholdCell,
+  ThresholdTuningRecord,
+  ThresholdTuningTemplate,
   ValidationOut,
 } from '@/api/schema';
 
@@ -137,6 +142,38 @@ export interface EstadoLab {
   /** Último backtest (formación y validación; nunca la prueba). */
   backtest: BacktestOut | null;
 
+  // ------------------------------------------- procedencia (fase 4: H9, H28, H33)
+  /**
+   * División congelada de la configuración cargada con `aplicarRunConfig` (`frozen_split`):
+   * la división común del ranking en un par abierto desde él (H3) o la de un `run_config.json`.
+   * Viaja en `construirRunConfig`, así el par se analiza con las MISMAS fechas que en el
+   * ranking (y su familia coincide). Es propia del par: se borra al cambiarlo, y también al
+   * cambiar `analysis.split` (la división nueva sustituye a la congelada).
+   */
+  divisionCongelada: SampleSplit | null;
+  /**
+   * `selection_record` (H28): el par se eligió en un ranking mirando su validación. Es propio
+   * del par (D.4): se conserva al cambiar el análisis y se borra al cambiar a OTRO par (si A y
+   * B siguen siendo los mismos activos, p. ej. al intercambiarlos o cambiar un ejecutable, se
+   * conserva: el par se eligió igualmente con su validación).
+   */
+  registroSeleccion: SelectionRecord | null;
+  /**
+   * `threshold_tuning` (H33): procedencia de los umbrales elegidos en la rejilla de
+   * validación. Sigue a los umbrales, no al par: cambiar de par lo conserva (nombra el par en
+   * el que se ajustó); editar a mano entrada, salida o stop lo conserva con
+   * `edited_after = true`. Solo lo borran `restaurarUmbrales()`, restablecer la estrategia,
+   * otra aplicación de la rejilla (lo sustituye) y `aplicarRunConfig` (toma el de la
+   * configuración cargada o ninguno).
+   */
+  registroUmbrales: ThresholdTuningRecord | null;
+  /**
+   * Aviso del último cambio del análisis que quitó la familia del ranking
+   * («El análisis cambió: el par vuelve a m = 2 (familia propia).») o la división congelada.
+   * Se borra al cambiar de par o cargar una configuración.
+   */
+  avisoAnalisis: string | null;
+
   // ------------------------------------------------------------- estudios
   estudios: StudySummaryOut[];
   estudioActivo: StudyOut | null;
@@ -176,16 +213,44 @@ export interface AccionesLab {
   /** POST /api/data/validate con el par actual. */
   validar: () => Promise<ValidationOut | null>;
 
-  /** Cambia parámetros del análisis (invalida validación, análisis y backtest). */
+  /**
+   * Cambia parámetros del análisis (invalida validación, análisis y backtest). Si el par
+   * tenía la familia del ranking (`fdr_family`) y el cambio es de otro campo, la quita y lo
+   * avisa en `avisoAnalisis` (los p-values ya no son los del ranking; H9). Conserva
+   * `selection_record`. Cambiar `split` quita la división congelada.
+   */
   setAnalisis: (cambios: Partial<AnalysisConfigIn>) => void;
-  /** Cambia parámetros de la estrategia (invalida el backtest; el análisis queda desactualizado). */
+  /**
+   * Cambia parámetros de la estrategia (invalida el backtest; el análisis queda desactualizado).
+   * Con `threshold_tuning`, unos umbrales distintos de los aplicados lo marcan
+   * `edited_after = true` (H33).
+   */
   setEstrategia: (cambios: Partial<StrategyParamsIn>) => void;
   /** Cambia los costes (igual que setEstrategia). */
   setCostes: (cambios: Partial<CostParamsIn>) => void;
-  /** Vuelve a los valores por defecto (una sección o todas). */
+  /**
+   * Vuelve a los valores por defecto (una sección o todas). Restablecer la estrategia
+   * devuelve también los umbrales a los de partida, así que borra `threshold_tuning`.
+   */
   restablecerConfig: (seccion?: keyof ConfigEdicion) => void;
-  /** Carga un run_config.json (par, parámetros y metadatos); invalida los resultados. */
+  /**
+   * Carga un run_config.json o la configuración de una fila del ranking (par, parámetros,
+   * metadatos, `frozen_split`, `fdr_family`, `selection_record` y `threshold_tuning`);
+   * invalida los resultados. Nunca arrastra `include_test`.
+   */
   aplicarRunConfig: (config: RunConfig | RunConfigIn) => void;
+  /**
+   * Aplica una celda de la rejilla de umbrales (D.3, H33): pone sus tres umbrales en la
+   * estrategia y guarda `threshold_tuning` (la plantilla `tuning_record` de la respuesta con
+   * `chosen` = `applied` = la celda y `edited_after = false`), SUSTITUYENDO el anterior.
+   * Nunca se llama sola: la interfaz pide confirmación antes (DialogoConfirmacion).
+   */
+  aplicarRejilla: (plantilla: ThresholdTuningTemplate, celda: ThresholdCell) => void;
+  /**
+   * «Restaurar los umbrales por defecto» (H33): devuelve entrada, salida y stop a
+   * DEFECTOS_ESTRATEGIA y borra `threshold_tuning`. El resto de la estrategia no cambia.
+   */
+  restaurarUmbrales: () => void;
   /**
    * RunConfig para enviar a la API con el estado actual (include_test siempre false).
    * Lanza ApiError «FALTAN_DATOS» si falta alguna pierna.

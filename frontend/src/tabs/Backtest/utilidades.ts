@@ -76,6 +76,13 @@ export const ETIQUETAS_EVENTO: Record<string, string> = {
   capital_agotado: 'Capital agotado',
   rearme_bloqueado: 'Entrada bloqueada por el rearme',
   senal_ignorada_enfriamiento: 'Señal ignorada (enfriamiento)',
+  // Fase 4: cierre al final de la ventana (B.4) y recalibración móvil de β (sección C).
+  fin_de_ventana: 'Cierre al final de la ventana',
+  entrada_omitida_fin_de_ventana: 'Entrada omitida (fin de ventana cercano)',
+  rebalanceo_beta: 'Rebalanceo por recalibración de β',
+  rebalanceo_no_ejecutable: 'Rebalanceo de β no ejecutable',
+  salida_recalibracion: 'Salida por recalibración de β',
+  senal_ignorada_recalibracion: 'Señal ignorada (tramo de β no válido)',
 };
 
 /** Etiqueta en español de un tipo de evento del motor (o el propio código si es nuevo). */

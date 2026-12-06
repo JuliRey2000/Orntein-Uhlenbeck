@@ -17,11 +17,14 @@ import { labStore } from './laboratorio';
 import type { EstadoOperacion, LabState, Operacion } from './tipos';
 
 export {
+  AVISO_DIVISION_QUITADA,
+  AVISO_FAMILIA_QUITADA,
   construirRunConfig,
   crearLabStore,
   estadoInicial,
   INTERVALO_SALUD_MS,
   labStore,
+  type EstadoRunConfig,
   type LabStore,
 } from './laboratorio';
 export * from './defectos';

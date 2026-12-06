@@ -12,17 +12,17 @@ import {
   Cargando,
   CampoTexto,
   DialogoConfirmacion,
+  ErrorReservado,
   EtiquetaSintetico,
   MensajeError,
+  ParEnLineas,
   TablaDatos,
   Tarjeta,
 } from '@/components';
 import { formatFechaHora } from '@/lib/format';
 import { selectEtiquetaPar, selectParCompleto, useLab, useOperacion } from '@/store';
 
-import { ErrorReservado } from './ErrorReservado';
 import { EstudioActivo } from './EstudioActivo';
-import { ParEnLineas } from './ParEnLineas';
 
 function estadoPrueba(e: Pick<StudySummaryOut, 'test_viewed' | 'contaminated'>): string {
   if (e.contaminated) return 'PRUEBA CONTAMINADA';

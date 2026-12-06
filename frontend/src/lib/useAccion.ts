@@ -1,7 +1,8 @@
 /**
- * Ganchos locales de la pestaña «8. Exportación»: acciones asíncronas con carga, error y
- * cancelación, e informes HTML abiertos desde un enlace `blob:` (que se libera al cambiar).
- * Los resultados de estas acciones (archivos) no pertenecen al par: no van al store.
+ * Ganchos compartidos (G82; nacieron en la pestaña «8. Exportación»): acciones asíncronas
+ * locales con carga, error y cancelación (p. ej. descargar un ZIP o pedir la rejilla de
+ * umbrales), e informes HTML abiertos desde un enlace `blob:` (que se libera al cambiar).
+ * Sus resultados no pertenecen al par: no van al store (G50).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 

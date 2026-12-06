@@ -26,11 +26,13 @@ import {
   BarraProgreso,
   Boton,
   CampoNumero,
+  ErrorReservado,
   EstadoPar,
   EtiquetaSintetico,
   ListaAvisos,
   MensajeError,
   PanelDescarte,
+  ParEnLineas,
   Selector,
   TablaDatos,
   Tarjeta,
@@ -51,8 +53,6 @@ import {
   useLab,
 } from '@/store';
 
-import { ErrorReservado } from './ErrorReservado';
-import { ParEnLineas } from './ParEnLineas';
 import { monedaDeConfig } from './utilidades';
 
 const MAX_PARES = 10;

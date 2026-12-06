@@ -4,10 +4,15 @@
  * de un estudio) y PRUEBA_YA_MOSTRADA (la prueba de un estudio nuevo cae en fechas que otro
  * estudio del mismo par ya mostró). El mensaje exacto de la API se muestra aparte con
  * `MensajeError`; aquí se explica el porqué y se ofrece abrir el estudio implicado.
+ *
+ * Compartido (G82): lo usan el backtest, la comparación, los estudios y, en la fase 4, el
+ * avance por ventanas y el ranking (`sujeto` nombra lo que mostraría esas fechas).
  */
 import { aApiError } from '@/api';
-import { Aviso, Boton } from '@/components';
 import { formatRangoFechas } from '@/lib/format';
+
+import { Aviso } from './Aviso';
+import { Boton } from './Controles';
 
 function texto(details: Record<string, unknown>, clave: string): string | null {
   const v = details[clave];
@@ -17,10 +22,16 @@ function texto(details: Record<string, unknown>, clave: string): string | null {
 export function ErrorReservado({
   error,
   onAbrirEstudio,
+  sujeto = 'Este backtest',
 }: {
   error: unknown;
   /** Abre el estudio implicado (id) en la sección de estudios. */
   onAbrirEstudio?: (id: string) => void;
+  /**
+   * Qué mostraría las fechas reservadas, con mayúscula inicial (por defecto «Este backtest»;
+   * p. ej. «Este avance por ventanas»).
+   */
+  sujeto?: string;
 }) {
   if (error === null || error === undefined) return null;
   const e = aApiError(error);
@@ -40,7 +51,7 @@ export function ErrorReservado({
         <Aviso tono="advertencia" titulo="¿Por qué no se puede simular ese periodo?">
           <p>
             El estudio {nombre ? <strong>«{nombre}»</strong> : 'de este par'} reservó su periodo de
-            prueba ({prueba}) y todavía no ha ejecutado su prueba. Este backtest mostraría
+            prueba ({prueba}) y todavía no ha ejecutado su prueba. {sujeto} mostraría
             {mostrado ? ` ${mostrado}` : ' esas fechas'}. Si pudieras ver la prueba con otros
             umbrales antes de ejecutarla dentro del estudio, acabarías eligiendo los umbrales
             mirándola y dejaría de ser una evaluación fuera de muestra.

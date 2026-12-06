@@ -41,7 +41,13 @@ const COINT = cointegrado as unknown as BacktestOut;
 const BLOQ = bloqueado as unknown as BacktestOut;
 const ESTUDIO = estudio as unknown as StudyOut;
 const PRUEBA = pruebaEstudio as unknown as StudyTestOut;
-const JOB = comparacion as unknown as JobOut;
+// El fixture es la referencia de la fase 3, sin `result.kind` (la prueba de contrato del
+// backend comprueba que la API actual solo le añade `kind` y notas vacías). La API actual
+// siempre envía kind = 'comparacion' y el cliente discrimina por él (H12).
+const JOB = {
+  ...comparacion,
+  result: { ...comparacion.result, kind: 'comparacion' },
+} as unknown as JobOut;
 
 function resumen(e: StudyOut): StudySummaryOut {
   const c = e.study.config;

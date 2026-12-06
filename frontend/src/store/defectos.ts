@@ -6,7 +6,15 @@
  * formularios. Una prueba (defectos.test.ts) comprueba que coinciden con
  * ../backend/openapi.json.
  */
-import type { AnalysisConfigIn, CostParamsIn, StrategyParamsIn } from '@/api/schema';
+import type {
+  AnalysisConfigIn,
+  BetaRecalibration,
+  CostParamsIn,
+  ScoreWeights,
+  StrategyParamsIn,
+  ThresholdCell,
+  ThresholdGrid,
+} from '@/api/schema';
 
 /** Configuración efectiva de cada sección: valores por defecto + cambios del usuario. */
 export type AnalisisEfectivo = Required<AnalysisConfigIn>;
@@ -78,4 +86,49 @@ export function estrategiaEfectiva(cambios: StrategyParamsIn): EstrategiaEfectiv
 
 export function costesEfectivos(cambios: CostParamsIn): CostesEfectivos {
   return { ...DEFECTOS_COSTES, ...cambios };
+}
+
+/**
+ * Pesos por defecto del puntaje R1 del ranking (decisión H5; suman 1). «Restaurar por
+ * defecto» del editor de pesos vuelve a estos valores (G35).
+ */
+export const DEFECTOS_PESOS: Required<ScoreWeights> = {
+  cointegracion: 0.25,
+  estabilidad: 0.2,
+  vida_media: 0.15,
+  calidad_ou: 0.15,
+  costes: 0.1,
+  validacion: 0.15,
+};
+
+/**
+ * Recalibración móvil de β al activarla (sección C): estimar β con las últimas 252
+ * observaciones y volver a estimarlo cada 21. Desactivada (`beta_recalibration = null`) es
+ * el valor por defecto de la estrategia.
+ */
+export const DEFECTOS_RECALIBRACION: Required<BetaRecalibration> = { window: 252, every: 21 };
+
+/**
+ * Rejilla de umbrales por defecto (decisión H20): 5 valores de entrada × 4 de salida con el
+ * stop actual de la estrategia (`stop_values = null`), K = 20 combinaciones. Son valores
+ * para MOSTRAR y editar: copia las listas antes de cambiarlas.
+ */
+export const DEFECTOS_REJILLA: Required<ThresholdGrid> = {
+  entry_values: [1.5, 1.75, 2, 2.25, 2.5],
+  exit_values: [0, 0.25, 0.5, 0.75],
+  stop_values: null,
+};
+
+/** Los tres umbrales EFECTIVOS de una estrategia (los que faltan, con su valor por defecto). */
+export function umbralesDe(estrategia: StrategyParamsIn): ThresholdCell {
+  return {
+    entry_z: estrategia.entry_z ?? DEFECTOS_ESTRATEGIA.entry_z,
+    exit_z: estrategia.exit_z ?? DEFECTOS_ESTRATEGIA.exit_z,
+    stop_z: estrategia.stop_z ?? DEFECTOS_ESTRATEGIA.stop_z,
+  };
+}
+
+/** True si dos ternas de umbrales son iguales (entrada, salida y stop). */
+export function mismosUmbrales(x: ThresholdCell, y: ThresholdCell): boolean {
+  return x.entry_z === y.entry_z && x.exit_z === y.exit_z && x.stop_z === y.stop_z;
 }

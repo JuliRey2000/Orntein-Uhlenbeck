@@ -7,7 +7,6 @@ import { ApiError, aApiError } from '@/api';
 import type {
   AssetClass,
   PriceType,
-  SeriesMetaOut,
   SpreadType,
   SyntheticScenario,
   ValidationOut,
@@ -48,7 +47,7 @@ export interface InfoEscenario {
 
 /**
  * Escenarios del generador SINTÉTICO (POST /api/data/synthetic). El formulario ofrece los de
- * ORDEN_ESCENARIOS; «cambio_beta» (fase 4) se usa con el ejemplo SINT-RUP.
+ * ORDEN_ESCENARIOS, todos; «cambio_beta» (fase 4) es también el del ejemplo SINT-RUP.
  */
 export const ESCENARIOS: Record<SyntheticScenario, InfoEscenario> = {
   cointegrado: {
@@ -92,6 +91,7 @@ export const ORDEN_ESCENARIOS: SyntheticScenario[] = [
   'cointegrado_baja_correlacion',
   'correlado_no_cointegrado',
   'independientes',
+  'cambio_beta',
 ];
 
 // ----------------------------------------------------------------- errores
@@ -380,9 +380,8 @@ export function erroresCsv(
 
 // ------------------------------------------------------------------ fichas
 
-/** True si la serie no se puede comprar ni vender directamente (índice o futuro). */
-export function esNoEjecutable(meta: SeriesMetaOut | null | undefined): boolean {
-  if (!meta) return false;
-  const clase = meta.asset.asset_class;
-  return meta.asset.executable === false || clase === 'indice' || clase === 'futuro';
-}
+/**
+ * True si la serie no se puede comprar ni vender directamente (índice, futuro o
+ * `executable = false`). Promovida a la base (G82): la usan también el ranking y el universo.
+ */
+export { esNoEjecutable } from '@/lib/ejecutable';

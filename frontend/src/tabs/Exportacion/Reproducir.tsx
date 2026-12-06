@@ -11,12 +11,12 @@ import {
   SelectorArchivo,
   Tarjeta,
 } from '@/components';
+import { useAccion } from '@/lib/useAccion';
 import { useLab } from '@/store';
 
 import { ERRORES_REPRODUCCION, formatTamano } from './archivos';
 import { ResumenReproduccion } from './ResumenReproduccion';
 import { AYUDAS_EXPORTACION } from './textos';
-import { useAccion } from './useAccion';
 
 /**
  * Reproducir un run_config.json subido: el análisis y el backtest en pantalla

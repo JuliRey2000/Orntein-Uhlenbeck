@@ -2,21 +2,38 @@ import { ApiError, CODIGOS_CLIENTE, type ApiLab } from '@/api';
 import type {
   AnalysisOut,
   BacktestOut,
+  FdrFamily,
   RunConfig,
+  RunConfigIn,
+  SampleSplit,
+  SelectionRecord,
   SeriesMetaOut,
   StudyOut,
   StudyTestOut,
   SyntheticOut,
+  ThresholdTuningRecord,
+  ThresholdTuningTemplate,
 } from '@/api/schema';
 
-import { construirRunConfig as construirRunConfigDe, crearLabStore } from './laboratorio';
+import { DEFECTOS_ESTRATEGIA, umbralesDe } from './defectos';
 import {
+  AVISO_DIVISION_QUITADA,
+  AVISO_FAMILIA_QUITADA,
+  construirRunConfig as construirRunConfigDe,
+  crearLabStore,
+} from './laboratorio';
+import {
+  clavePar,
+  selectClavePar,
   selectEsSintetico,
   selectEstadoPar,
   selectEtiquetaPar,
+  selectFamiliaRanking,
   selectMoneda,
   selectOUValido,
   selectParCompleto,
+  selectUmbralesDeOtroPar,
+  selectUmbralesEditados,
 } from './selectores';
 
 // ------------------------------------------------------------------ datos de prueba
@@ -931,5 +948,318 @@ describe('store del laboratorio', () => {
     expect(s().salud).not.toBeNull();
     expect(s().proveedores).toHaveLength(1);
     expect(s().ui.panelDescarteAbierto).toBe(true);
+  });
+});
+
+// ------------------------------------------- procedencia de la fase 4 (H9, H28, H33)
+
+const HASH_RANKING = 'ab12'.padEnd(64, '0');
+const FAMILIA: FdrFamily = { ranking_hash: HASH_RANKING, pvalues: [0.001, 0.02, 0.3, 1] };
+const SELECCION: SelectionRecord = { ranking_hash: HASH_RANKING, n_pairs: 2, rank: 1 };
+const DIVISION: SampleSplit = {
+  train_start: '2018-01-02',
+  train_end: '2021-07-30',
+  validation_start: '2021-08-02',
+  validation_end: '2022-09-30',
+  test_start: '2022-10-03',
+  test_end: '2023-12-29',
+  n_train: 900,
+  n_validation: 300,
+  n_test: 300,
+};
+const REF_KO = { provider: 'yahoo', symbol: 'KO', snapshot_id: 'snap-KO' };
+const REF_PEP = { provider: 'yahoo', symbol: 'PEP', snapshot_id: 'snap-PEP' };
+
+/** Configuración de una fila CLASIFICADA del ranking (KO/PEP): familia, selección y división. */
+function filaClasificada(extra: Partial<RunConfigIn> = {}): RunConfigIn {
+  return {
+    pair: { a: { ...REF_KO }, b: { ...REF_PEP }, exec_a: null, exec_b: null },
+    analysis: { maxlag: 12, fdr_family: FAMILIA },
+    frozen_split: DIVISION,
+    selection_record: SELECCION,
+    include_test: false,
+    series: [meta('KO'), meta('PEP')],
+    ...extra,
+  };
+}
+
+/** `tuning_record` de una respuesta de la rejilla evaluada en el par `clave` («KO/PEP»…). */
+function plantilla(clave: string, etiqueta: string): ThresholdTuningTemplate {
+  return {
+    k_evaluated: 20,
+    entry_values: [1.5, 1.75, 2, 2.25, 2.5],
+    exit_values: [0, 0.25, 0.5, 0.75],
+    stop_values: null,
+    previous: { entry_z: 2, exit_z: 0.5, stop_z: 3.5 },
+    evaluated_config_hash: 'cd34'.padEnd(64, '0'),
+    pair_key: clave,
+    pair_label: etiqueta,
+  };
+}
+
+const CLAVE_SINT = 'synthetic:SINT-A|synthetic:SINT-B';
+const CELDA_X = { entry_z: 2.25, exit_z: 0.25, stop_z: 3.5 };
+
+describe('procedencia de la fase 4: familia del ranking y selection_record (H9, H28)', () => {
+  it('aplicarRunConfig conserva fdr_family, selection_record y la división congelada', async () => {
+    const { s, api } = preparar();
+    s().aplicarRunConfig(filaClasificada());
+    expect(s().config.analysis.fdr_family).toEqual(FAMILIA);
+    expect(selectFamiliaRanking(s())).toEqual(FAMILIA);
+    expect(s().registroSeleccion).toEqual(SELECCION);
+    expect(s().divisionCongelada).toEqual(DIVISION);
+    expect(s().avisoAnalisis).toBeNull();
+
+    // Los tres viajan en el RunConfig (con la familia dentro del análisis).
+    expect(s().runConfigActual()).toEqual({
+      pair: { a: REF_KO, b: REF_PEP, exec_a: null, exec_b: null },
+      include_test: false,
+      analysis: { maxlag: 12, fdr_family: FAMILIA },
+      frozen_split: DIVISION,
+      selection_record: SELECCION,
+    });
+    await s().analizar();
+    const enviado = api.analizar.mock.calls[0]![0] as RunConfigIn;
+    expect(enviado.analysis?.fdr_family).toEqual(FAMILIA);
+    expect(enviado.selection_record).toEqual(SELECCION);
+    expect(enviado.frozen_split).toEqual(DIVISION);
+    expect(enviado.include_test).toBe(false);
+  });
+
+  it('construirRunConfig nunca pone include_test (aunque la configuración cargada lo traiga)', async () => {
+    const { s, api } = preparar();
+    s().aplicarRunConfig(filaClasificada({ include_test: true }));
+    expect(construirRunConfigDe(s()).include_test).toBe(false);
+    expect(s().runConfigActual().include_test).toBe(false);
+    await s().crearEstudio('Desde el ranking');
+    const alta = api.crearEstudio.mock.calls[0]![0] as RunConfigIn;
+    expect(alta.include_test).toBe(false);
+    // El estudio se crea con la división común del ranking y con su procedencia.
+    expect(alta.frozen_split).toEqual(DIVISION);
+    expect(alta.selection_record).toEqual(SELECCION);
+    // Sin procedencia, construirRunConfig no añade claves vacías.
+    const minimo = construirRunConfigDe({ par: s().par, config: s().config });
+    expect(minimo).not.toHaveProperty('frozen_split');
+    expect(minimo).not.toHaveProperty('selection_record');
+    expect(minimo).not.toHaveProperty('threshold_tuning');
+  });
+
+  it('setAnalisis quita fdr_family con aviso y conserva selection_record', async () => {
+    const { s } = preparar();
+    s().aplicarRunConfig(filaClasificada());
+    await s().analizar();
+    s().setAnalisis({ maxlag: 8 });
+    expect(s().config.analysis).toEqual({ maxlag: 8 });
+    expect(selectFamiliaRanking(s())).toBeNull();
+    expect(s().avisoAnalisis).toBe(AVISO_FAMILIA_QUITADA);
+    expect(s().avisoAnalisis).toBe('El análisis cambió: el par vuelve a m = 2 (familia propia).');
+    expect(s().analisis).toBeNull();
+    // La selección sigue: el par se eligió igualmente mirando su validación (D.4).
+    expect(s().registroSeleccion).toEqual(SELECCION);
+    // La división común sigue (no cambió la división).
+    expect(s().divisionCongelada).toEqual(DIVISION);
+    const c = s().runConfigActual();
+    expect(c.analysis).toEqual({ maxlag: 8 });
+    expect(c.selection_record).toEqual(SELECCION);
+    expect(c.frozen_split).toEqual(DIVISION);
+  });
+
+  it('volver a m = 2 a propósito (fdr_family: undefined) también lo avisa; otra familia la sustituye', () => {
+    const { s } = preparar();
+    s().aplicarRunConfig(filaClasificada());
+    const otra: FdrFamily = { ranking_hash: 'ef56'.padEnd(64, '0'), pvalues: [0.001, 0.02, 1, 1] };
+    s().setAnalisis({ fdr_family: otra });
+    expect(selectFamiliaRanking(s())).toEqual(otra);
+    expect(s().avisoAnalisis).toBeNull();
+    s().setAnalisis({ fdr_family: undefined });
+    expect(selectFamiliaRanking(s())).toBeNull();
+    expect(s().avisoAnalisis).toBe(AVISO_FAMILIA_QUITADA);
+  });
+
+  it('cambiar analysis.split quita la división congelada y lo avisa', () => {
+    const { s } = preparar();
+    s().aplicarRunConfig(filaClasificada());
+    s().setAnalisis({ split: { train: 0.7, validation: 0.15, test: 0.15 } });
+    expect(s().divisionCongelada).toBeNull();
+    expect(s().avisoAnalisis).toBe(`${AVISO_FAMILIA_QUITADA} ${AVISO_DIVISION_QUITADA}`);
+    expect(s().runConfigActual()).not.toHaveProperty('frozen_split');
+    expect(s().registroSeleccion).toEqual(SELECCION);
+  });
+
+  it('cambiar de par borra fdr_family, selection_record, la división congelada y el aviso', () => {
+    const { s } = preparar();
+    s().aplicarRunConfig(filaClasificada());
+    s().setAnalisis({ maxlag: 8, fdr_family: FAMILIA });
+    s().usarSerie('a', meta('XOM'));
+    expect(selectFamiliaRanking(s())).toBeNull();
+    expect(s().config.analysis).toEqual({ maxlag: 8 });
+    expect(s().registroSeleccion).toBeNull();
+    expect(s().divisionCongelada).toBeNull();
+    expect(s().avisoAnalisis).toBeNull();
+    const c = s().runConfigActual();
+    expect(c.analysis).toEqual({ maxlag: 8 });
+    expect(c).not.toHaveProperty('selection_record');
+    expect(c).not.toHaveProperty('frozen_split');
+  });
+
+  it('intercambiar A y B (el mismo par) borra la familia y la división, pero no selection_record', () => {
+    const { s } = preparar();
+    s().aplicarRunConfig(filaClasificada());
+    s().intercambiarPiernas();
+    expect(selectFamiliaRanking(s())).toBeNull();
+    expect(s().divisionCongelada).toBeNull();
+    expect(s().registroSeleccion).toEqual(SELECCION);
+    // Con otro par, sí se borra.
+    s().limpiarPar();
+    expect(s().registroSeleccion).toBeNull();
+  });
+
+  it('clavePar sigue el criterio del servidor (proveedor:SÍMBOLO ordenados, sin importar A/B)', () => {
+    expect(clavePar({ a: REF_PEP, b: REF_KO })).toBe('yahoo:KO|yahoo:PEP');
+    expect(clavePar({ a: { provider: ' Yahoo ', symbol: 'ko ' }, b: REF_PEP })).toBe(
+      'yahoo:KO|yahoo:PEP',
+    );
+    expect(clavePar({ a: REF_KO, b: null })).toBeNull();
+  });
+});
+
+describe('procedencia de los umbrales: threshold_tuning sigue a los umbrales (H33)', () => {
+  async function conRejillaEnX() {
+    const p = await conParSintetico();
+    expect(selectClavePar(p.s())).toBe(CLAVE_SINT);
+    await p.s().analizar();
+    await p.s().ejecutarBacktest();
+    p.s().aplicarRejilla(plantilla(CLAVE_SINT, 'SINT-A/SINT-B'), CELDA_X);
+    return p;
+  }
+
+  it('aplicar la rejilla pone los umbrales y guarda el registro (sin marcarlo editado)', async () => {
+    const { s } = await conRejillaEnX();
+    expect(umbralesDe(s().config.strategy)).toEqual(CELDA_X);
+    const r = s().registroUmbrales!;
+    expect(r.pair_key).toBe(CLAVE_SINT);
+    expect(r.chosen).toEqual(CELDA_X);
+    expect(r.applied).toEqual(CELDA_X);
+    expect(r.edited_after).toBe(false);
+    expect(r.previous).toEqual({ entry_z: 2, exit_z: 0.5, stop_z: 3.5 });
+    expect(selectUmbralesDeOtroPar(s())).toBe(false);
+    expect(selectUmbralesEditados(s())).toBe(false);
+    // Como cualquier cambio de la estrategia: el backtest deja de valer.
+    expect(s().backtest).toBeNull();
+    expect(s().analisisDesactualizado).toBe(true);
+    expect(s().runConfigActual().threshold_tuning).toEqual(r);
+  });
+
+  it('tras aplicar la rejilla en X, cambiar de par conserva threshold_tuning con el par X', async () => {
+    const { s, api } = await conRejillaEnX();
+    const registro = s().registroUmbrales;
+    s().usarSerie('a', meta('XOM'));
+    expect(s().par.a?.symbol).toBe('XOM');
+    expect(s().registroUmbrales).toEqual(registro);
+    expect(s().registroUmbrales?.pair_key).toBe(CLAVE_SINT);
+    expect(umbralesDe(s().config.strategy)).toEqual(CELDA_X);
+    expect(selectUmbralesDeOtroPar(s())).toBe(true);
+    // Y viaja en la petición del par nuevo: el servidor redacta la variante «otro par».
+    await s().analizar();
+    const enviado = api.analizar.mock.calls.at(-1)![0] as RunConfigIn;
+    expect(enviado.threshold_tuning?.pair_key).toBe(CLAVE_SINT);
+    expect(enviado.strategy).toEqual(CELDA_X);
+    // Generar otro par SINTÉTICO, vaciarlo o intercambiar piernas tampoco lo borra.
+    s().intercambiarPiernas();
+    s().limpiarPar();
+    expect(s().registroUmbrales).toEqual(registro);
+  });
+
+  it('editar entry_z a mano lo conserva con edited_after = true; otros campos no lo tocan', async () => {
+    const { s } = await conRejillaEnX();
+    s().setEstrategia({ stop_loss_pct: 0.08, cooldown_bars: 3 });
+    s().setCostes({ commission_bps: 1 });
+    expect(s().registroUmbrales?.edited_after).toBe(false);
+    expect(selectUmbralesEditados(s())).toBe(false);
+
+    s().setEstrategia({ entry_z: 2.4 });
+    expect(s().registroUmbrales?.edited_after).toBe(true);
+    expect(s().registroUmbrales?.applied).toEqual(CELDA_X);
+    expect(s().registroUmbrales?.pair_key).toBe(CLAVE_SINT);
+    expect(selectUmbralesEditados(s())).toBe(true);
+    expect(s().runConfigActual().threshold_tuning?.edited_after).toBe(true);
+    // Volver al valor aplicado no lo «des-edita» (regla conservadora).
+    s().setEstrategia({ entry_z: CELDA_X.entry_z });
+    expect(s().registroUmbrales?.edited_after).toBe(true);
+  });
+
+  it('restaurarUmbrales() lo borra y devuelve los umbrales a DEFECTOS_ESTRATEGIA', async () => {
+    const { s } = await conRejillaEnX();
+    s().setEstrategia({ stop_loss_pct: 0.08 });
+    s().restaurarUmbrales();
+    expect(s().registroUmbrales).toBeNull();
+    expect(umbralesDe(s().config.strategy)).toEqual({
+      entry_z: DEFECTOS_ESTRATEGIA.entry_z,
+      exit_z: DEFECTOS_ESTRATEGIA.exit_z,
+      stop_z: DEFECTOS_ESTRATEGIA.stop_z,
+    });
+    // Solo los umbrales: el resto de la estrategia se queda.
+    expect(s().config.strategy).toEqual({ stop_loss_pct: 0.08 });
+    expect(s().runConfigActual()).not.toHaveProperty('threshold_tuning');
+    expect(selectUmbralesDeOtroPar(s())).toBe(false);
+  });
+
+  it('aplicar otra rejilla lo sustituye (también tras editar a mano)', async () => {
+    const { s } = await conRejillaEnX();
+    s().setEstrategia({ exit_z: 0.4 });
+    expect(s().registroUmbrales?.edited_after).toBe(true);
+    s().usarSerie('a', meta('XOM'));
+    const celdaY = { entry_z: 1.75, exit_z: 0, stop_z: 3 };
+    s().aplicarRejilla(plantilla('synthetic:SINT-B|yahoo:XOM', 'XOM/SINT-B'), celdaY);
+    const r = s().registroUmbrales!;
+    expect(r.pair_key).toBe('synthetic:SINT-B|yahoo:XOM');
+    expect(r.pair_label).toBe('XOM/SINT-B');
+    expect(r.applied).toEqual(celdaY);
+    expect(r.edited_after).toBe(false);
+    expect(umbralesDe(s().config.strategy)).toEqual(celdaY);
+    expect(selectUmbralesDeOtroPar(s())).toBe(false);
+  });
+
+  it('aplicar la celda actual guarda el registro aunque los umbrales no cambien', async () => {
+    const { s } = await conParSintetico();
+    await s().ejecutarBacktest();
+    const actual = umbralesDe(s().config.strategy);
+    s().setEstrategia({ ...actual });
+    await s().ejecutarBacktest();
+    expect(s().backtest).not.toBeNull();
+    s().aplicarRejilla(plantilla(CLAVE_SINT, 'SINT-A/SINT-B'), actual);
+    expect(s().registroUmbrales?.applied).toEqual(actual);
+    // El backtest anterior no llevaba la procedencia: deja de valer.
+    expect(s().backtest).toBeNull();
+  });
+
+  it('aplicarRunConfig toma el registro de la configuración cargada, o lo borra si no trae', async () => {
+    const { s } = await conRejillaEnX();
+    s().aplicarRunConfig(filaClasificada());
+    expect(s().registroUmbrales).toBeNull();
+    expect(s().runConfigActual()).not.toHaveProperty('threshold_tuning');
+
+    const guardado: ThresholdTuningRecord = {
+      ...plantilla('yahoo:KO|yahoo:PEP', 'KO/PEP'),
+      chosen: CELDA_X,
+      applied: CELDA_X,
+      edited_after: true,
+    };
+    s().aplicarRunConfig(filaClasificada({ strategy: { ...CELDA_X }, threshold_tuning: guardado }));
+    expect(s().registroUmbrales).toEqual(guardado);
+    expect(s().runConfigActual().threshold_tuning).toEqual(guardado);
+  });
+
+  it('restablecer la estrategia (o todo) también lo borra', async () => {
+    const { s } = await conRejillaEnX();
+    s().restablecerConfig('costs');
+    expect(s().registroUmbrales).not.toBeNull();
+    s().restablecerConfig('strategy');
+    expect(s().registroUmbrales).toBeNull();
+    expect(s().config.strategy).toEqual({});
+    s().aplicarRejilla(plantilla(CLAVE_SINT, 'SINT-A/SINT-B'), CELDA_X);
+    s().restablecerConfig();
+    expect(s().registroUmbrales).toBeNull();
+    expect(s().config).toEqual({ analysis: {}, strategy: {}, costs: {} });
   });
 });

@@ -4,10 +4,11 @@
  * Sin React: se prueba con Vitest.
  */
 import type { BacktestOut, BacktestSegmentOut, RunConfig, SampleSplit } from '@/api';
+import { configSintetica, nombreArchivo } from '@/lib/archivos';
 import { formatEntero, formatNumber } from '@/lib/format';
 
-/** Prefijo de TODOS los archivos exportados con datos sintéticos (decisiones D5 y A4). */
-export const PREFIJO_SINTETICO = 'SINTETICO_';
+/** Prefijo SINTETICO_, nombres y marca SINTÉTICA: promovidos a la base (G82). */
+export { configSintetica, nombreArchivo, PREFIJO_SINTETICO } from '@/lib/archivos';
 
 export interface DescripcionArchivo {
   /** Nombre base dentro del ZIP (sin el prefijo SINTETICO_). */
@@ -63,20 +64,6 @@ export const ARCHIVOS_EXPORTACION: readonly DescripcionArchivo[] = [
       'Dice si la prueba está contaminada y por qué (según el registro del estudio, si lo hay).',
   },
 ] as const;
-
-/** Nombre con el prefijo SINTETICO_ si los datos son sintéticos. */
-export function nombreArchivo(base: string, sintetico: boolean): string {
-  return sintetico ? `${PREFIJO_SINTETICO}${base}` : base;
-}
-
-/** True si la configuración fijada usa datos SINTÉTICOS. */
-export function configSintetica(config: RunConfig): boolean {
-  const { pair } = config;
-  return (
-    config.data_origin === 'SINTETICO' ||
-    [pair.a, pair.b, pair.exec_a, pair.exec_b].some((r) => r?.provider === 'synthetic')
-  );
-}
 
 /** Instantánea de cada serie de la configuración (para mostrarla antes de exportar). */
 export interface FilaInstantanea {
