@@ -60,7 +60,7 @@ from mrlab.api.routers.exports import (
     report_response,
     zip_response,
 )
-from mrlab.api.schemas import ERROR_RESPONSES, RUN_400
+from mrlab.api.schemas import ERROR_RESPONSES, RUN_400, STUDY_CONFIG_400
 from mrlab.api.state import AppState, get_state
 from mrlab.domain.models import DataOrigin
 from mrlab.reporting.run_config import RunConfig
@@ -322,7 +322,7 @@ def get_study(study_id: str = STUDY_ID, state: AppState = Depends(get_state)) ->
         "exportaciones), aunque después se vuelva a la configuración original."
     ),
     response_description=OK,
-    responses=STUDY_RESPONSES,
+    responses={**STUDY_RESPONSES, 400: STUDY_CONFIG_400},
 )
 def update_study(
     req: StudyUpdate, study_id: str = STUDY_ID, state: AppState = Depends(get_state)

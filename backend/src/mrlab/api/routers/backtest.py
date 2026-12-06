@@ -21,14 +21,15 @@ Precisiones de la implementación:
   400). Dentro del trabajo, el error de un par (p. ej. el proveedor no responde) queda en su
   ``error`` y los demás pares siguen; un par bloqueado (p. ej. monedas distintas, ⛔) no es un
   error: su fila dice por qué no se simuló.
-- El resultado del trabajo es ``CompareResult`` {items, note, synthetic, disclaimer}; cada fila
-  lleva su ``index`` (posición en la petición) y la configuración fijada para reproducirla.
+- El resultado del trabajo es ``CompareResult`` {kind = «comparacion», items, note, synthetic,
+  disclaimer}; cada fila lleva su ``index`` (posición en la petición) y la configuración fijada
+  para reproducirla. ``kind`` discrimina el resultado en ``JobOut.result`` (decisión H12).
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
@@ -43,7 +44,7 @@ from mrlab.api.dto import (
     core_config,
 )
 from mrlab.api.errors import json_safe
-from mrlab.api.jobs import ProgressCallback
+from mrlab.api.jobs import COMPARE_KIND, ProgressCallback
 from mrlab.api.openapi_models import EducationalOut
 from mrlab.api.routers.analysis import RUN_RESPONSES, run_without_test, study_only_error
 from mrlab.api.schemas import ERROR_RESPONSES, RUN_400, ErrorBody
@@ -60,7 +61,6 @@ router = APIRouter(tags=["backtest"])
 OK = "Respuesta correcta."
 MIN_COMPARE = 2
 MAX_COMPARE = 10
-COMPARE_KIND = "comparacion"
 
 COMPARE_NOTE = (
     "Cada par se simula por separado con su propio capital inicial. Las filas siguen el orden de "
@@ -141,6 +141,14 @@ class CompareItem(BaseModel):
             "SINTÉTICOS)."
         ),
     )
+    notes: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Avisos de procedencia del servidor (decisiones H28 y H33): par elegido en un "
+            "ranking (validación optimista), familia del ranking o umbrales de la rejilla. Vacía "
+            "sin esos registros."
+        ),
+    )
     initial_capital: float = Field(description="Capital inicial de ESTE par.")
     validation_metrics: Metrics | None = Field(
         None, description="Métricas del segmento de VALIDACIÓN (null si no se simuló)."
@@ -163,6 +171,13 @@ class CompareItem(BaseModel):
 class CompareResult(EducationalOut):
     """Resultado del trabajo de comparación (en GET /api/jobs/{id} → result)."""
 
+    kind: Literal["comparacion"] = Field(
+        COMPARE_KIND,
+        description=(
+            "Tipo de resultado: siempre «comparacion». Distingue este resultado de los demás en "
+            "JobOut.result (decisión H12)."
+        ),
+    )
     items: list[CompareItem] = Field(description="Un resultado por par, en el orden de entrada.")
     metric_help: dict[str, str] = Field(
         default_factory=lambda: dict(METRIC_HELP), description="Ayuda de una línea por métrica."
@@ -207,6 +222,7 @@ def _compare_item(
         discard_reasons=list(an.discard_reasons),
         blocked_reason=blocked_reason(an),
         warnings=list(an.warnings),
+        notes=list(result.notes),
         validation_metrics=validation.metrics if validation is not None else None,
         validation_error=result.segment_errors.get(Segment.VALIDATION),
         synthetic=result.is_synthetic,

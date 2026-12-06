@@ -8,14 +8,17 @@ este módulo completa el esquema OpenAPI al generarlo:
    ``XOut`` si existen (``RunConfig`` ← ``RunConfigIn``, ``SeriesMeta`` ← ``SeriesMetaOut``…).
 2. Añade las descripciones de ``CORE_FIELDS`` (y la ayuda de una línea de cada métrica,
    ``METRIC_HELP``), las de cada modelo (``CORE_SCHEMAS``) y las de cada enumeración
-   (``ENUM_DESCRIPTIONS``).
+   (``ENUM_DESCRIPTIONS``). Completa con ``VALUE_NOTES`` la descripción de los campos de valores
+   fijos que no son enumeraciones con nombre (``Literal`` del núcleo) y sustituye con
+   ``FIELD_TITLES`` los títulos automáticos que coincidirían con textos de FastAPI en inglés.
 3. Da nombres estables a los formularios multipart (``FORM_SCHEMAS``): FastAPI los llama
    «Body_<operación>», un nombre poco útil para generar los tipos TypeScript.
 
 4. Añade las respuestas 403 y 413 que dan los middleware (F29, F30) a las operaciones que
    cambian datos.
 
-Solo rellena descripciones que faltan: nunca cambia tipos, nombres ni valores. ``install_openapi``
+Solo rellena descripciones que faltan (o las completa con ``VALUE_NOTES``): nunca cambia tipos,
+nombres ni valores. ``install_openapi``
 sustituye ``app.openapi`` por la versión completada (en caché, como hace FastAPI).
 """
 
@@ -28,6 +31,7 @@ from fastapi import FastAPI
 
 from mrlab.api.middleware import MAX_JSON_BODY_BYTES, UNSAFE_METHODS, UPLOAD_PATHS
 from mrlab.backtest.metrics import METRIC_HELP
+from mrlab.strategy.state_machine import EXIT_PRIORITY, ExitReason
 
 #: Descripciones de los campos de los modelos del núcleo que aparecen en las respuestas.
 CORE_FIELDS: dict[str, dict[str, str]] = {
@@ -273,6 +277,30 @@ FORM_SCHEMAS: dict[str, tuple[str, str]] = {
     ),
 }
 
+#: Nombre corto de cada condición de salida, para describir su prioridad.
+EXIT_REASON_SHORT: dict[ExitReason, str] = {
+    ExitReason.FORCED: "salida forzada",
+    ExitReason.STOP_MONEY: "stop monetario",
+    ExitReason.STOP_Z: "stop z",
+    ExitReason.RECALIBRATION: "recalibración",
+    ExitReason.END_OF_WINDOW: "fin de ventana",
+    ExitReason.MAX_TIME: "tiempo máximo",
+    ExitReason.NORMAL: "salida normal",
+}
+
+
+def exit_reason_description() -> str:
+    """Descripción de ``ExitReason`` con la prioridad REAL del motor (``EXIT_PRIORITY``)."""
+    priority = " > ".join(EXIT_REASON_SHORT[r] for r in EXIT_PRIORITY)
+    return (
+        f"Condición de salida. Prioridad, de mayor a menor: {priority}. Solo las decide el "
+        "motor: «salida_forzada» (capital agotado o reducción imposible), «recalibracion» (con β "
+        "recalibrado, el tramo nuevo no es válido o el ajuste de la pierna x no se puede "
+        "ejecutar: se cierra la posición) y «fin_de_ventana» (cierre al final de un tramo de "
+        "evaluación del avance por ventanas)."
+    )
+
+
 #: Descripciones de las enumeraciones (sus valores ya están en español).
 ENUM_DESCRIPTIONS: dict[str, str] = {
     "AssetClass": "Clase de activo.",
@@ -281,10 +309,7 @@ ENUM_DESCRIPTIONS: dict[str, str] = {
     ),
     "DataOrigin": "Tipo de datos: HISTORICO o SINTETICO (nunca se presentan como históricos).",
     "Direction": "Dirección de Engle–Granger: «a_sobre_b» (A dependiente) o «b_sobre_a».",
-    "ExitReason": (
-        "Condición de salida. Prioridad: stop monetario > stop z > tiempo máximo > salida normal "
-        "(«salida_forzada»: capital agotado o reducción imposible)."
-    ),
+    "ExitReason": exit_reason_description(),
     "PairStatus": (
         "Estado del par: «evidencia» (✅ evidencia de cointegración en la ventana evaluada), "
         "«evidencia_insuficiente», «supuestos_dudosos», «inestable» (⚠️) o "
@@ -296,6 +321,29 @@ ENUM_DESCRIPTIONS: dict[str, str] = {
     "Side": "Lado de la posición en el spread.",
     "SpreadType": "Tipo de spread: logarítmico o en precios.",
     "SyntheticScenario": "Escenario del generador SINTÉTICO.",
+}
+
+
+#: Valores de los campos que son ``Literal`` en el núcleo (sin enumeración con nombre, así que
+#: ``ENUM_DESCRIPTIONS`` no llega a ellos): se añaden al final de la descripción del campo.
+VALUE_NOTES: dict[str, dict[str, str]] = {
+    "TestColumn": {
+        "state": (
+            "Valores: «sin_estudio» (la prueba común sigue sin usar; solo se ejecuta en un "
+            "estudio), «pendiente» (reservada por un estudio que aún no la ejecutó), «ejecutada» "
+            "(un estudio ya la ejecutó y sigue limpia) o «contaminada» (ejecutada y con la "
+            "configuración cambiada después). Nunca lleva métricas de la prueba."
+        ),
+    },
+    "RankingResult": {
+        "kind": "Siempre «ranking»: distingue este resultado en JobOut.result (decisión H12).",
+    },
+}
+
+#: Títulos que pydantic deriva del nombre (en inglés) del campo y que coincidirían con los
+#: textos por defecto de FastAPI (p. ej. «Validation Error»).
+FIELD_TITLES: dict[str, dict[str, str]] = {
+    "RankingRow": {"validation_error": "Error de la validación"},
 }
 
 
@@ -398,6 +446,15 @@ def enrich_openapi(spec: dict[str, Any]) -> dict[str, Any]:
         for prop, text in extra.get(name, {}).items():
             if prop in props and not props[prop].get("description"):
                 props[prop]["description"] = text
+        for prop, note in VALUE_NOTES.get(name, {}).items():
+            if prop in props:
+                current = (props[prop].get("description") or "").strip()
+                if note not in current:
+                    sep = "" if not current else (" " if current.endswith(".") else ". ")
+                    props[prop]["description"] = f"{current}{sep}{note}"
+        for prop, title in FIELD_TITLES.get(name, {}).items():
+            if prop in props:
+                props[prop]["title"] = title
     return spec
 
 

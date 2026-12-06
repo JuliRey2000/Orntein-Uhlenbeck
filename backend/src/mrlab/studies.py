@@ -878,6 +878,10 @@ class StudyStore:
             if threshold_tuning is not KEEP:
                 updates[THRESHOLD_TUNING_FIELD] = threshold_tuning
             new = old.model_copy(update={**updates, "config_hash": None})
+            # model_copy no valida: las reglas entre secciones (p. ej. la ventana mínima de la
+            # recalibración según analysis.maxlag, ConfigError) se comprueban ANTES de escribir,
+            # para que un cambio inválido no deje en disco un estudio que ya no se puede leer.
+            RunConfig.model_validate(new.model_dump())
             new = new.model_copy(update={"config_hash": config_hash(new)})
             fields = _changed_fields(old, new)
             hash_before, hash_after = _stored_hash(old), _stored_hash(new)

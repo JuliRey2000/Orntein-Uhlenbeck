@@ -888,6 +888,11 @@ export interface components {
             config: components["schemas"]["RunConfig"];
             /** @description Análisis completo del par */
             analysis: components["schemas"]["PairAnalysisOut"];
+            /**
+             * Notes
+             * @description Avisos de procedencia que genera el servidor (decisiones H28 y H33): el par se eligió en un ranking (su validación ya se usó para elegirlo y es optimista), su estado usa la familia de la corrección del ranking, o los umbrales salen de la rejilla de validación. Lista vacía sin esos registros en la configuración. En el backtest también encabezan los avisos de cada segmento.
+             */
+            notes?: string[];
         };
         /**
          * AnalysisPatch
@@ -1236,6 +1241,11 @@ export interface components {
              * @description Avisos del análisis del par que afectan a la lectura del backtest (p. ej. riesgo de base al operar un proxy, fechas excluidas al alinear, datos SINTÉTICOS)
              */
             analysis_warnings?: string[];
+            /**
+             * Notes
+             * @description Avisos de procedencia que genera el servidor (decisiones H28 y H33): el par se eligió en un ranking (su validación ya se usó para elegirlo y es optimista), su estado usa la familia de la corrección del ranking, o los umbrales salen de la rejilla de validación. Lista vacía sin esos registros en la configuración. En el backtest también encabezan los avisos de cada segmento.
+             */
+            notes?: string[];
         };
         /**
          * BacktestSegmentOut
@@ -1264,7 +1274,7 @@ export interface components {
              * @description Última fecha simulada
              */
             end?: string | null;
-            /** @description Serie diaria en columnas: date, z, state, q_y, q_x, price_y, price_x, pnl_gross, cost_commission, cost_slippage, cost_borrow, cost_financing, cost_total, pnl_net, equity, gross_exposure, net_exposure, leverage, realized_cum, unrealized, trade_id, event */
+            /** @description Serie diaria en columnas: date, z, state, q_y, q_x, price_y, price_x, pnl_gross, cost_commission, cost_slippage, cost_borrow, cost_financing, cost_total, pnl_net, equity, gross_exposure, net_exposure, leverage, realized_cum, unrealized, trade_id, event; con β recalibrado, además beta, tramo, z_tramo (β vigente, tramo y z al empezar cada tramo) */
             daily?: components["schemas"]["ColumnsOut"] | null;
             /**
              * Trades
@@ -1304,7 +1314,7 @@ export interface components {
             } | null;
             /**
              * Beta
-             * @description β del spread (fijo de formación)
+             * @description β del spread estimado en formación; con β recalibrado, el β vigente cada día está en la columna beta de daily y los tramos en rebalancing
              */
             beta?: number | null;
             /** @description log o precio */
@@ -1316,6 +1326,8 @@ export interface components {
              * @description Periodos por año (252 o 365)
              */
             periods_per_year?: number | null;
+            /** @description Recalibración de β (decisiones H18, H24 y H32): número y coste de los rebalanceos de la pierna x, desglose por operación (by_trade) y tabla de tramos (segments: β, validez, ADF informativo y, si el tramo es válido, el OU del tramo). Sus costes ya están incluidos en los de las operaciones y en la serie diaria. Null con β fijo. */
+            rebalancing?: components["schemas"]["RebalanceSummary"] | null;
             /**
              * Error
              * @description Por qué no se pudo simular el segmento
@@ -1565,6 +1577,11 @@ export interface components {
              */
             warnings?: string[];
             /**
+             * Notes
+             * @description Avisos de procedencia del servidor (decisiones H28 y H33): par elegido en un ranking (validación optimista), familia del ranking o umbrales de la rejilla. Vacía sin esos registros.
+             */
+            notes?: string[];
+            /**
              * Initial Capital
              * @description Capital inicial de ESTE par.
              */
@@ -1617,6 +1634,11 @@ export interface components {
              * @default false
              */
             synthetic?: boolean;
+            /**
+             * @description Tipo de resultado: siempre «comparacion». Distingue este resultado de los demás en JobOut.result (decisión H12). (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "comparacion";
             /**
              * Items
              * @description Un resultado por par, en el orden de entrada.
@@ -1911,6 +1933,97 @@ export interface components {
          */
         Direction: "a_sobre_b" | "b_sobre_a";
         /**
+         * DiscardedRow
+         * @description Par evaluado que no se clasificó (⛔ incluidos), con todas sus causas (H4).
+         */
+        DiscardedRow: {
+            /**
+             * A
+             * @description Símbolo de la serie A
+             */
+            a: string;
+            /**
+             * B
+             * @description Símbolo de la serie B
+             */
+            b: string;
+            /**
+             * Pair Key
+             * @description Identidad del par
+             */
+            pair_key: string;
+            /** @description Estado del par */
+            status: components["schemas"]["PairStatus"];
+            /**
+             * Status Label
+             * @description Estado en español
+             */
+            status_label: string;
+            /**
+             * Causes
+             * @description Causas del estado
+             */
+            causes: components["schemas"]["Cause"][];
+            /**
+             * Discard Reasons
+             * @description Razones del panel de descarte
+             */
+            discard_reasons: components["schemas"]["Cause"][];
+            /**
+             * Strategy Allowed
+             * @description True si el OU es válido y nada bloquea
+             */
+            strategy_allowed: boolean;
+            /**
+             * Ou Valid
+             * @description True si el OU de formación es válido
+             */
+            ou_valid: boolean;
+            /** @description Dirección elegida (si hubo EG) */
+            direction?: components["schemas"]["Direction"] | null;
+            /**
+             * P Raw
+             * @description p original de la dirección elegida
+             */
+            p_raw: number | null;
+            /**
+             * P Adj Universe
+             * @description p ajustado del universo (null fuera)
+             */
+            p_adj_universe: number | null;
+            /**
+             * P Adj Pair
+             * @description p ajustado del par aislado (m = 2)
+             */
+            p_adj_pair: number | null;
+            /**
+             * In Family
+             * @description True si el par está en la familia de la corrección
+             */
+            in_family: boolean;
+            /** @description Motivo por el que quedó fuera de la familia */
+            family_exclusion?: components["schemas"]["FamilyExclusion"] | null;
+            /**
+             * Frac Fail
+             * @description Fracción de ventanas fallidas
+             */
+            frac_fail: number | null;
+            /**
+             * Beta Sign Change
+             * @description True si β cambia de signo
+             */
+            beta_sign_change: boolean | null;
+            /** @description Columna «Prueba» (solo estudios) */
+            test_column?: components["schemas"]["TestColumn"] | null;
+            /**
+             * Synthetic
+             * @description True si el par usa datos SINTÉTICOS
+             */
+            synthetic: boolean;
+            /** @description Partes propias del RunConfig de la fila */
+            config_parts: components["schemas"]["RowConfigParts"];
+        };
+        /**
          * EGDecision
          * @description Decisión de cointegración con el p-value ajustado por pruebas múltiples.
          */
@@ -2184,6 +2297,29 @@ export interface components {
             };
         };
         /**
+         * ErrorInfo
+         * @description Error en español con código estable (como el de la API).
+         */
+        ErrorInfo: {
+            /**
+             * Code
+             * @description Código estable del error
+             */
+            code: string;
+            /**
+             * Message
+             * @description Mensaje en español
+             */
+            message: string;
+            /**
+             * Details
+             * @description Datos adicionales
+             */
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        /**
          * ErrorResponse
          * @description Formato único de los errores de la API.
          */
@@ -2271,7 +2407,7 @@ export interface components {
         };
         /**
          * ExitReason
-         * @description Condición de salida. Prioridad: stop monetario > stop z > tiempo máximo > salida normal («salida_forzada»: capital agotado o reducción imposible).
+         * @description Condición de salida. Prioridad, de mayor a menor: salida forzada > stop monetario > stop z > recalibración > fin de ventana > tiempo máximo > salida normal. Solo las decide el motor: «salida_forzada» (capital agotado o reducción imposible), «recalibracion» (con β recalibrado, el tramo nuevo no es válido o el ajuste de la pierna x no se puede ejecutar: se cierra la posición) y «fin_de_ventana» (cierre al final de un tramo de evaluación del avance por ventanas).
          * @enum {string}
          */
         ExitReason: "stop_monetario" | "stop_z" | "tiempo_maximo" | "salida_normal" | "salida_forzada" | "recalibracion" | "fin_de_ventana";
@@ -2288,6 +2424,146 @@ export interface components {
              * @default false
              */
             excel_es?: boolean;
+        };
+        /**
+         * FamilyBlock
+         * @description Cabecera de la familia de la corrección del universo (A.4).
+         */
+        FamilyBlock: {
+            /**
+             * Method
+             * @description bh (Benjamini–Hochberg) o by (Benjamini–Yekutieli)
+             */
+            method: string;
+            /**
+             * Method Label
+             * @description Nombre del método
+             */
+            method_label: string;
+            /**
+             * Q
+             * @description q de la FDR (informativo: no decide, A8)
+             */
+            q: number;
+            /**
+             * Alpha Level
+             * @description Umbral del p ajustado que decide la evidencia
+             */
+            alpha_level: number;
+            /**
+             * M
+             * @description Número de pruebas de la familia (2 × pares)
+             */
+            m: number;
+            /**
+             * N Pairs
+             * @description Pares en la familia (K)
+             */
+            n_pairs: number;
+            /**
+             * N Rejected
+             * @description Pruebas con p ajustado ≤ alpha_level
+             */
+            n_rejected: number;
+            /**
+             * N Pairs Rejected
+             * @description Pares con p ajustado ≤ alpha_level en la dirección elegida
+             */
+            n_pairs_rejected: number;
+            /**
+             * Excluded
+             * @description Pares fuera de la familia y su motivo
+             */
+            excluded: components["schemas"]["FamilyExclusion"][];
+            /**
+             * Reserved After
+             * @description Pares reservados durante el cálculo (en m, sin fila)
+             */
+            reserved_after?: components["schemas"]["ReservedAfter"][];
+            /**
+             * Summary
+             * @description Resumen en español para la cabecera
+             */
+            summary: string;
+        };
+        /**
+         * FamilyExclusion
+         * @description Par que quedó fuera de la familia de la corrección, con su motivo.
+         */
+        FamilyExclusion: {
+            /**
+             * A
+             * @description Símbolo de la serie A
+             */
+            a: string;
+            /**
+             * B
+             * @description Símbolo de la serie B
+             */
+            b: string;
+            /**
+             * Pair Key
+             * @description Identidad del par («proveedor:SÍMBOLO|…»)
+             */
+            pair_key: string;
+            /**
+             * Code
+             * @description Motivo (código estable)
+             */
+            code: string;
+            /**
+             * Message
+             * @description Motivo en español
+             */
+            message: string;
+        };
+        /**
+         * FamilyTest
+         * @description Una de las 2K pruebas de la familia, en orden canónico.
+         */
+        FamilyTest: {
+            /**
+             * A
+             * @description Símbolo de la serie A
+             */
+            a: string;
+            /**
+             * B
+             * @description Símbolo de la serie B
+             */
+            b: string;
+            /**
+             * Pair Key
+             * @description Identidad del par
+             */
+            pair_key: string;
+            /** @description Dirección de la prueba */
+            direction: components["schemas"]["Direction"];
+            /**
+             * Dependent
+             * @description Serie dependiente de la regresión
+             */
+            dependent: string;
+            /**
+             * Independent
+             * @description Serie independiente de la regresión
+             */
+            independent: string;
+            /**
+             * P Raw
+             * @description p-value original (Engle–Granger, MacKinnon)
+             */
+            p_raw: number;
+            /**
+             * P Adjusted
+             * @description p-value ajustado con toda la familia (m = 2K)
+             */
+            p_adjusted: number;
+            /**
+             * Rejected
+             * @description True si el p ajustado es ≤ alpha_level
+             */
+            rejected: boolean;
         };
         /**
          * FdrFamily
@@ -2589,7 +2865,7 @@ export interface components {
             id: string;
             /**
              * Kind
-             * @description Tipo de trabajo (p. ej. «comparacion»).
+             * @description Tipo de trabajo: «comparacion» (comparación de pares), «ranking» (ranking de un universo) o «avance_por_ventanas» (avance por ventanas). El resultado lleva el mismo valor en su campo «kind».
              */
             kind: string;
             /**
@@ -2640,11 +2916,9 @@ export interface components {
             cancel_requested?: boolean;
             /**
              * Result
-             * @description Resultado (solo si está completado). Para kind = «comparacion»: CompareResult, con una fila por par en el orden de la petición.
+             * @description Resultado (solo si está completado), discriminado por su campo «kind», igual al del trabajo: «comparacion» → CompareResult (una fila por par, en el orden de la petición); «ranking» → RankingResult (pares clasificados, descartados y no evaluados, con la familia de la corrección por pruebas múltiples). Null mientras no termina, si se canceló o si terminó con error.
              */
-            result?: components["schemas"]["CompareResult"] | {
-                [key: string]: unknown;
-            } | null;
+            result?: (components["schemas"]["CompareResult"] | components["schemas"]["RankingResult"]) | null;
             /** @description Error en español {code, message, details} si terminó con error (sin trazas). */
             error?: components["schemas"]["ErrorBody"] | null;
             /**
@@ -2665,7 +2939,7 @@ export interface components {
             id: string;
             /**
              * Kind
-             * @description Tipo de trabajo (p. ej. «comparacion»).
+             * @description Tipo de trabajo: «comparacion» (comparación de pares), «ranking» (ranking de un universo) o «avance_por_ventanas» (avance por ventanas). El resultado lleva el mismo valor en su campo «kind».
              */
             kind: string;
             /**
@@ -3000,6 +3274,47 @@ export interface components {
             series: {
                 [key: string]: (number | null)[];
             };
+        };
+        /**
+         * NotEvaluatedPair
+         * @description Par no evaluado: su periodo está reservado por la prueba pendiente de un estudio.
+         */
+        NotEvaluatedPair: {
+            /**
+             * A
+             * @description Símbolo de la serie A
+             */
+            a: string;
+            /**
+             * B
+             * @description Símbolo de la serie B
+             */
+            b: string;
+            /**
+             * Pair Key
+             * @description Identidad del par
+             */
+            pair_key: string;
+            /**
+             * Code
+             * @description Motivo (PERIODO_DE_PRUEBA_RESERVADO)
+             */
+            code: string;
+            /**
+             * Message
+             * @description Motivo, estudio, fechas y cómo seguir
+             */
+            message: string;
+            /**
+             * Study Id
+             * @description Estudio que reserva la prueba
+             */
+            study_id?: string | null;
+            /**
+             * Note
+             * @description Nota adicional (p. ej. reservado durante el cálculo)
+             */
+            note?: string | null;
         };
         /**
          * OUForecast
@@ -3748,6 +4063,336 @@ export interface components {
             note: string;
         };
         /**
+         * RankingResult
+         * @description Resultado del trabajo de ranking (A.5).
+         */
+        RankingResult: {
+            /**
+             * @description Tipo de resultado. Siempre «ranking»: distingue este resultado en JobOut.result (decisión H12). (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "ranking";
+            /**
+             * Disclaimer
+             * @description Aviso educativo obligatorio
+             * @default Herramienta educativa. No constituye asesoría de inversión. Resultados históricos y simulados no garantizan resultados futuros.
+             */
+            disclaimer?: string;
+            /**
+             * Synthetic
+             * @description True si alguna serie es SINTÉTICA
+             * @default false
+             */
+            synthetic?: boolean;
+            /** @description Configuración reproducible con su hash */
+            config: components["schemas"]["UniverseRankConfig"];
+            /** @description Pesos del cálculo */
+            weights: components["schemas"]["ScoreWeights"];
+            /** @description División común del universo */
+            split: components["schemas"]["UniverseSplit"];
+            /**
+             * N Pairs
+             * @description Pares del universo pedido (n·(n−1)/2)
+             */
+            n_pairs: number;
+            /** @description Familia de la corrección por pruebas múltiples */
+            family: components["schemas"]["FamilyBlock"];
+            /**
+             * Family Tests
+             * @description Pruebas de la familia en orden canónico
+             */
+            family_tests: components["schemas"]["FamilyTest"][];
+            /**
+             * Rows
+             * @description Pares clasificados, ordenados por puntaje
+             */
+            rows: components["schemas"]["RankingRow"][];
+            /**
+             * Discarded
+             * @description Pares descartados en orden canónico
+             */
+            discarded: components["schemas"]["DiscardedRow"][];
+            /**
+             * Not Evaluated
+             * @description Pares no evaluados
+             */
+            not_evaluated: components["schemas"]["NotEvaluatedPair"][];
+            /**
+             * Series Not Loaded
+             * @description Series que no se cargaron
+             */
+            series_not_loaded: components["schemas"]["SeriesNotLoaded"][];
+            /**
+             * Notes
+             * @description Notas de la cabecera, en español
+             */
+            notes: string[];
+        };
+        /**
+         * RankingRow
+         * @description Par clasificado (✅ con la familia del universo y con permiso para operar).
+         */
+        RankingRow: {
+            /**
+             * Rank
+             * @description Puesto (1 = mayor puntaje)
+             */
+            rank: number;
+            /**
+             * A
+             * @description Símbolo de la serie A
+             */
+            a: string;
+            /**
+             * B
+             * @description Símbolo de la serie B
+             */
+            b: string;
+            /**
+             * Pair Key
+             * @description Identidad del par
+             */
+            pair_key: string;
+            /**
+             * Dependent
+             * @description Serie dependiente (dirección elegida)
+             */
+            dependent: string;
+            /**
+             * Independent
+             * @description Serie independiente
+             */
+            independent: string;
+            /** @description Dirección elegida (menor p sin ajustar) */
+            direction: components["schemas"]["Direction"];
+            /** @description Estado del par (siempre ✅ en esta tabla) */
+            status: components["schemas"]["PairStatus"];
+            /**
+             * Status Label
+             * @description Estado en español
+             */
+            status_label: string;
+            /**
+             * In Family
+             * @description Siempre True: la fila está en la familia
+             * @default true
+             */
+            in_family?: boolean;
+            /**
+             * Score
+             * @description Puntaje compuesto Σ wᵢ·sᵢ
+             */
+            score: number;
+            /**
+             * Components
+             * @description Componentes s₁…s₆ con su desglose
+             */
+            components: {
+                [key: string]: components["schemas"]["ScoreComponent"];
+            };
+            /**
+             * P Raw
+             * @description p original de la dirección elegida
+             */
+            p_raw: number | null;
+            /**
+             * P Adj Universe
+             * @description p ajustado con la familia del universo
+             */
+            p_adj_universe: number | null;
+            /**
+             * P Adj Pair
+             * @description p ajustado del par aislado (m = 2)
+             */
+            p_adj_pair: number | null;
+            /**
+             * Beta
+             * @description β de formación (hedge ratio)
+             */
+            beta: number | null;
+            /**
+             * Half Life
+             * @description Vida media del OU (en la unidad del par)
+             */
+            half_life: number | null;
+            /**
+             * Time Unit
+             * @description Unidad de la vida media
+             */
+            time_unit: string | null;
+            /**
+             * Sigma Eq
+             * @description σ de equilibrio del OU (unidades del spread)
+             */
+            sigma_eq: number | null;
+            /**
+             * Cost Ratio
+             * @description Coste ida y vuelta / ((z_entrada − z_salida)·σ_eq)
+             */
+            cost_ratio: number | null;
+            /** @description Validación simulada (null si no se pudo simular) */
+            validation: components["schemas"]["ValidationSummary"] | null;
+            /**
+             * Error de la validación
+             * @description Por qué no se pudo simular
+             */
+            validation_error?: string | null;
+            /**
+             * Illustrative Only
+             * @description True si el resultado es solo ilustrativo
+             */
+            illustrative_only: boolean;
+            /**
+             * Illustrative Reasons
+             * @description Motivos del «solo ilustrativo»
+             */
+            illustrative_reasons: string[];
+            /**
+             * Discard Reasons
+             * @description Razones del panel de descarte
+             */
+            discard_reasons: components["schemas"]["Cause"][];
+            /** @description Columna «Prueba» (solo estudios) */
+            test_column?: components["schemas"]["TestColumn"] | null;
+            /**
+             * Synthetic
+             * @description True si el par usa datos SINTÉTICOS
+             */
+            synthetic: boolean;
+            /** @description Partes propias del RunConfig de la fila */
+            config_parts: components["schemas"]["RowConfigParts"];
+        };
+        /**
+         * RebalanceSummary
+         * @description Resumen de los rebalanceos con β recalibrado (sección C.3, H24). Solo desglosa: sus
+         *     costes ya están dentro de ``Trade.commission``/``slippage`` y de los costes diarios.
+         */
+        RebalanceSummary: {
+            /**
+             * N Rebalances
+             * @description Rebalanceos de β ejecutados
+             */
+            n_rebalances: number;
+            /**
+             * Rebalance Commission
+             * @description Comisión pagada en los rebalanceos
+             */
+            rebalance_commission: number;
+            /**
+             * Rebalance Slippage
+             * @description Slippage pagado en los rebalanceos
+             */
+            rebalance_slippage: number;
+            /**
+             * Rebalance Costs
+             * @description Comisión + slippage de los rebalanceos
+             */
+            rebalance_costs: number;
+            /**
+             * By Trade
+             * @description Desglose por operación
+             */
+            by_trade: components["schemas"]["TradeRebalance"][];
+            /**
+             * Segments
+             * @description Tabla de tramos (sección C.2)
+             */
+            segments: components["schemas"]["RecalibrationSegment"][];
+        };
+        /**
+         * RecalibrationSegment
+         * @description Una fila de la tabla de tramos de la recalibración de β (sección C.2, H32).
+         *
+         *     La construye quien calcula la recalibración (``model/recalibration.py``); el motor no la
+         *     usa para decidir, solo la copia a ``RebalanceSummary.segments``. μ, σ_eq, λ y la vida
+         *     media solo se rellenan si el tramo es válido (§17).
+         */
+        RecalibrationSegment: {
+            /**
+             * K
+             * @description Número del tramo (0 = estimado en el último día de formación)
+             */
+            k: number;
+            /**
+             * Estimation Start
+             * Format: date
+             * @description Primera fecha de la ventana de estimación
+             */
+            estimation_start: string;
+            /**
+             * Estimation End
+             * Format: date
+             * @description Última fecha de la ventana de estimación (t_k)
+             */
+            estimation_end: string;
+            /**
+             * Applies From
+             * @description Primera fecha en que se aplica (t_k + 1); null si no llega a aplicarse
+             */
+            applies_from?: string | null;
+            /**
+             * Alpha
+             * @description α del tramo (MCO en la ventana)
+             */
+            alpha?: number | null;
+            /**
+             * Beta
+             * @description β del tramo (MCO en la ventana)
+             */
+            beta?: number | null;
+            /**
+             * Valid
+             * @description Tramo válido: 0 < b̂ < 1 con datos suficientes (H32)
+             */
+            valid: boolean;
+            /**
+             * Reason
+             * @description Motivo si el tramo no es válido
+             */
+            reason?: string | null;
+            /**
+             * B Hat
+             * @description b̂ del AR(1) del residuo del tramo
+             */
+            b_hat?: number | null;
+            /**
+             * Adf Pvalue
+             * @description p del ADF del residuo del tramo (N = 2); se informa, no decide
+             */
+            adf_pvalue?: number | null;
+            /**
+             * Adf Rejects
+             * @description True si el ADF del tramo rechaza la raíz unitaria (informativo)
+             */
+            adf_rejects?: boolean | null;
+            /**
+             * Mu
+             * @description μ del OU del tramo (solo si es válido)
+             */
+            mu?: number | null;
+            /**
+             * Sigma Eq
+             * @description σ_eq del OU del tramo (solo si es válido)
+             */
+            sigma_eq?: number | null;
+            /**
+             * Lam
+             * @description λ del OU del tramo (solo si es válido)
+             */
+            lam?: number | null;
+            /**
+             * Half Life
+             * @description Vida media del tramo (solo si es válido), en la unidad del par
+             */
+            half_life?: number | null;
+            /**
+             * Half Life Out Of Range
+             * @description Vida media del tramo fuera de [1, 126]: se marca y no bloquea
+             * @default false
+             */
+            half_life_out_of_range?: boolean;
+        };
+        /**
          * ReplayForm
          * @description Formulario multipart: run_config.json y formato de los CSV.
          */
@@ -3809,6 +4454,32 @@ export interface components {
         ReportRequest: {
             /** @description Configuración (include_test debe ser false). */
             config: components["schemas"]["RunConfigIn"];
+        };
+        /**
+         * ReservedAfter
+         * @description Par reservado durante el cálculo (paso 8, WP4b): cuenta en m, pero no se muestra.
+         */
+        ReservedAfter: {
+            /**
+             * A
+             * @description Símbolo de la serie A
+             */
+            a: string;
+            /**
+             * B
+             * @description Símbolo de la serie B
+             */
+            b: string;
+            /**
+             * Pair Key
+             * @description Identidad del par
+             */
+            pair_key: string;
+            /**
+             * Study Id
+             * @description Estudio que reservó la prueba
+             */
+            study_id: string;
         };
         /**
          * ReservedStudyOut
@@ -3919,6 +4590,19 @@ export interface components {
              * @description Log-rendimientos de la segunda serie.
              */
             b: (number | null)[];
+        };
+        /**
+         * RowConfigParts
+         * @description Lo que cambia de un par a otro en su ``RunConfig`` (H36): el resto sale de la
+         *     configuración del ranking (``row_run_config``).
+         */
+        RowConfigParts: {
+            /** @description Series del par con instantánea y el rango del universo (y sus ejecutables) */
+            pair: components["schemas"]["PairSpec"];
+            /** @description División común COMPLETA del par (con la prueba común) */
+            frozen_split: components["schemas"]["SampleSplit"];
+            /** @description Procedencia de la selección (solo en las filas clasificadas) */
+            selection_record?: components["schemas"]["SelectionRecord"] | null;
         };
         /**
          * RunConfig
@@ -4231,6 +4915,71 @@ export interface components {
             n_test: number;
         };
         /**
+         * ScoreComponent
+         * @description Componente sᵢ ∈ [0, 1] del puntaje con sus entradas y una nota (H5).
+         */
+        ScoreComponent: {
+            /**
+             * Value
+             * @description Valor del componente, entre 0 y 1
+             */
+            value: number;
+            /**
+             * Inputs
+             * @description Entradas de la fórmula (para recalcular con otros pesos)
+             */
+            inputs: {
+                [key: string]: number | boolean | string | null;
+            };
+            /**
+             * Note
+             * @description Cómo se calculó, en español
+             */
+            note: string;
+        };
+        /**
+         * ScoreWeights
+         * @description Pesos del puntaje R1 (H5): seis pesos ≥ 0 que suman 1 (± 1e-9). No se normalizan.
+         */
+        ScoreWeights: {
+            /**
+             * Cointegracion
+             * @description Peso de s_cointegración (p ajustado)
+             * @default 0.25
+             */
+            cointegracion?: number;
+            /**
+             * Estabilidad
+             * @description Peso de s_estabilidad (ventanas de 252)
+             * @default 0.2
+             */
+            estabilidad?: number;
+            /**
+             * Vida Media
+             * @description Peso de s_vida_media (ideal entre 5 y 63)
+             * @default 0.15
+             */
+            vida_media?: number;
+            /**
+             * Calidad Ou
+             * @description Peso de s_calidad_ou (Ljung–Box y CV de λ)
+             * @default 0.15
+             */
+            calidad_ou?: number;
+            /**
+             * Costes
+             * @description Peso de s_costes (coste ida y vuelta frente a σ_eq)
+             * @default 0.1
+             */
+            costes?: number;
+            /**
+             * Validacion
+             * @description Peso de s_validación (Sharpe de validación)
+             * @default 0.15
+             */
+            validacion?: number;
+        };
+        /**
          * Segment
          * @description Segmento de la muestra: formación, validación o prueba.
          * @enum {string}
@@ -4405,6 +5154,29 @@ export interface components {
              * @description Semilla del generador (solo datos SINTÉTICOS).
              */
             seed?: number | null;
+        };
+        /**
+         * SeriesNotLoaded
+         * @description Serie del universo que no se pudo cargar (ella o su instrumento ejecutable).
+         */
+        SeriesNotLoaded: {
+            /**
+             * Provider
+             * @description Proveedor de la serie
+             */
+            provider: string;
+            /**
+             * Symbol
+             * @description Símbolo de la serie
+             */
+            symbol: string;
+            /**
+             * Exec Symbol
+             * @description Símbolo del ejecutable si el que falló fue el ejecutable
+             */
+            exec_symbol?: string | null;
+            /** @description Error de la carga, en español */
+            error: components["schemas"]["ErrorInfo"];
         };
         /**
          * SeriesOut
@@ -5647,6 +6419,43 @@ export interface components {
          */
         SyntheticScenario: "cointegrado" | "cointegrado_baja_correlacion" | "correlado_no_cointegrado" | "independientes" | "cambio_beta";
         /**
+         * TestColumn
+         * @description Columna «Prueba» (H7): solo el registro de estudios, sin métricas (la rellena WP4b).
+         */
+        TestColumn: {
+            /**
+             * State
+             * @description Estado de la prueba del par en los estudios. Valores: «sin_estudio» (la prueba común sigue sin usar; solo se ejecuta en un estudio), «pendiente» (reservada por un estudio que aún no la ejecutó), «ejecutada» (un estudio ya la ejecutó y sigue limpia) o «contaminada» (ejecutada y con la configuración cambiada después). Nunca lleva métricas de la prueba.
+             * @enum {string}
+             */
+            state: "sin_estudio" | "pendiente" | "ejecutada" | "contaminada";
+            /**
+             * Study Id
+             * @description Estudio del par, si lo hay
+             */
+            study_id?: string | null;
+            /**
+             * Study Name
+             * @description Nombre del estudio
+             */
+            study_name?: string | null;
+            /**
+             * Test Start
+             * @description Inicio de la prueba del estudio
+             */
+            test_start?: string | null;
+            /**
+             * Test End
+             * @description Fin de la prueba del estudio
+             */
+            test_end?: string | null;
+            /**
+             * Note
+             * @description Explicación en español
+             */
+            note: string;
+        };
+        /**
          * ThresholdCell
          * @description Umbrales en z de una celda de la rejilla (entrada, salida y stop).
          */
@@ -5872,6 +6681,47 @@ export interface components {
             open_at_end?: boolean;
         };
         /**
+         * TradeRebalance
+         * @description Rebalanceos de una operación con β recalibrado (incluidas las que no tuvieron).
+         */
+        TradeRebalance: {
+            /**
+             * Trade Id
+             * @description Operación
+             */
+            trade_id: number;
+            /**
+             * N Rebalances
+             * @description Rebalanceos de β ejecutados durante la operación
+             */
+            n_rebalances: number;
+            /**
+             * Commission
+             * @description Comisión de esos rebalanceos
+             */
+            commission: number;
+            /**
+             * Slippage
+             * @description Slippage de esos rebalanceos
+             */
+            slippage: number;
+            /**
+             * Costs
+             * @description Comisión + slippage de esos rebalanceos
+             */
+            costs: number;
+            /**
+             * Entry Tramo
+             * @description Tramo de la señal de entrada
+             */
+            entry_tramo: number;
+            /**
+             * Max Holding Bars
+             * @description Tiempo máximo de la operación, con la vida media del tramo de entrada
+             */
+            max_holding_bars: number;
+        };
+        /**
          * UnitRootTest
          * @description Prueba de raíz unitaria (ADF) o de estacionariedad (KPSS).
          */
@@ -5933,6 +6783,152 @@ export interface components {
              * @description True si rechaza la hipótesis nula al nivel elegido.
              */
             rejects_null: boolean;
+        };
+        /**
+         * UniverseCutDates
+         * @description División común del universo (H3): rango del universo y fechas de corte.
+         */
+        UniverseCutDates: {
+            /**
+             * Universe Start
+             * Format: date
+             * @description Primera fecha común del universo
+             */
+            universe_start: string;
+            /**
+             * Train End
+             * Format: date
+             * @description Última fecha de la formación común
+             */
+            train_end: string;
+            /**
+             * Validation End
+             * Format: date
+             * @description Última fecha de la validación común
+             */
+            validation_end: string;
+            /**
+             * Universe End
+             * Format: date
+             * @description Última fecha común del universo (fin de la prueba)
+             */
+            universe_end: string;
+        };
+        /**
+         * UniverseRankConfig
+         * @description Configuración reproducible del ranking (H8): contenido de ``ranking_config.json``.
+         */
+        UniverseRankConfig: {
+            /**
+             * Schema Version
+             * @description Versión del esquema (1)
+             * @default 1
+             */
+            schema_version?: number;
+            /**
+             * Series
+             * @description Series del universo fijadas a su instantánea, en orden (proveedor, símbolo)
+             */
+            series: components["schemas"]["UniverseSeries"][];
+            /** @description Configuración del análisis de cada par */
+            analysis: components["schemas"]["AnalysisConfig"];
+            /** @description Umbrales y parámetros iguales para todos */
+            strategy: components["schemas"]["StrategyParams"];
+            /** @description Costes de la validación */
+            costs: components["schemas"]["CostParams"];
+            /** @description Pesos del puntaje */
+            weights: components["schemas"]["ScoreWeights"];
+            /** @description División común del universo */
+            cut_dates: components["schemas"]["UniverseCutDates"];
+            /** @description HISTORICO o SINTETICO (si alguna serie lo es) */
+            data_origin: components["schemas"]["DataOrigin"];
+            /**
+             * Code Version
+             * @description Versión del código (fuera del hash)
+             */
+            code_version?: string | null;
+            /**
+             * Series Meta
+             * @description Metadatos de las series usadas (fuera del hash)
+             */
+            series_meta?: components["schemas"]["SeriesMeta"][];
+            /** @description Procedencia de los umbrales (fuera del hash) */
+            threshold_tuning?: components["schemas"]["ThresholdTuningRecord"] | null;
+            /**
+             * Ranking Hash
+             * @description SHA-256 de la identidad del ranking
+             */
+            ranking_hash?: string | null;
+        };
+        /**
+         * UniverseSeries
+         * @description Serie del universo y, si no es ejecutable (índice o futuro), su proxy ejecutable.
+         */
+        UniverseSeries: {
+            /** @description Serie de análisis (proveedor, símbolo, instantánea, rango) */
+            ref: components["schemas"]["SeriesRef"];
+            /** @description Instrumento ejecutable de ESA serie (proxy); null = la propia serie */
+            exec?: components["schemas"]["SeriesRef"] | null;
+        };
+        /**
+         * UniverseSplit
+         * @description División común del universo con sus tamaños.
+         */
+        UniverseSplit: {
+            /**
+             * Universe Start
+             * Format: date
+             * @description Primera fecha común
+             */
+            universe_start: string;
+            /**
+             * Universe End
+             * Format: date
+             * @description Última fecha común
+             */
+            universe_end: string;
+            /**
+             * N Universe
+             * @description Fechas comunes del universo
+             */
+            n_universe: number;
+            /**
+             * Train End
+             * Format: date
+             * @description Fin de la formación común
+             */
+            train_end: string;
+            /**
+             * Validation Start
+             * @description Inicio de la validación común
+             */
+            validation_start: string | null;
+            /**
+             * Validation End
+             * Format: date
+             * @description Fin de la validación común
+             */
+            validation_end: string;
+            /**
+             * Test Start
+             * @description Inicio de la prueba común (null si no hay)
+             */
+            test_start: string | null;
+            /**
+             * N Train
+             * @description Fechas comunes de formación
+             */
+            n_train: number;
+            /**
+             * N Validation
+             * @description Fechas comunes de validación
+             */
+            n_validation: number;
+            /**
+             * N Test
+             * @description Fechas comunes de prueba (no se usan)
+             */
+            n_test: number;
         };
         /**
          * ValidateRequest
@@ -6173,6 +7169,37 @@ export interface components {
              */
             status_message?: string;
         };
+        /**
+         * ValidationSummary
+         * @description Resumen de la validación simulada de un par clasificado (nunca la prueba).
+         */
+        ValidationSummary: {
+            /**
+             * Sharpe
+             * @description Sharpe de validación (null sin variación)
+             */
+            sharpe: number | null;
+            /**
+             * N Trades
+             * @description Operaciones cerradas en validación
+             */
+            n_trades: number;
+            /**
+             * Net Pnl
+             * @description PnL neto de validación (informativo; no ordena)
+             */
+            net_pnl: number;
+            /**
+             * Total Costs
+             * @description Costes totales de validación
+             */
+            total_costs: number;
+            /**
+             * Insufficient Sample
+             * @description True si hay menos de 10 operaciones
+             */
+            insufficient_sample: boolean;
+        };
     };
     responses: never;
     parameters: never;
@@ -6207,16 +7234,21 @@ export type CostParamsIn = components['schemas']['CostParamsIn'];
 export type CostsPatch = components['schemas']['CostsPatch'];
 export type DataOrigin = components['schemas']['DataOrigin'];
 export type Direction = components['schemas']['Direction'];
+export type DiscardedRow = components['schemas']['DiscardedRow'];
 export type EGDecision = components['schemas']['EGDecision'];
 export type EGResult = components['schemas']['EGResult'];
 export type EGStability = components['schemas']['EGStability'];
 export type EGWindow = components['schemas']['EGWindow'];
 export type ErrorBody = components['schemas']['ErrorBody'];
+export type ErrorInfo = components['schemas']['ErrorInfo'];
 export type ErrorResponse = components['schemas']['ErrorResponse'];
 export type Event = components['schemas']['Event'];
 export type ExampleOut = components['schemas']['ExampleOut'];
 export type ExitReason = components['schemas']['ExitReason'];
 export type ExportRequest = components['schemas']['ExportRequest'];
+export type FamilyBlock = components['schemas']['FamilyBlock'];
+export type FamilyExclusion = components['schemas']['FamilyExclusion'];
+export type FamilyTest = components['schemas']['FamilyTest'];
 export type FdrFamily = components['schemas']['FdrFamily'];
 export type GlossaryOut = components['schemas']['GlossaryOut'];
 export type HealthOut = components['schemas']['HealthOut'];
@@ -6232,6 +7264,7 @@ export type LoadRequest = components['schemas']['LoadRequest'];
 export type LoadResponse = components['schemas']['LoadResponse'];
 export type Metrics = components['schemas']['Metrics'];
 export type NormalizedOut = components['schemas']['NormalizedOut'];
+export type NotEvaluatedPair = components['schemas']['NotEvaluatedPair'];
 export type OUForecast = components['schemas']['OUForecast'];
 export type OUInvalidOut = components['schemas']['OUInvalidOut'];
 export type OUStability = components['schemas']['OUStability'];
@@ -6246,21 +7279,30 @@ export type PriceType = components['schemas']['PriceType'];
 export type PricesOut = components['schemas']['PricesOut'];
 export type ProviderOut = components['schemas']['ProviderOut'];
 export type ProxySuggestionOut = components['schemas']['ProxySuggestionOut'];
+export type RankingResult = components['schemas']['RankingResult'];
+export type RankingRow = components['schemas']['RankingRow'];
+export type RebalanceSummary = components['schemas']['RebalanceSummary'];
+export type RecalibrationSegment = components['schemas']['RecalibrationSegment'];
 export type ReplayForm = components['schemas']['ReplayForm'];
 export type ReplayJsonForm = components['schemas']['ReplayJsonForm'];
 export type ReplayOut = components['schemas']['ReplayOut'];
 export type ReportRequest = components['schemas']['ReportRequest'];
+export type ReservedAfter = components['schemas']['ReservedAfter'];
 export type ReservedStudyOut = components['schemas']['ReservedStudyOut'];
 export type ResidualDiagnostics = components['schemas']['ResidualDiagnostics'];
 export type ReturnsOut = components['schemas']['ReturnsOut'];
+export type RowConfigParts = components['schemas']['RowConfigParts'];
 export type RunConfig = components['schemas']['RunConfig'];
 export type RunConfigIn = components['schemas']['RunConfigIn'];
 export type SampleSplit = components['schemas']['SampleSplit'];
+export type ScoreComponent = components['schemas']['ScoreComponent'];
+export type ScoreWeights = components['schemas']['ScoreWeights'];
 export type Segment = components['schemas']['Segment'];
 export type SelectionRecord = components['schemas']['SelectionRecord'];
 export type SeriesDataOut = components['schemas']['SeriesDataOut'];
 export type SeriesMeta = components['schemas']['SeriesMeta'];
 export type SeriesMetaOut = components['schemas']['SeriesMetaOut'];
+export type SeriesNotLoaded = components['schemas']['SeriesNotLoaded'];
 export type SeriesOut = components['schemas']['SeriesOut'];
 export type SeriesQueryIn = components['schemas']['SeriesQueryIn'];
 export type SeriesRef = components['schemas']['SeriesRef'];
@@ -6288,14 +7330,21 @@ export type SymbolErrorOut = components['schemas']['SymbolErrorOut'];
 export type SyntheticOut = components['schemas']['SyntheticOut'];
 export type SyntheticRequest = components['schemas']['SyntheticRequest'];
 export type SyntheticScenario = components['schemas']['SyntheticScenario'];
+export type TestColumn = components['schemas']['TestColumn'];
 export type ThresholdCell = components['schemas']['ThresholdCell'];
 export type ThresholdTuningRecord = components['schemas']['ThresholdTuningRecord'];
 export type Trade = components['schemas']['Trade'];
+export type TradeRebalance = components['schemas']['TradeRebalance'];
 export type UnitRootTest = components['schemas']['UnitRootTest'];
+export type UniverseCutDates = components['schemas']['UniverseCutDates'];
+export type UniverseRankConfig = components['schemas']['UniverseRankConfig'];
+export type UniverseSeries = components['schemas']['UniverseSeries'];
+export type UniverseSplit = components['schemas']['UniverseSplit'];
 export type ValidateRequest = components['schemas']['ValidateRequest'];
 export type ValidationIssueOut = components['schemas']['ValidationIssueOut'];
 export type ValidationOut = components['schemas']['ValidationOut'];
 export type ValidationReportOut = components['schemas']['ValidationReportOut'];
+export type ValidationSummary = components['schemas']['ValidationSummary'];
 export type $defs = Record<string, never>;
 export interface operations {
     health_api_health_get: {
@@ -7306,7 +8355,7 @@ export interface operations {
                     "application/json": components["schemas"]["AnalysisOut"];
                 };
             };
-            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos errores llegan en el campo error de cada fila. */
+            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; los demás rechazan la petición entera. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7480,7 +8529,7 @@ export interface operations {
                     "application/json": components["schemas"]["BacktestOut"];
                 };
             };
-            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos errores llegan en el campo error de cada fila. */
+            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; los demás rechazan la petición entera. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7585,7 +8634,7 @@ export interface operations {
                     "application/json": components["schemas"]["JobAccepted"];
                 };
             };
-            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos errores llegan en el campo error de cada fila. */
+            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; los demás rechazan la petición entera. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7683,7 +8732,7 @@ export interface operations {
                     "application/json": components["schemas"]["StudyOut"];
                 };
             };
-            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos errores llegan en el campo error de cada fila. */
+            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; los demás rechazan la petición entera. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7916,7 +8965,7 @@ export interface operations {
                     "application/json": components["schemas"]["StudyOut"];
                 };
             };
-            /** @description Configuración o petición inválida */
+            /** @description Configuración o petición inválida. Códigos propios: DIVISION_CONGELADA (se intentó cambiar analysis.split: la división está congelada), UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana), RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z) y CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1). FAMILIA_FDR_NO_COINCIDE no se comprueba aquí: aparece al ejecutar o exportar el estudio. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7993,7 +9042,7 @@ export interface operations {
                     "application/json": components["schemas"]["StudyTestOut"];
                 };
             };
-            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos errores llegan en el campo error de cada fila. */
+            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; los demás rechazan la petición entera. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -8064,7 +9113,7 @@ export interface operations {
                     "application/zip": string;
                 };
             };
-            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos errores llegan en el campo error de cada fila. */
+            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; los demás rechazan la petición entera. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -8123,7 +9172,7 @@ export interface operations {
                     "text/html": string;
                 };
             };
-            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos errores llegan en el campo error de cada fila. */
+            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; los demás rechazan la petición entera. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -8183,7 +9232,7 @@ export interface operations {
                     "application/zip": string;
                 };
             };
-            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos errores llegan en el campo error de cada fila. */
+            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; los demás rechazan la petición entera. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -8288,7 +9337,7 @@ export interface operations {
                     "text/html": string;
                 };
             };
-            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos errores llegan en el campo error de cada fila. */
+            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; los demás rechazan la petición entera. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -8393,7 +9442,7 @@ export interface operations {
                     "application/zip": string;
                 };
             };
-            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos errores llegan en el campo error de cada fila. */
+            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; los demás rechazan la petición entera. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -8471,7 +9520,7 @@ export interface operations {
                     "application/json": components["schemas"]["ReplayOut"];
                 };
             };
-            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos errores llegan en el campo error de cada fila. */
+            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; los demás rechazan la petición entera. */
             400: {
                 headers: {
                     [name: string]: unknown;

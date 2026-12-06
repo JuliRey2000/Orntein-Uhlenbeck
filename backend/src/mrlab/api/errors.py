@@ -47,8 +47,9 @@ NOT_FOUND_CODES = frozenset(
     }
 )
 
-#: Códigos de LabError que significan «el recurso cambió mientras se usaba» → 409.
-CONFLICT_CODES = frozenset({"CSV_EN_CAMBIO"})
+#: Códigos de LabError que significan «el recurso cambió mientras se usaba» o «no está en el
+#: estado necesario» (un trabajo que aún no terminó o que terminó sin resultado; H36) → 409.
+CONFLICT_CODES = frozenset({"CSV_EN_CAMBIO", "TRABAJO_NO_TERMINADO", "TRABAJO_SIN_RESULTADO"})
 
 #: Qué hacer cuando el proceso no puede escribir en sus carpetas de datos (decisión F35).
 PERMISSION_ADVICE = (

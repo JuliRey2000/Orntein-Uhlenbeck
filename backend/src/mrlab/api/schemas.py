@@ -11,7 +11,7 @@ Convenciones de la API:
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 import numpy as np
@@ -47,19 +47,123 @@ ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     502: {"model": ErrorResponse, "description": "Fallo del proveedor de datos externo"},
 }
 
-#: 400 de las operaciones que ejecutan un par (análisis, backtest, exportación, estudios).
-RUN_400: dict[str, Any] = {
-    "model": ErrorResponse,
-    "description": (
-        "Configuración o petición inválida. Códigos propios del periodo de prueba: "
-        "PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no "
-        "ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un "
-        "estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o "
-        "validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y "
-        "PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). En /backtest/compare estos "
-        "errores llegan en el campo error de cada fila."
+# --------------------------------------------------------------------------- códigos de error
+#
+# Cada ruta documenta en la descripción de su 400 (y, si crea un trabajo, en su descripción) los
+# códigos propios que puede devolver, en español (decisiones F45 y H25). Los catálogos de abajo
+# son ``código → cuándo ocurre``; ``bad_request`` y ``job_errors`` los convierten en texto.
+
+#: Códigos del periodo de prueba (sección 8.1; decisiones F25 y F39).
+TEST_PERIOD_CODES: dict[str, str] = {
+    "PERIODO_DE_PRUEBA_RESERVADO": (
+        "las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del "
+        "mismo par: decisión F25"
+    ),
+    "PRUEBA_YA_MOSTRADA": (
+        "al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como "
+        "formación o validación"
+    ),
+    "DIVISION_INCOHERENTE": "frozen_split no coincide con los datos: F39",
+    "PRUEBA_SOLO_EN_ESTUDIO": "include_test fuera de un estudio",
+}
+
+#: Códigos de la estrategia: umbrales y recalibración de β (decisiones H18 y H25).
+STRATEGY_CODES: dict[str, str] = {
+    "UMBRALES_INCONSISTENTES": "los umbrales no cumplen salida < entrada < stop",
+    "CONFIGURACION_ESTRATEGIA_INVALIDA": (
+        "strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones "
+        "y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana"
+    ),
+    "RECALIBRACION_CON_Z_MOVIL": (
+        "strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo "
+        "tiene su propio z"
     ),
 }
+
+#: Códigos del análisis: familia del ranking en el análisis de un par (decisiones H9 y H25).
+ANALYSIS_CODES: dict[str, str] = {
+    "CONFIGURACION_ANALISIS_INVALIDA": (
+        "analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número "
+        "par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1"
+    ),
+    "FAMILIA_FDR_NO_COINCIDE": (
+        "los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da "
+        "el análisis del par: la familia es de otro par o de otros datos"
+    ),
+}
+
+#: Códigos al consultar o exportar el resultado de un trabajo (decisión H36, tabla de A.7).
+JOB_RESULT_CODES: dict[str, str] = {
+    "TRABAJO_NO_ENCONTRADO": "404: el trabajo no existe o se descartó por antigüedad",
+    "TRABAJO_DE_OTRO_TIPO": "400: el trabajo existe pero es de otro tipo",
+    "TRABAJO_NO_TERMINADO": "409: el trabajo aún está pendiente o en curso",
+    "TRABAJO_SIN_RESULTADO": "409: el trabajo se canceló o terminó con error",
+}
+
+BAD_REQUEST_INTRO = "Configuración o petición inválida."
+
+
+def codes_text(codes: Mapping[str, str]) -> str:
+    """«A (cuándo), B (cuándo) y C (cuándo)»."""
+    items = [f"{code} ({when})" for code, when in codes.items()]
+    if len(items) <= 1:
+        return "".join(items)
+    return ", ".join(items[:-1]) + " y " + items[-1]
+
+
+def error_response(description: str) -> dict[str, Any]:
+    """Respuesta de error documentada con el formato único ``ErrorResponse``."""
+    return {"model": ErrorResponse, "description": description}
+
+
+def bad_request(*groups: tuple[str, Mapping[str, str]], note: str = "") -> dict[str, Any]:
+    """400 documentado con los códigos propios de la ruta (F45, H25), por grupos.
+
+    ``bad_request(("Códigos del periodo de prueba", TEST_PERIOD_CODES), note="…")`` →
+    «Configuración o petición inválida. Códigos del periodo de prueba: A (…) y B (…). …»."""
+    parts = [BAD_REQUEST_INTRO]
+    parts += [f"{title}: {codes_text(codes)}." for title, codes in groups if codes]
+    if note:
+        parts.append(note)
+    return error_response(" ".join(parts))
+
+
+def job_errors(codes: Mapping[str, str]) -> str:
+    """Frase para la descripción de una ruta que crea un trabajo: los errores que puede dejar
+    el trabajo (estado «error», en GET /api/jobs/{job_id} → error.code; F45, H25)."""
+    return (
+        "Errores del trabajo (estado «error»; su código está en GET /api/jobs/{job_id} → "
+        f"error.code): {codes_text(codes)}."
+    )
+
+
+#: 400 de las operaciones que ejecutan un par (análisis, backtest, comparación, exportación,
+#: estudios). Incluye los códigos de la fase 4 que ya pueden llegar por RunConfigIn.
+RUN_400: dict[str, Any] = bad_request(
+    ("Códigos propios del periodo de prueba", TEST_PERIOD_CODES),
+    ("Códigos de la estrategia", STRATEGY_CODES),
+    ("Códigos del análisis", ANALYSIS_CODES),
+    note=(
+        "En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, "
+        "DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; "
+        "los demás rechazan la petición entera."
+    ),
+)
+
+#: 400 de PUT /studies/{id}/config: cambios de la estrategia y del análisis (sin datos).
+STUDY_CONFIG_400: dict[str, Any] = bad_request(
+    (
+        "Códigos propios",
+        {
+            "DIVISION_CONGELADA": "se intentó cambiar analysis.split: la división está congelada",
+            **STRATEGY_CODES,
+            "CONFIGURACION_ANALISIS_INVALIDA": ANALYSIS_CODES["CONFIGURACION_ANALISIS_INVALIDA"],
+        },
+    ),
+    note=(
+        "FAMILIA_FDR_NO_COINCIDE no se comprueba aquí: aparece al ejecutar o exportar el estudio."
+    ),
+)
 
 
 class Educational(BaseModel):

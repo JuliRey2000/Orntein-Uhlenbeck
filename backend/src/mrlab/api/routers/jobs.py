@@ -8,17 +8,29 @@ CONTRATO:
   marca ``cancel_requested`` y se detiene en el siguiente punto de control). Si ya terminó → 409
   TRABAJO_YA_TERMINADO en español.
 Los resultados nunca contienen NaN ni infinitos (se envían como null).
+
+``JobOut.result`` es una unión DISCRIMINADA por el campo ``kind`` del resultado (decisión H12,
+modifica F41): «comparacion» → ``CompareResult``, «ranking» → ``RankingResult``. Con la unión
+evaluada en orden, un resultado de ranking con una clave ``items`` se convertía en
+``CompareResult`` y perdía sus campos. El resultado de un trabajo de un tipo con modelo
+(``TYPED_RESULT_KINDS``) tiene que validar como ese modelo y llevar su mismo ``kind``; si no, es un
+error de programación (500). Los trabajos de otros tipos (internos o de prueba) devuelven su
+resultado tal cual, fuera del esquema. Para añadir un tipo de resultado (p. ej. el avance por
+ventanas): su modelo con ``kind: Literal[...]`` entra en ``JobResult`` y su tipo en
+``TYPED_RESULT_KINDS``.
 """
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Path
-from pydantic import ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic.json_schema import SkipJsonSchema
 
+from mrlab.analysis.ranking import RankingResult
 from mrlab.api.errors import json_safe, redact_paths, server_path_replacements
-from mrlab.api.jobs import Job, JobSummary
+from mrlab.api.jobs import COMPARE_KIND, RANKING_KIND, Job, JobSummary
 from mrlab.api.openapi_models import describe
 from mrlab.api.routers.backtest import CompareResult
 from mrlab.api.schemas import ERROR_RESPONSES, ErrorBody, ErrorResponse
@@ -34,7 +46,11 @@ CANCEL_REQUESTED_MESSAGE = (
 
 JOB_FIELDS = {
     "id": "Identificador del trabajo.",
-    "kind": "Tipo de trabajo (p. ej. «comparacion»).",
+    "kind": (
+        "Tipo de trabajo: «comparacion» (comparación de pares), «ranking» (ranking de un "
+        "universo) o «avance_por_ventanas» (avance por ventanas). El resultado lleva el mismo "
+        "valor en su campo «kind»."
+    ),
     "title": "Descripción corta.",
     "status": "Estado: «pendiente», «en_curso», «completado», «error» o «cancelado».",
     "progress": "Progreso de 0 a 1.",
@@ -44,12 +60,21 @@ JOB_FIELDS = {
     "finished_at": "Fin de la ejecución (UTC).",
     "cancel_requested": "True si se pidió cancelarlo mientras se ejecutaba.",
     "result": (
-        "Resultado (solo si está completado). Para kind = «comparacion»: CompareResult, con una "
-        "fila por par en el orden de la petición."
+        "Resultado (solo si está completado), discriminado por su campo «kind», igual al del "
+        "trabajo: «comparacion» → CompareResult (una fila por par, en el orden de la petición); "
+        "«ranking» → RankingResult (pares clasificados, descartados y no evaluados, con la familia "
+        "de la corrección por pruebas múltiples). Null mientras no termina, si se canceló o si "
+        "terminó con error."
     ),
     "error": "Error en español {code, message, details} si terminó con error (sin trazas).",
     "synthetic": "True si el resultado usa datos SINTÉTICOS (null mientras no termina).",
 }
+
+
+#: Resultado de un trabajo según su campo ``kind`` (decisión H12).
+JobResult = Annotated[CompareResult | RankingResult, Field(discriminator="kind")]
+#: Tipos de trabajo cuyo resultado tiene modelo en ``JobResult``.
+TYPED_RESULT_KINDS = frozenset({COMPARE_KIND, RANKING_KIND})
 
 
 class JobOut(Job):
@@ -57,10 +82,25 @@ class JobOut(Job):
 
     model_config = ConfigDict(json_schema_extra=describe(JOB_FIELDS))
 
-    # Único tipo de trabajo por ahora: la comparación de pares (kind = «comparacion»). Con más
-    # tipos, el resultado pasará a ser una unión discriminada por ``kind``.
-    result: CompareResult | dict[str, Any] | None = Field(None, union_mode="left_to_right")
+    # La unión discriminada se prueba primero; el diccionario libre (fuera del esquema) solo
+    # recoge los resultados de tipos sin modelo (trabajos internos o de prueba).
+    result: JobResult | SkipJsonSchema[dict[str, Any]] | None = Field(
+        None, union_mode="left_to_right"
+    )
     error: ErrorBody | None = None
+
+    @model_validator(mode="after")
+    def _result_matches_kind(self) -> JobOut:
+        """El resultado de un tipo con modelo es ese modelo y lleva el mismo ``kind``."""
+        if self.result is None or self.kind not in TYPED_RESULT_KINDS:
+            return self
+        result_kind = getattr(self.result, "kind", None)
+        if not isinstance(self.result, BaseModel) or result_kind != self.kind:
+            raise ValueError(
+                f"El resultado del trabajo {self.id} (tipo «{self.kind}») no tiene la forma de su "
+                f"tipo (kind del resultado: {result_kind!r})."
+            )
+        return self
 
 
 class JobSummaryOut(JobSummary):

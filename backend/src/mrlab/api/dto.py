@@ -3,8 +3,10 @@
 - ``RunConfigIn`` (y sus partes): el ``RunConfig`` del núcleo con descripciones en español para
   /docs; ``core_config(cfg)`` lo convierte en el ``RunConfig`` del núcleo (misma identidad/hash).
 - ``pair_analysis_out(analysis, show_test_period)`` → ``PairAnalysisOut``.
-- ``backtest_segment_out(bt)`` → ``BacktestSegmentOut``.
-- ``analysis_out(result)`` → ``AnalysisOut``; ``backtest_out(result)`` → ``BacktestOut``.
+- ``backtest_segment_out(bt)`` → ``BacktestSegmentOut`` (con ``rebalancing``: tabla de tramos,
+  rebalanceos por operación y su coste con β recalibrado; null con β fijo, decisión H24).
+- ``analysis_out(result)`` → ``AnalysisOut``; ``backtest_out(result)`` → ``BacktestOut``. Los
+  dos llevan ``notes``: los avisos de procedencia del servidor (``RunResult.notes``, H28 y H33).
 
 Reglas:
 - Nunca NaN/±inf: las series pasan por ``series_out``/``frame_columns`` y los diccionarios libres
@@ -17,6 +19,11 @@ Reglas:
   ejecución no incluye la prueba: el periodo de prueba no se muestra hasta ejecutarla en un
   estudio (se informa en ``chart_note``). Las estimaciones no cambian: siempre usan solo la
   formación.
+- Con β fijo y sin registros de procedencia, el JSON es el de la fase 3 más ``notes = []`` y
+  ``rebalancing = null``.
+- ``backtest_segment_out`` solo recibe backtests de ``run_pair`` (formación, validación o
+  prueba). Un tramo de evaluación del avance por ventanas (``segment = None``, H34) tiene su
+  propio DTO.
 """
 
 from __future__ import annotations
@@ -58,7 +65,15 @@ from mrlab.api.schemas import (
     frame_columns,
     series_out,
 )
-from mrlab.backtest.engine import DAILY_COLUMNS, EXECUTION_CONVENTION, BacktestResult, Event, Trade
+from mrlab.backtest.engine import (
+    DAILY_COLUMNS,
+    EXECUTION_CONVENTION,
+    RECALIBRATION_DAILY_COLUMNS,
+    BacktestResult,
+    Event,
+    RebalanceSummary,
+    Trade,
+)
 from mrlab.backtest.metrics import METRIC_HELP, Metrics
 from mrlab.backtest.split import SampleSplit, SplitConfig
 from mrlab.data.calendar import periods_per_year, time_unit_label
@@ -97,6 +112,21 @@ IN_SAMPLE_NOTE = (
     "resultado es solo ilustrativo."
 )
 BLOCKED_PREFIX = "La simulación de la estrategia está bloqueada para este par."
+
+#: Descripción de ``notes`` (RunResult.notes) en las respuestas de análisis y backtest.
+NOTES_DESCRIPTION = (
+    "Avisos de procedencia que genera el servidor (decisiones H28 y H33): el par se eligió en un "
+    "ranking (su validación ya se usó para elegirlo y es optimista), su estado usa la familia "
+    "de la corrección del ranking, o los umbrales salen de la rejilla de validación. Lista vacía "
+    "sin esos registros en la configuración. En el backtest también encabezan los avisos de cada "
+    "segmento."
+)
+REBALANCING_DESCRIPTION = (
+    "Recalibración de β (decisiones H18, H24 y H32): número y coste de los rebalanceos de la "
+    "pierna x, desglose por operación (by_trade) y tabla de tramos (segments: β, validez, ADF "
+    "informativo y, si el tramo es válido, el OU del tramo). Sus costes ya están incluidos en "
+    "los de las operaciones y en la serie diaria. Null con β fijo."
+)
 
 
 # --------------------------------------------------------------------------- utilidades
@@ -569,6 +599,7 @@ class AnalysisOut(EducationalOut):
         )
     )
     analysis: PairAnalysisOut = Field(description="Análisis completo del par")
+    notes: list[str] = Field(default_factory=list, description=NOTES_DESCRIPTION)
 
 
 class LegOut(BaseModel):
@@ -587,7 +618,12 @@ class BacktestSegmentOut(BaseModel):
     start: str | None = Field(None, description="Primera fecha simulada")
     end: str | None = Field(None, description="Última fecha simulada")
     daily: ColumnsOut | None = Field(
-        None, description=f"Serie diaria en columnas: {', '.join(DAILY_COLUMNS)}"
+        None,
+        description=(
+            f"Serie diaria en columnas: {', '.join(DAILY_COLUMNS)}; con β recalibrado, además "
+            f"{', '.join(RECALIBRATION_DAILY_COLUMNS)} (β vigente, tramo y z al empezar cada "
+            "tramo)"
+        ),
     )
     trades: list[Trade] = Field(default_factory=list, description="Operaciones")
     events: list[Event] = Field(default_factory=list, description="Eventos del motor")
@@ -598,10 +634,17 @@ class BacktestSegmentOut(BaseModel):
     warnings: list[str] = Field(default_factory=list, description="Avisos del backtest")
     max_holding_bars: int | None = Field(None, description="Tiempo máximo, en observaciones")
     legs: dict[str, LegOut] | None = Field(None, description="Piernas y (dependiente) y x")
-    beta: float | None = Field(None, description="β del spread (fijo de formación)")
+    beta: float | None = Field(
+        None,
+        description=(
+            "β del spread estimado en formación; con β recalibrado, el β vigente cada día está "
+            "en la columna beta de daily y los tramos en rebalancing"
+        ),
+    )
     spread_type: SpreadType | None = Field(None, description="log o precio")
     calendar: CalendarType | None = Field(None, description="Calendario efectivo")
     periods_per_year: int | None = Field(None, description="Periodos por año (252 o 365)")
+    rebalancing: RebalanceSummary | None = Field(None, description=REBALANCING_DESCRIPTION)
     error: str | None = Field(None, description="Por qué no se pudo simular el segmento")
 
 
@@ -648,6 +691,7 @@ class BacktestOut(EducationalOut):
             "base al operar un proxy, fechas excluidas al alinear, datos SINTÉTICOS)"
         ),
     )
+    notes: list[str] = Field(default_factory=list, description=NOTES_DESCRIPTION)
 
 
 # --------------------------------------------------------------------------- constructores
@@ -808,6 +852,13 @@ def pair_analysis_out(analysis: PairAnalysis, show_test_period: bool = False) ->
     )
 
 
+def rebalancing_out(summary: RebalanceSummary | None) -> RebalanceSummary | None:
+    """Resumen de los rebalanceos JSON-seguro (NaN → null); None con β fijo."""
+    if summary is None:
+        return None
+    return RebalanceSummary.model_validate(json_safe(summary))
+
+
 def backtest_segment_out(bt: BacktestResult) -> BacktestSegmentOut:
     daily = bt.daily
     dates = daily["date"] if "date" in daily.columns else pd.Series(daily.index)
@@ -835,6 +886,7 @@ def backtest_segment_out(bt: BacktestResult) -> BacktestSegmentOut:
         spread_type=bt.spread_type,
         calendar=bt.calendar,
         periods_per_year=bt.metrics.periods_per_year,
+        rebalancing=rebalancing_out(bt.rebalancing),
     )
 
 
@@ -853,6 +905,7 @@ def analysis_out(result: RunResult) -> AnalysisOut:
         data_origin=result.data_origin,
         config=result.config,
         analysis=pair_analysis_out(result.analysis, show_test_period=result.test_included),
+        notes=list(result.notes),
     )
 
 
@@ -884,4 +937,5 @@ def backtest_out(result: RunResult) -> BacktestOut:
         test_included=Segment.TEST in result.backtests,
         test_contaminated=result.test_contaminated,
         analysis_warnings=list(an.warnings),
+        notes=list(result.notes),
     )
