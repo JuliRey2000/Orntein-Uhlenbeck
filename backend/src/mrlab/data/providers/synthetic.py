@@ -910,8 +910,9 @@ def synthetic_universe_truth(seed: int = PRESET_SEED) -> SyntheticUniverseTruth:
         f"{n_pairs} pares están cointegrados por construcción (las series de un mismo grupo G1, "
         f"G2, G3 o LENTO) y los otros {n_pairs - len(pairs)} no lo están. Un par verdadero puede "
         "quedarse sin evidencia (poca potencia o vida media larga), y un par falso con evidencia "
-        "es un falso descubrimiento: la corrección por pruebas múltiples controla su proporción "
-        "esperada (FDR), no los elimina. Los datos son SINTÉTICOS: no son precios históricos."
+        "es un falso descubrimiento: la corrección por pruebas múltiples busca limitar su "
+        "proporción esperada (FDR), no los elimina, y con pares que comparten series BH por sí "
+        "sola no lo garantiza. Los datos son SINTÉTICOS: no son precios históricos."
     )
     return SyntheticUniverseTruth(
         seed=seed,

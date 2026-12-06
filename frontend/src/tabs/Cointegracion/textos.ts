@@ -171,7 +171,7 @@ export const AYUDAS_RANKING = {
   validacion:
     'Sharpe anualizado y número de operaciones de la simulación en VALIDACIÓN, con los mismos umbrales y costes para todos los pares. Entra en el puntaje (s₆), así que la validación de un par elegido con el ranking es optimista. Con menos de 10 operaciones, la muestra es insuficiente.',
   vidaMedia:
-    'ln 2 / λ del OU ajustado en la formación. Solo se muestra si el OU es válido (0 < b̂ < 1).',
+    'ln 2 / λ del OU ajustado en la formación. Solo se muestra si el OU es válido: 0 < b̂ < 1 y la prueba ADF rechaza la raíz unitaria (O7).',
   soloIlustrativo:
     'La simulación de este par es solo ilustrativa (p. ej. muestra insuficiente o un aviso que no la bloquea): mira sus motivos en el detalle.',
   noEvaluados:

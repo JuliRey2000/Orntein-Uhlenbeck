@@ -73,7 +73,7 @@ const CASOS: readonly Caso[] = [
   {
     titulo: 'Se probaron muchos pares',
     porque:
-      'Al buscar entre cientos de pares aparecen «descubrimientos» por azar. Sin la corrección por pruebas múltiples, el mejor par del ranking puede ser un falso positivo.',
+      'Al buscar entre cientos de pares aparecen «descubrimientos» por azar. Sin la corrección por pruebas múltiples, el primer puesto del ranking puede ser un falso positivo.',
     donde: 'cointegracion',
   },
   {

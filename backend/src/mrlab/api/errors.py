@@ -408,7 +408,11 @@ def validation_summary(errors: list[dict[str, Any]]) -> tuple[str, list[dict[str
     extra = len(items) - len(shown)
     if extra > 0:
         parts.append(f"y {extra} problema(s) más")
-    message = "La petición tiene datos no válidos. " + "; ".join(parts) + "."
+    detail = "; ".join(parts)
+    # Un motivo propio que ya termina en punto no lleva otro («…(decisión H13)..»).
+    message = (
+        "La petición tiene datos no válidos. " + detail + ("" if detail.endswith(".") else ".")
+    )
     return message, items
 
 

@@ -366,6 +366,8 @@ def test_e_o_v_en_el_cuerpo_422(client, jobs, fake_yahoo, route, payload):
     err = error_of(client.post(route, json=payload), 422, "PETICION_INVALIDA")
     assert "504 observaciones de estimación y 126 de evaluación" in err["message"]
     assert "H13" in err["message"]
+    # El motivo ya termina en punto: el mensaje no acaba en «..».
+    assert err["message"].endswith("(decisión H13).")
     assert_nothing_started(jobs, fake_yahoo)
 
 

@@ -308,6 +308,11 @@ describe('Ranking del universo', () => {
     expect(
       within(cabeceras[iAjustado] as HTMLElement).getByRole('button', { name: /Ayuda/ }),
     ).toBeInTheDocument();
+    // La vida media exige el OU válido con la regla O7 completa, no solo 0 < b̂ < 1.
+    const vidaMedia = cabeceras.find((th) => th.getAttribute('data-columna') === 'vida-media');
+    expect(
+      within(vidaMedia as HTMLElement).getByRole('button', { name: /Ayuda/ }),
+    ).toHaveAccessibleDescription(/0 < b̂ < 1 y la prueba ADF rechaza la raíz unitaria \(O7\)/);
     for (const fila of screen.getAllByTestId('fila-ranking')) {
       expect(indiceColumna(fila, 'p-original')).toBe(iOriginal);
       expect(indiceColumna(fila, 'p-ajustado')).toBe(iAjustado);

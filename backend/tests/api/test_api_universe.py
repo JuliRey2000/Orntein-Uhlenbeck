@@ -539,6 +539,9 @@ def test_universo_sintetico_y_la_verdad_del_generador(client):
     assert body["title"].startswith("SINTÉTICO —")
     assert "SINTÉTICOS" in body["notice"] and "no son precios históricos" in body["notice"]
     assert "SINTÉTICOS" in body["note"]
+    # H39: BH por sí sola no garantiza la FDR (ni la FDP) en un universo con series compartidas.
+    assert "controla" not in body["note"]
+    assert "BH por sí sola no lo garantiza" in body["note"]
     assert (body["key"], body["seed"], body["n_obs"]) == ("sint_uni", 7, 1500)
     assert (body["n_series"], body["n_pairs"], body["n_true_pairs"]) == (14, 91, 8)
     assert [s["symbol"] for s in body["series"]] == list(UNIVERSE_SYMBOLS)

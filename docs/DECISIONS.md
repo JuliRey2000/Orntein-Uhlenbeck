@@ -3417,8 +3417,8 @@ pestañas.
 ## Fase 4: ranking, avance por ventanas, recalibración y umbrales
 
 Decisiones H1–H36 del diseño de la fase 4, las que se tomaron al implementar el núcleo del
-backend (H37–H39) y las de la API (H40–H43; las concreciones de la API van además dentro de
-H12, H13, H20, H21, H23, H24, H25, H28, H29, H33 y H36). Cada apartado «Concreción al implementar» fija lo que el diseño dejaba
+backend (H37–H39), las de la API (H40–H43; las concreciones de la API van además dentro de
+H12, H13, H20, H21, H23, H24, H25, H28, H29, H33 y H36) y las de la interfaz (H44–H51). Cada apartado «Concreción al implementar» fija lo que el diseño dejaba
 abierto: límites, nombres visibles, textos y reglas de validación del código. Terminología
 (H17): el avance por ventanas (walk-forward) tiene «ventanas de estimación» y «tramos de
 evaluación»; «prueba» es solo el periodo reservado de la división (y, como siempre, una
@@ -4606,4 +4606,156 @@ prueba estadística como ADF o Engle–Granger).
   sobre la estrategia; el término neutro describe lo mismo (PnL neto > 0 de una operación
   cerrada). El rótulo del informe no cambia porque con β fijo los bytes del ZIP deben seguir
   siendo los de la fase 3 (H24).
+- **Fecha:** 2026-12-06
+
+### H44 — Duración prevista del ranking (precisa H11 y A.8)
+- **Decisión:** `estimarDuracionRanking(P, n̄)` (`lib/duracion.ts`) da
+  T = P × 1,1·10⁻⁴ s × n̄ + 2 s de arranque (carga de las series, división común y DTO). La
+  pestaña 3 pide confirmación (diálogo con la duración y las sugerencias de acortar el rango o
+  quitar series) solo si T, arranque incluido, supera estrictamente 120 s; nunca recorta nada
+  sola. n̄ sale de los metadatos de la caché, sin cargar series:
+  n̄ = mínᵢ [n_obsᵢ × días comunes / días de cobertura de i] (`nObsComun`); el universo
+  SINTÉTICO usa sus 1.500 observaciones. Ejemplos: 435 pares con n̄ = 1.500 → 72 s de cálculo
+  (74 s con el arranque, sin confirmación); con n̄ = 4.000 → 191 s (193 s, con confirmación);
+  las 14 series SINTÉTICAS (91 pares) → unos 17 s. No descuenta la caché de integración ni la
+  estabilidad diferida. Durante el cálculo, el tiempo restante se estima con la velocidad real
+  del trabajo (`estimarRestante`).
+- **Alternativas:** la fórmula del diseño sin arranque; cargar las series para contar las
+  fechas comunes exactas; recortar el rango automáticamente.
+- **Justificación:** se estima antes de lanzar y sin peticiones; conservadora, para no prometer
+  de menos (H11). Los ≈ 72 s y ≈ 191 s del diseño se siguen comprobando sin el arranque
+  (`segundosCalculo`).
+- **Fecha:** 2026-12-06
+
+### H45 — Procedencia del ranking en el store (precisa H9, H28 y F.2)
+- **Decisión:** `aplicarRunConfig` toma de la configuración de una fila, juntos,
+  `analysis.fdr_family`, `selection_record` y `frozen_split` (la división común del ranking,
+  `divisionCongelada` en el store). `construirRunConfig` solo los envía si no son nulos (sin
+  claves vacías) y nunca con `include_test`. Reglas:
+  - `setAnalisis` sin la familia la quita con el aviso «El análisis cambió: el par vuelve a
+    m = 2 (familia propia).», que la pestaña 3 muestra en «Pruebas múltiples»; el botón
+    «Volver a m = 2 (familia propia)» hace lo mismo a propósito, y otra familia la sustituye
+    sin aviso. `selection_record` se conserva (D.4).
+  - Cambiar `analysis.split` quita además la división congelada, con un aviso añadido.
+  - Cambiar a otro par (otros activos A o B; `clavePar` con el criterio del servidor,
+    `proveedor:SÍMBOLO` ordenados) borra los tres campos y el aviso. Intercambiar A y B borra
+    la familia y la división, pero conserva `selection_record`: es el mismo par.
+- **Alternativas:** aplicar solo la familia; borrar `selection_record` con cualquier cambio de
+  piernas; conservar la familia al intercambiar A y B.
+- **Justificación:** los tres campos describen el mismo cálculo del ranking y solo reproducen su
+  estado juntos: con la familia sin la división común, los p propios no coinciden y el servidor
+  responde `FAMILIA_FDR_NO_COINCIDE`. La familia lleva en las posiciones 0 y 1 los p de «A
+  sobre B» y «B sobre A», que dejan de corresponder al intercambiar las piernas; el registro de
+  selección describe el par, no el orden de sus piernas.
+- **Fecha:** 2026-12-06
+
+### H46 — Tabla del ranking: orden de la vista y columnas (precisa F.3 y H7)
+- **Decisión:** el puesto es siempre el del puntaje con los pesos aplicados. La vista solo se
+  puede reordenar por puntaje, p ajustado del universo o par (`ORDENES_PERMITIDOS`, con
+  `aria-sort`); los empates se deshacen con el puesto. Sharpe y operaciones de validación,
+  «Solo ilustrativo», «Prueba (solo estudio)», vida media y p original no tienen botón de
+  orden. La columna «Prueba» muestra el estado del estudio y su nombre; la nota del servidor va
+  en el `title`, nunca una métrica. Con menos de 10 operaciones (o `insufficient_sample`), la
+  celda dice «muestra insuficiente». Unos pesos distintos de los del cálculo reordenan con
+  `puntajeConPesos` y marcan la tabla; el ZIP de la pestaña 3 se pide con los pesos aplicados
+  (`weights`) y el de la pestaña 8, con los del cálculo.
+- **Alternativas:** ninguna columna ordenable; todas ordenables; ordenar por el Sharpe de
+  validación.
+- **Justificación:** p ajustado y par sirven para encontrar un par en la tabla sin convertir el
+  ranking en una búsqueda por resultado (H7, §17). El Sharpe de validación ya pesa en s₆;
+  ordenar por él sería elegir por la validación.
+- **Fecha:** 2026-12-06
+
+### H47 — «Elige el universo»: candidatas y proxies (precisa H31 y F.3)
+- **Decisión:** las candidatas son el par actual, el universo SINTÉTICO de demostración y la
+  caché local; la misma serie con dos instantáneas no se puede marcar dos veces. Una serie no
+  ejecutable empieza sin proxy, salvo que el alumno ya eligiera su ejecutable en el par actual
+  (se conserva); el proxy sugerido se ofrece sin marcar. Mezclar series SINTÉTICAS y reales lo
+  avisa; la cabecera del resultado y cada fila de la tabla del ranking llevan la etiqueta
+  SINTÉTICO. El estado y las funciones del universo viven en `Cointegracion/universo.ts`
+  (hook `useUniverso`), no en el componente, por la regla de ESLint
+  `react-refresh/only-export-components`.
+- **Alternativas:** marcar el proxy sugerido; ignorar el ejecutable elegido en el par actual;
+  admitir dos instantáneas de la misma serie.
+- **Justificación:** §2.2 (nunca sustituir en silencio, pero tampoco olvidar lo que el alumno
+  ya eligió) y §17 (lo SINTÉTICO siempre rotulado). Dos instantáneas de la misma serie darían
+  un par colineal.
+- **Fecha:** 2026-12-06
+
+### H48 — Rejilla de umbrales en la pestaña 5 (precisa H20, H33 y D.3)
+- **Decisión:** la sección «5. Ajuste de umbrales (validación)» va tras «z-score y umbrales»
+  (las siguientes pasan a 6 y 7). El mapa es una tabla por stop (filas = entradas, columnas =
+  salidas), con escala divergente centrada en 0, el valor escrito en cada celda y trama en las
+  celdas «n < 10»; la lista completa de celdas va en una tabla dentro de un `<details>`. Los
+  valores se escriben como listas con punto y coma y coma decimal, con las reglas de la API
+  (cantidad, signo, repetidos) y sin números ambiguos. Si la configuración cambia después de
+  calcular (salvo los tres umbrales y su procedencia), la rejilla ya no se puede usar.
+  «Usar estos umbrales» siempre abre un diálogo; si hay un estudio abierto del mismo par, se
+  puede aplicar también a él (`PUT /studies/{id}/config` con `threshold_tuning`) y, si su
+  prueba ya se ejecutó, el diálogo avisa de la contaminación; un estudio de otro par no se
+  ofrece. Los textos de C.5 (SINT-RUP y la potencia de un tramo) se repiten en
+  `Estrategia/textos.ts` con las mismas cifras que `POTENCIA_TRAMOS` de Aprende, porque una
+  pestaña no importa de la carpeta de otra.
+- **Alternativas:** un mapa de calor de Plotly sin valores; aplicar la celda señalada sin
+  diálogo; cambiar los umbrales de cualquier estudio abierto.
+- **Justificación:** el color nunca va solo (F.5); la rejilla nunca se aplica sola (§8.1 y §17);
+  un estudio con la prueba ya vista no cambia en silencio (F2 y F24).
+- **Fecha:** 2026-12-06
+
+### H49 — Avance por ventanas y comparación de β en la pestaña 6 (precisa H13, H19 y C.4)
+- **Decisión:** índice de la pestaña: «3. β fijo frente a recalibrado», «4. Comparar pares»,
+  «5. Avance por ventanas (walk-forward)» y «6. Estudio y prueba fuera de muestra».
+  - El avance usa la configuración actual, muestra E = 504, V = 126 y el paso de 126 como datos
+    fijos con su porqué, prevé las ventanas con la división del último análisis y no se lanza
+    (lo explica) con β recalibrado ni con un mínimo de formación o una ventana de estabilidad
+    mayores que 504. Su ZIP lo recalcula el servidor con la misma configuración
+    (`POST /walkforward/export`), y la interfaz lo avisa.
+  - La comparación de β hace dos `POST /backtest` (β fijo y recalibrado, con la ventana y la
+    frecuencia de «5. Estrategia» o 252 y 21) y compara solo la validación: rebalanceos y su
+    coste aparte, la diferencia «recalibrado − fijo» sin elegir un modo y β por tramo en
+    escalones frente al β fijo. No está disponible con el z móvil.
+  - Las funciones puras de las dos secciones van en `Backtest/fase4.ts`.
+- **Alternativas:** E y V editables; comparar también la prueba; un endpoint de comparación.
+- **Justificación:** editar E y V sería otra forma de optimizar con la validación (H13). La
+  prueba solo se mira dentro de un estudio, una vez; la formación usa siempre el β fijo y sería
+  igual en los dos modos. Dos backtests no necesitan contrato nuevo (H19).
+- **Fecha:** 2026-12-06
+
+### H50 — Pestaña 8 y Aprende de la fase 4 (precisa F.1, F.6 y H24)
+- **Decisión:**
+  - `ARCHIVOS_FASE4` es un arreglo aparte de los seis archivos del ZIP de un par, en el orden
+    en que la API escribe cada ZIP.
+  - La sección «Resultados de ranking, avance y rejilla» de la pestaña 8 lista los trabajos de
+    tipo «ranking» terminados que el servidor aún guarda (`GET /api/jobs`, del más reciente al
+    más antiguo), cada uno con su ZIP. La lista se vuelve a pedir cada vez que la pestaña pasa
+    a estar activa, porque las pestañas siguen montadas. Si un ranking ya no está en memoria,
+    explica cómo reproducirlo con su `ranking_config.json`.
+  - El ZIP del avance de la pestaña 8 es el de la configuración FIJADA del último análisis (no
+    el de un trabajo de avance concreto), o el motivo por el que no se puede (β recalibrado,
+    parámetros del análisis mayores que 504, menos de 630 observaciones). La rejilla no tiene
+    ZIP: su procedencia viaja en `run_config.json`.
+  - Aprende gana los temas 11 a 14 (familia del universo y ranking, avance por ventanas,
+    recalibración de β, rejilla y sesgo de selección), entre «Métricas» y «Cuándo NO aplica»
+    (16 temas en total), y una tarjeta del glosario con los conceptos de la fase 4 que da
+    `glossary.terms`, con enlaces construidos desde `related`. Sus cifras salen de
+    `ejemplos.ts`, probado contra MATEMATICAS (G69).
+- **Alternativas:** añadir los archivos nuevos al arreglo de los seis; leer la lista de
+  rankings una sola vez; exportar el avance de un trabajo concreto; temas nuevos al final.
+- **Justificación:** el test de los seis archivos del ZIP de un par sigue igual (H24). Un
+  ranking calculado después de la primera visita aparece sin pulsar «Recargar». La
+  configuración fijada es la que ya exporta la pestaña 8 para el par. Los temas nuevos usan
+  conceptos de «Métricas» y preparan «Cuándo NO aplica».
+- **Fecha:** 2026-12-06
+
+### H51 — Pruebas de navegador de la fase 4 (precisa WP10d y G80)
+- **Decisión:** tres pruebas nuevas en `frontend/e2e/` (`ranking.e2e.ts`, `avance.e2e.ts` y
+  `rejilla.e2e.ts`), con utilidades comunes en `e2e/fase4.ts`: vocabulario prohibido,
+  vigilancia de `include_test` (solo se admite en `/studies/{id}/test`) y comprobación de que
+  nada desborda a 768 px. Se ejecutan sin red a 1280 y a 768 px con `make e2e-todo` (el avance
+  y la rejilla preparan el par con `window.__lab`, que solo existe en desarrollo). La prueba
+  del ranking espera 5 pares ✅ del universo SINTÉTICO, todos cointegrados por construcción
+  (MATEMATICAS §5.6), y no los 4 del diseño, que eran de un generador anterior.
+- **Alternativas:** una prueba única para toda la fase; comprobar solo el escritorio.
+- **Justificación:** cada flujo falla por separado y con su mensaje; 768 px es el ancho mínimo
+  de F.5. La cifra la fija el generador definitivo (H21), no el diseño.
 - **Fecha:** 2026-12-06

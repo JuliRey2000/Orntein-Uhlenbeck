@@ -58,7 +58,9 @@ describe('Aprende', () => {
     expect(within(estados).getAllByRole('listitem')).toHaveLength(5);
     // μ siempre como referencia estadística del modelo; sin lenguaje de recomendación.
     expect(document.body.textContent).toMatch(/referencia estadística del modelo/);
-    expect(document.body.textContent).not.toMatch(/rentable|oportunidad|ganador|valor justo/i);
+    expect(document.body.textContent).not.toMatch(
+      /rentable|oportunidad|ganador|valor justo|mejor par/i,
+    );
   });
 
   it('calculadora BH: ajusta tus p-values y avisa de los valores no válidos', async () => {

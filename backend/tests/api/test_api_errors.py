@@ -479,6 +479,23 @@ def test_validation_summary_without_errors_of_pydantic_text():
     assert [i["campo"] for i in items] == ["x", "n", "(cuerpo de la petición)"]
     assert items[1]["motivo"] == "debe ser mayor que 0"
     assert items[2]["motivo"] == "valor no válido"
+    assert message.endswith("valor no válido.")
+
+
+def test_validation_summary_no_duplica_el_punto_final():
+    """Un motivo propio que ya termina en punto no recibe otro (no «…H13)..»)."""
+    errors = [
+        {
+            "type": "value_error",
+            "loc": ("body",),
+            "msg": "Value error, «E» no se admite (decisión H13).",
+            "input": {},
+            "ctx": {"error": ValueError("«E» no se admite (decisión H13).")},
+        }
+    ]
+    message, _ = validation_summary(errors)
+    assert message.endswith("(decisión H13).")
+    assert not message.endswith("..")
 
 
 def test_json_safe_handles_numpy_and_non_finite():
