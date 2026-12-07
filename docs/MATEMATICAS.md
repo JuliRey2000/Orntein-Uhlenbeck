@@ -1252,26 +1252,32 @@ El laboratorio lo muestra con este texto:
 > Recalibrar adapta β a lo que pase, también a una relación que se está rompiendo,
 > y cada ajuste paga costes de rebalanceo.»
 
-**Ejemplo: `SINT-RUP` (datos SINTÉTICOS).** El β verdadero pasa de 1,0 a 1,4 el
-2022-04-25, dentro de la validación de 60/20/20, con λ = 0,1 y σ = 0,004, así que
-σ_eq = σ/√(2λ) = 0,004/√0,2 ≈ 0,0089.
+**Ejemplo: `SINT-RUP` (datos SINTÉTICOS), solo con la validación.** El β
+verdadero pasa de 1,0 a 1,4 el 2022-04-25, dentro de la validación de 60/20/20
+(del 2021-06-14 al 2022-08-05: 75 de sus 300 sesiones son posteriores al cambio),
+con λ = 0,1 y σ = 0,004, así que σ_eq = σ/√(2λ) = 0,004/√0,2 ≈ 0,0089.
 
 - **β fijo** (1,0014, estimado en formación): tras el cambio, el spread acumula
   0,4·Δln x. Un movimiento de x del 10 % añade 0,4·ln 1,1 = 0,0381, unas 4,26 σ_eq
-  (por encima del stop de 3,5); uno del 5 % añade 0,0195, unas 2,18 σ_eq. El |z|
-  máximo es 3,68 en la validación y 7,96 en la prueba. En la prueba, 7 de sus 10
-  operaciones terminan por el stop en z.
-- **β recalibrado** (ventana 252, cada 21): β_k se mueve entre 0,95 y 1,05 hasta
-  el tramo que empieza el 2022-06-30 y después sube: 1,07 (2022-07-29), 1,20
-  (2022-10-26) y ≈ 1,40 desde el 2023-01-23. Sigue el cambio con unos 9 meses de
-  retraso, porque la ventana de 252 tarda en llenarse de datos posteriores al
-  cambio. Los 29 tramos son válidos, con σ_eq,k entre 0,0066 y 0,0109 y vida media
-  entre 3,1 y 8,1 días: 29 OU distintos, no uno. En la prueba ninguna operación
+  (por encima del stop de 3,5); uno del 5 % añade 0,0195, unas 2,18 σ_eq. En la
+  validación, el |z| máximo es 3,68 (el 2022-07-19) y una de sus 5 operaciones
+  termina por el stop en z.
+- **β recalibrado** (ventana 252, cada 21): la validación tiene 15 tramos, todos
+  válidos, con β_k entre 0,95 y 1,07, σ_eq,k entre 0,0080 y 0,0099 y vida media
+  entre 5,4 y 7,6 días: 15 OU distintos, no uno. β_k solo empieza a subir en el
+  último tramo (1,07 desde el 2022-07-29), porque su ventana tiene 69 de sus 252
+  observaciones después del cambio: una ventana de 252 tarda meses en llenarse de
+  datos posteriores. El |z| máximo es 3,61 y también una de sus 5 operaciones
   termina por el stop en z.
 
-Es un cambio de β limpio en datos simulados. Con datos reales, recalibrar también
-se adapta a una relación que se está rompiendo, y un tramo válido no prueba que
-la relación siga viva (sección 10.2).
+En esta validación, β fijo y β recalibrado casi no se distinguen: el cambio llega
+demasiado tarde para que la ventana lo absorba. La prueba no sirve para
+desempatar. Se evalúa una sola vez, en un estudio, con el modo elegido antes de
+verla: ejecutar la prueba del mismo par y periodo con β fijo y después con β
+recalibrado marca el segundo estudio como «prueba contaminada» (sección 8.1 de la
+especificación). Es un cambio de β limpio en datos simulados. Con datos reales,
+recalibrar también se adapta a una relación que se está rompiendo, y un tramo
+válido no prueba que la relación siga viva (sección 10.2).
 
 **En el código:** `mrlab.model.recalibration` (`recalibration_path`,
 `RECALIBRATION_EXPLANATION`), `mrlab.analysis.runner` (z por tramos de la

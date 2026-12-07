@@ -21,6 +21,11 @@ export interface ColumnaTabla<T> {
   ayuda?: string;
   /** Clases extra para las celdas de esta columna. */
   className?: string;
+  /**
+   * El encabezado puede partirse en varias líneas (por defecto no se parte). Sirve para que
+   * una tabla ancha quepa sin esconder columnas a la derecha.
+   */
+  ajustarTitulo?: boolean;
 }
 
 /**
@@ -98,7 +103,8 @@ export function TablaDatos<T>({
                   scope="col"
                   className={cx(
                     celda,
-                    'border-b border-borde text-xs font-semibold whitespace-nowrap text-tinta-suave',
+                    'border-b border-borde align-bottom text-xs font-semibold text-tinta-suave',
+                    !c.ajustarTitulo && 'whitespace-nowrap',
                     c.numerica ? 'text-right' : 'text-left',
                   )}
                 >

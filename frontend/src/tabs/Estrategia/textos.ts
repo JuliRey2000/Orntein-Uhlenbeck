@@ -61,13 +61,13 @@ export const AYUDAS_BETA = {
   validez:
     'Un tramo es válido si su OU tiene 0 < b̂ < 1 (como en la estabilidad del OU). El ADF del tramo se calcula y se informa, pero no decide. Un tramo no válido cierra la posición (salida «recalibración de β») y no deja entrar mientras dure.',
   rebalanceo:
-    'Con una posición abierta, el primer día de un tramo nuevo se mantiene la pierna y y se ajusta la x al β nuevo: q_x* = −β_k·q_y·P_y/P_x (spread logarítmico). Cada ajuste paga comisión y slippage sobre |Δq_x|·P_x, y el backtest lo muestra aparte («rebalanceos»).',
+    'Con una posición abierta, al cierre del primer día de un tramo nuevo se decide el ajuste al β nuevo, que se ejecuta al cierre siguiente, como toda orden del backtest: se mantiene la pierna dependiente (y) y se ajusta la independiente (x) a q_x* = −β_k·q_y·P_y/P_x (spread logarítmico; −β_k·q_y con spread en precios). Ese primer día, z ya usa β_k pero la cobertura sigue siendo la del tramo anterior. Cada ajuste paga comisión y slippage sobre |Δq_x|·P_x, y el backtest lo muestra aparte («rebalanceos»).',
   requisito:
     'Solo se aplica si el par tiene permiso para operar con el análisis de formación (OU válido y ninguna causa que bloquee la estrategia). La evidencia de cointegración y la validez del OU del par siguen siendo las de la formación.',
   noEnAvance:
     'No está disponible en el avance por ventanas (walk-forward): cada ventana ya vuelve a estimar todo con sus 504 observaciones.',
   ejemplo:
-    'Ejemplo con datos SINTÉTICOS (SINT-RUP, docs/MATEMATICAS.md §10.1): el β verdadero pasa de 1,0 a 1,4 dentro de la validación, con σ_eq ≈ 0,0089. Con β fijo (1,0014), un movimiento del 10 % en x añade 0,4·ln 1,1 ≈ 0,0381 al spread, unas 4,26 σ_eq (más que el stop de 3,5): el |z| máximo llega a 3,68 en la validación y a 7,96 en la prueba del estudio, donde 7 de sus 10 operaciones terminan por el stop en z. Con β recalibrado (ventana 252, cada 21), β_k sube hasta ≈ 1,40 con unos 9 meses de retraso: 29 tramos válidos con σ_eq,k entre 0,0066 y 0,0109 (29 OU distintos, no uno), y en la prueba ninguna operación termina por el stop en z.',
+    'Ejemplo con datos SINTÉTICOS (SINT-RUP, docs/MATEMATICAS.md §10.1), solo con la validación: el β verdadero pasa de 1,0 a 1,4 el 2022-04-25, cuando faltan 75 de las 300 sesiones de la validación, con σ_eq ≈ 0,0089. Con β fijo (1,0014), un movimiento del 10 % en x añade 0,4·ln 1,1 ≈ 0,0381 al spread, unas 4,26 σ_eq (más que el stop de 3,5): en la validación, el |z| máximo llega a 3,68 y una de sus 5 operaciones termina por el stop en z. Con β recalibrado (ventana 252, cada 21), la validación tiene 15 tramos válidos con β_k entre 0,95 y 1,07 y σ_eq,k entre 0,0080 y 0,0099 (15 OU distintos, no uno). β_k apenas empieza a subir en el último tramo, porque la ventana de 252 tarda meses en llenarse de datos posteriores al cambio: el |z| máximo es 3,61 y también una operación termina por el stop en z. Aquí la validación casi no distingue los dos modos, y la prueba no sirve para desempatar: se evalúa una sola vez, en un estudio, con el modo elegido antes de verla. Ejecutar la prueba del mismo par y periodo con β fijo y después con β recalibrado marca el segundo estudio como «prueba contaminada».',
   tablaPotencia:
     'Medido con 300 réplicas simuladas (docs/MATEMATICAS.md §10.2): con un OU verdadero de vida media 13,9 días y ventanas de 252, el ADF del tramo rechaza en el 33 % de los tramos, pero el 100 % cumple 0 < b̂ < 1. Sin reversión (relación rota), el 99 % de los tramos sigue cumpliendo 0 < b̂ < 1.',
   zMovil:
@@ -125,7 +125,7 @@ export const AYUDAS_REJILLA = {
   mayor:
     'La celda con el mayor Sharpe de validación entre las que tienen al menos 10 operaciones cerradas. Si empatan, la más cercana a los umbrales actuales (|Δentrada| + |Δsalida| + |Δstop|) y, después, la primera en el orden de la rejilla. Lo decide el servidor. No es un umbral «correcto».',
   procedencia:
-    'Unos umbrales elegidos con la rejilla dejan registrada su procedencia (threshold_tuning): el par en el que se ajustaron, K y la celda. Viaja con la configuración, el run_config.json, los estudios y el ranking, y el servidor añade el aviso de validación optimista.',
+    'Unos umbrales elegidos con la rejilla dejan registrada su procedencia: el par en el que se ajustaron, K y la celda. Viaja con la configuración, el run_config.json, los estudios y el ranking, y el servidor añade el aviso de validación optimista.',
   restaurar:
     'Devuelve entrada, salida y stop a los valores por defecto (2; 0,5; 3,5) y borra la procedencia de la rejilla. El resto de la estrategia no cambia.',
   nuncaSola:

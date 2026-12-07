@@ -1,9 +1,10 @@
 /**
- * Tabla de las ventanas del avance por ventanas (walk-forward, B.2): para cada ventana k, su
- * ventana de estimación y su tramo de evaluación (las etiquetas del servidor; nunca
- * «prueba»), el dependiente y el independiente (la dirección puede cambiar entre ventanas), el
- * estado con m = 2, α y β, la vida media SOLO si el OU es válido (§17), si operó y por qué no,
- * y el resultado del tramo.
+ * Tablas de las ventanas del avance por ventanas (walk-forward, B.2), una fila por ventana k:
+ * 1. su ventana de estimación (la etiqueta del servidor; nunca «prueba»), el dependiente y el
+ *    independiente (la dirección puede cambiar entre ventanas), el estado con m = 2, β y la vida
+ *    media SOLO si el OU es válido (§17);
+ * 2. su tramo de evaluación, si operó y por qué no, y el resultado del tramo.
+ * Son dos tablas para que a 1280 px quepan sin esconder el resultado a la derecha (H59).
  *
  * Las ventanas sin operar se listan además debajo, siempre visibles, con su causa completa.
  */
@@ -14,15 +15,12 @@ import {
   formatDecimal,
   formatEntero,
   formatMoneda,
-  formatNumber,
   formatPValue,
   formatRangoFechas,
 } from '@/lib/format';
 
-import { cambiaDireccion, textoOpero, textoVidaMedia } from './fase4';
+import { cambiaDireccion, coef, textoOpero, textoVidaMedia } from './fase4';
 import { AYUDAS_AVANCE } from './textos';
-
-const coef = (x: number | null | undefined) => formatNumber(x, { decimales: 4, minDecimales: 2 });
 
 export function TablaVentanas({
   ventanas,
@@ -46,8 +44,12 @@ export function TablaVentanas({
           respecto a la anterior (marca «cambia»).
         </p>
       )}
+      {/*
+        Dos tablas por ventana k (H59): en una sola, 15 columnas medían 1.870 px y a 1280 px
+        escondían a la derecha «¿Operó?», «PnL neto» y el resto del resultado del tramo.
+      */}
       <TablaDatos
-        titulo="Ventanas del avance: estimación, tramo de evaluación, dirección y resultado"
+        titulo="Ventanas del avance: estimación, dirección y estado"
         filas={ventanas}
         claveFila={(w) => String(w.k)}
         densa
@@ -62,7 +64,8 @@ export function TablaVentanas({
             clave: 'estimacion',
             titulo: 'Ventana de estimación',
             ayuda: AYUDAS_AVANCE.estimacion,
-            className: 'min-w-[11rem]',
+            ajustarTitulo: true,
+            className: 'min-w-[9.5rem]',
             valor: (w) => (
               <span className="block">
                 <span className="font-medium" data-testid={`etiqueta-estimacion-${w.k}`}>
@@ -76,28 +79,12 @@ export function TablaVentanas({
             ),
           },
           {
-            clave: 'evaluacion',
-            titulo: 'Tramo de evaluación',
-            ayuda: AYUDAS_AVANCE.evaluacion,
-            className: 'min-w-[11rem]',
-            valor: (w) => (
-              <span className="block">
-                <span className="font-medium" data-testid={`etiqueta-tramo-${w.k}`}>
-                  {w.evaluation_label}
-                </span>
-                <span className="block text-xs text-tinta-suave">
-                  {formatRangoFechas(w.evaluation_start, w.evaluation_end)} ·{' '}
-                  {formatEntero(w.n_evaluation)} obs.
-                </span>
-              </span>
-            ),
-          },
-          {
             clave: 'dependiente',
             titulo: 'Dependiente (y)',
             ayuda:
               'Activo y de la regresión de esta ventana: la dirección se elige de nuevo en cada una.',
-            className: 'min-w-[9rem]',
+            ajustarTitulo: true,
+            className: 'min-w-[7.5rem] break-words',
             valor: (w, i) => (
               <span className="block" data-testid={`dependiente-${w.k}`}>
                 {w.dependent ?? '—'}
@@ -121,14 +108,16 @@ export function TablaVentanas({
             clave: 'independiente',
             titulo: 'Independiente (x)',
             ayuda: 'Activo x de la regresión de esta ventana.',
-            className: 'min-w-[8rem]',
+            ajustarTitulo: true,
+            className: 'min-w-[7rem] break-words',
             valor: (w) => <span data-testid={`independiente-${w.k}`}>{w.independent ?? '—'}</span>,
           },
           {
             clave: 'estado',
             titulo: 'Estado (m = 2)',
             ayuda: AYUDAS_AVANCE.ilustrativa,
-            className: 'min-w-[10rem]',
+            ajustarTitulo: true,
+            className: 'min-w-[8.5rem]',
             valor: (w) => (
               <span className="block">
                 <EstadoPar estado={w.status} compacto />
@@ -142,6 +131,7 @@ export function TablaVentanas({
             clave: 'p',
             titulo: 'p EG ajustado',
             numerica: true,
+            ajustarTitulo: true,
             ayuda:
               'p-value de Engle–Granger en la dirección elegida, ajustado por las dos direcciones del par (m = 2), con solo las 504 observaciones de la ventana.',
             valor: (w) => formatPValue(w.eg_p_adjusted),
@@ -157,34 +147,77 @@ export function TablaVentanas({
           {
             clave: 'vida',
             titulo: 'Vida media',
-            numerica: true,
+            ajustarTitulo: true,
             ayuda:
               'Solo si el OU de la ventana es válido; si no, no hay vida media ni bandas (y la ventana no opera).',
+            className: 'min-w-[6rem] text-right tabular-nums',
             valor: (w) => (
               <span data-testid={`vida-media-${w.k}`}>{textoVidaMedia(w, unidadTiempo)}</span>
+            ),
+          },
+        ]}
+      />
+
+      <TablaDatos
+        titulo="Resultado de cada tramo de evaluación"
+        filas={ventanas}
+        claveFila={(w) => String(w.k)}
+        densa
+        columnas={[
+          {
+            clave: 'k',
+            titulo: 'k',
+            numerica: true,
+            valor: (w) => formatEntero(w.k),
+          },
+          {
+            clave: 'evaluacion',
+            titulo: 'Tramo de evaluación',
+            ayuda: AYUDAS_AVANCE.evaluacion,
+            ajustarTitulo: true,
+            className: 'min-w-[9.5rem]',
+            valor: (w) => (
+              <span className="block">
+                <span className="font-medium" data-testid={`etiqueta-tramo-${w.k}`}>
+                  {w.evaluation_label}
+                </span>
+                <span className="block text-xs text-tinta-suave">
+                  {formatRangoFechas(w.evaluation_start, w.evaluation_end)} ·{' '}
+                  {formatEntero(w.n_evaluation)} obs.
+                </span>
+              </span>
             ),
           },
           {
             clave: 'opero',
             titulo: '¿Operó?',
             ayuda: AYUDAS_AVANCE.sinOperar,
-            className: 'min-w-[10rem]',
+            className: 'min-w-[9rem]',
             valor: (w) => <span data-testid={`opero-${w.k}`}>{textoOpero(w)}</span>,
           },
           {
             clave: 'n',
             titulo: 'Operaciones',
             numerica: true,
+            ajustarTitulo: true,
             ayuda: 'Operaciones del tramo; entre paréntesis, las cerradas por fin de ventana.',
             valor: (w) =>
-              w.n_end_of_window_exits > 0
-                ? `${formatEntero(w.n_trades)} (${formatEntero(w.n_end_of_window_exits)} fin de ventana)`
-                : formatEntero(w.n_trades),
+              w.n_end_of_window_exits > 0 ? (
+                <span>
+                  {formatEntero(w.n_trades)}
+                  <span className="block text-xs text-tinta-suave">
+                    ({formatEntero(w.n_end_of_window_exits)} fin de ventana)
+                  </span>
+                </span>
+              ) : (
+                formatEntero(w.n_trades)
+              ),
           },
           {
             clave: 'neto',
             titulo: 'PnL neto',
             numerica: true,
+            ajustarTitulo: true,
             valor: (w) => formatMoneda(w.net_pnl, moneda, { signo: true }),
           },
           {
@@ -197,6 +230,7 @@ export function TablaVentanas({
             clave: 'sharpe',
             titulo: 'Sharpe del tramo',
             numerica: true,
+            ajustarTitulo: true,
             ayuda:
               'Sharpe del tramo con sus propias métricas (capital que evoluciona desde el inicial). Con menos de 10 operaciones, muestra insuficiente.',
             valor: (w) => (w.metrics ? formatDecimal(w.metrics.sharpe, 2) : '—'),
@@ -204,6 +238,7 @@ export function TablaVentanas({
           {
             clave: 'muestra',
             titulo: 'Muestra',
+            className: 'min-w-[6rem]',
             valor: (w) =>
               !w.traded ? '—' : w.insufficient_sample ? 'insuficiente (< 10 op.)' : 'suficiente',
           },

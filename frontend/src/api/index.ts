@@ -21,6 +21,7 @@ export {
   ApiError,
   CODIGOS_CLIENTE,
   MENSAJE_SIN_CONEXION,
+  MENSAJE_TIEMPO_AGOTADO,
   aApiError,
   apiErrorDesdeCuerpo,
   esCancelacion,

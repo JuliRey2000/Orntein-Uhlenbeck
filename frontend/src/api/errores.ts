@@ -22,6 +22,11 @@ export const CODIGOS_CLIENTE = {
   SIN_CONEXION: 'API_NO_DISPONIBLE',
   /** La respuesta no tiene el formato de error de la API. */
   RESPUESTA_INESPERADA: 'RESPUESTA_INESPERADA',
+  /**
+   * Un servidor intermedio cortó la espera (504). Mismo código que el 504 JSON de nginx
+   * (`API_TIEMPO_AGOTADO`, H54): la API puede estar en marcha y el cálculo seguir.
+   */
+  TIEMPO_AGOTADO: 'API_TIEMPO_AGOTADO',
   /** El usuario (o la interfaz) canceló la operación. */
   CANCELADO: 'OPERACION_CANCELADA',
   /** El trabajo en segundo plano terminó cancelado. */
@@ -37,6 +42,13 @@ export const MENSAJE_SIN_CONEXION =
   '(por ejemplo, con «make dev» o «docker compose up») y vuelve a intentarlo.';
 
 export const MENSAJE_CANCELADO = 'La operación se canceló.';
+
+/** 504 sin el formato de la API (proxy de desarrollo u otro servidor intermedio). */
+export const MENSAJE_TIEMPO_AGOTADO =
+  'La API del laboratorio no respondió a tiempo: el servidor intermedio cortó la espera ' +
+  '(código 504). La API puede estar en marcha y el cálculo seguir en el servidor: espera un ' +
+  'poco antes de repetirlo, o pide menos trabajo (menos observaciones, una rejilla más pequeña ' +
+  'o una recalibración de β menos frecuente).';
 
 interface OpcionesApiError {
   status?: number;
@@ -108,9 +120,14 @@ export class ApiError extends Error {
     if (error) {
       return new ApiError(error.code, error.message, { status, details: error.details });
     }
+    // 504 sin cuerpo JSON: un servidor intermedio cortó la espera. La API no está apagada (eso
+    // da 500/502/503): está tardando, así que «no se pudo conectar» confundiría (H54).
+    if (status === 504) {
+      return new ApiError(CODIGOS_CLIENTE.TIEMPO_AGOTADO, MENSAJE_TIEMPO_AGOTADO, { status });
+    }
     // Sin el formato de la API: típico del proxy de desarrollo (o de nginx) cuando la API
-    // está apagada (500/502/503/504 sin cuerpo JSON).
-    if (status === 0 || status === 500 || status === 502 || status === 503 || status === 504) {
+    // está apagada (500/502/503 sin cuerpo JSON).
+    if (status === 0 || status === 500 || status === 502 || status === 503) {
       return new ApiError(
         CODIGOS_CLIENTE.SIN_CONEXION,
         `${MENSAJE_SIN_CONEXION} (El servidor intermedio respondió con el código ${status}.)`,

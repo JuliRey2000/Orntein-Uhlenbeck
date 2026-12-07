@@ -127,6 +127,16 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
+def _describe(describe: Callable[[dict[str, Any]], str | None] | None, result: Any) -> str | None:
+    """Resumen del resultado para los listados; nunca hace fallar el trabajo."""
+    if describe is None or not isinstance(result, dict):
+        return None
+    try:
+        return describe(result)
+    except Exception:  # noqa: BLE001 - un resumen roto no invalida el resultado
+        return None
+
+
 class JobCancelled(Exception):
     """Se lanza dentro del trabajo cuando se pidió cancelarlo."""
 
@@ -146,6 +156,9 @@ class Job(BaseModel):
     error: dict[str, Any] | None = None
     #: True/False según el resultado (``result["synthetic"]``); None mientras no termina.
     synthetic: bool | None = None
+    #: Resumen breve del resultado para los listados (p. ej. el hash y m de un ranking), que da
+    #: la función ``describe`` de ``submit``; None mientras no termina o si no hay función.
+    detail: str | None = None
 
 
 class JobSummary(BaseModel):
@@ -161,6 +174,7 @@ class JobSummary(BaseModel):
     finished_at: datetime | None = None
     error: dict[str, Any] | None = Field(default=None)
     synthetic: bool | None = None
+    detail: str | None = None
 
 
 class JobManager:
@@ -213,7 +227,12 @@ class JobManager:
             for job in sorted(finished, key=lambda j: j.created_at)[:excess]:
                 self._drop(job.id)
 
-    def _run(self, job_id: str, fn: Callable[[ProgressCallback], Any]) -> None:
+    def _run(
+        self,
+        job_id: str,
+        fn: Callable[[ProgressCallback], Any],
+        describe: Callable[[dict[str, Any]], str | None] | None = None,
+    ) -> None:
         with self._lock:
             job = self._jobs[job_id]
             if job.status == "cancelado":
@@ -240,6 +259,7 @@ class JobManager:
                 progress=1.0,
                 result=result,
                 synthetic=bool(synthetic) if synthetic is not None else None,
+                detail=_describe(describe, result),
                 finished_at=_now(),
                 message="Trabajo completado.",
             )
@@ -291,11 +311,15 @@ class JobManager:
         *,
         title: str = "",
         exclusive_kind: str | None = None,
+        describe: Callable[[dict[str, Any]], str | None] | None = None,
     ) -> Job:
         """Crea y encola un trabajo. Con ``exclusive_kind``, la comprobación de que no haya otro
         trabajo de ese tipo pendiente o en curso y el encolado ocurren bajo el MISMO lock: de dos
         llamadas simultáneas, solo una encola su trabajo (decisión H36). La otra recibe
-        ``ConfigError`` (``RANKING_EN_CURSO`` para ``exclusive_kind="ranking"``)."""
+        ``ConfigError`` (``RANKING_EN_CURSO`` para ``exclusive_kind="ranking"``).
+
+        ``describe`` resume el resultado terminado en ``detail`` (para distinguir trabajos del
+        mismo tipo en los listados); si falla, el trabajo termina igual, sin resumen."""
         if exclusive_kind is not None and exclusive_kind not in EXCLUSIVE_ERRORS:
             raise ValueError(
                 f"exclusive_kind «{exclusive_kind}» no tiene un error registrado en "
@@ -308,7 +332,7 @@ class JobManager:
                 if busy is not None:
                     raise self._busy_error(exclusive_kind, busy)
             self._jobs[job.id] = job
-            self._futures[job.id] = self._executor.submit(self._run, job.id, fn)
+            self._futures[job.id] = self._executor.submit(self._run, job.id, fn, describe)
         return job
 
     def _active_of_kind(self, kind: str) -> Job | None:

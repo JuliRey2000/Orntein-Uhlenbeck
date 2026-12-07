@@ -4871,3 +4871,161 @@ prueba estadística como ADF o Engle–Granger).
   peor caso ronda los 200 MB, y el avance es determinista con la configuración fijada, así que
   recalcularlo da lo mismo.
 - **Fecha:** 2026-12-06
+
+### H57 — La pestaña 3 sigue un ranking que no lanzó ella (revisión de la fase 4; precisa H11 y H36)
+- **Decisión:** al abrirse, «Ranking de pares» consulta `GET /api/jobs` y, si hay un trabajo
+  `ranking` pendiente o en curso, lo sigue como si lo hubiera lanzado (progreso, «Cancelar» y
+  resultado) con una nota que explica de dónde viene (se recargó la página o se lanzó desde
+  otra pestaña del navegador). Si al calcular o reproducir un ranking la API responde 400
+  `RANKING_EN_CURSO`, la vista sigue el trabajo de `details.job_id` en lugar de mostrar solo
+  el error. `useTrabajo` gana `seguir(id)`, que sondea un trabajo existente sin crearlo.
+- **Alternativas:** guardar el id del trabajo en `localStorage`; dejar el error
+  `RANKING_EN_CURSO` y pedir al alumno que espere; cancelar en el servidor el ranking anterior
+  al lanzar otro.
+- **Justificación:** el ranking vive en el estado local de la vista (H22). Tras recargar, el
+  trabajo seguía ocupando el servidor (un ranking a la vez, H36) sin progreso ni «Cancelar»
+  visibles, y cualquier ranking nuevo acababa en `RANKING_EN_CURSO` hasta que terminaba. La
+  API ya dice qué ranking está en marcha; guardar el id en el navegador no cubre otra pestaña
+  y cancelar el anterior tiraría trabajo que alguien sí espera. Pruebas: `Ranking.test.tsx`
+  (H57) y `useTrabajo.test.ts` (`seguir`).
+- **Fecha:** 2026-12-06
+
+### H58 — Columna «Prueba» vigente y estudios creados desde el ranking (revisión de la fase 4; precisa H7 y H46)
+- **Decisión:** la columna «Prueba (solo estudio)» combina el `test_column` del servidor con
+  la lista de estudios del store (`columnaPruebaVigente`, `Cointegracion/columnaPrueba.ts`):
+  el estudio que nombra el servidor toma su estado actual (pendiente, ejecutada o
+  contaminada) y un estudio creado desde la misma fila cuenta como «pendiente (reservada)»
+  hasta que la lista diga otra cosa; gana el estado más grave y la nota dice que se actualizó.
+  Después de crearlo, el botón de la fila dice «Estudio creado» y queda desactivado; si el par
+  ya tenía un estudio, el diálogo lo avisa antes de crear otro. El nombre por defecto lleva la
+  fecha y la hora UTC («Ranking 1a2b3c4d · KO / PEP · 2026-12-06 14:05 UTC»). La columna
+  nunca lleva métricas de la prueba.
+- **Alternativas:** recalcular el ranking tras crear un estudio; pedir de nuevo la columna al
+  servidor; quitar la columna después de crear un estudio.
+- **Justificación:** el servidor calcula la columna al terminar el ranking; después, la fila
+  seguía diciendo «Sin estudio» aunque el alumno acababa de crear uno (o ejecutar su prueba en
+  la pestaña 6), y el botón dejaba crear duplicados en silencio con el mismo nombre (dos
+  rankings del mismo universo tienen el mismo hash). La lista de estudios ya se recarga en
+  esos dos momentos, así que no hace falta otra petición. Pruebas: `columnaPrueba.test.ts` y
+  `Ranking.test.tsx` (H58).
+- **Fecha:** 2026-12-06
+
+### H59 — Las tablas de la fase 4 caben a 1280 px y la tarjeta de β a 390 px (revisión de la fase 4; precisa H46 y H49)
+- **Decisión:**
+  - `TablaDatos` acepta `ajustarTitulo`: los títulos de columna pueden partirse en varias
+    líneas (alineados abajo) en lugar de ir en una sola.
+  - Tabla del ranking: «Detalle» pasa a la columna «Acciones», que queda fija a la derecha
+    (`sticky`) aunque la tabla se desplace (con el desglose s₁…s₆ o a 768 px).
+  - Pestaña 6: la tabla por ventana se divide en dos («Ventanas del avance: estimación,
+    dirección y estado» y «Resultado de cada tramo de evaluación»), y en la de operaciones el
+    número dentro del tramo va bajo la ventana («n.º 2») y la entrada y la salida comparten
+    celda («→ salida»).
+  - Tarjeta «β fijo o recalibrado»: los hijos de su rejilla llevan `min-w-0`.
+- **Alternativas:** desplazamiento horizontal con la primera columna fija; ocultar columnas
+  según el ancho; reducir el tamaño de letra.
+- **Justificación:** a 1280 px la tabla del ranking medía unos 1.750 px y escondía
+  «Prueba (solo estudio)» y las acciones; la de ventanas, 1.870 px (15 columnas), y la de
+  operaciones, 934 px en 860. A 390 px la tarjeta de β medía 493 px y desbordaba la página.
+  Medido después: ranking 1.230 de 1.230 px, ventanas 860 y 860 de 860, operaciones 860 de
+  860. Ocultar columnas escondería el estado del tramo o la prueba reservada, que son la
+  información importante. Pruebas: `e2e/ranking.e2e.ts`, `e2e/avance.e2e.ts`
+  (`tablasQueNoCaben`, `visibleEnSuTabla`) y `e2e/rejilla.e2e.ts` (390 px).
+- **Fecha:** 2026-12-06
+
+### H60 — Rankings distinguibles en «8. Exportación» (revisión de la fase 4; precisa H24 y H50)
+- **Decisión:** `GET /api/jobs` (y `GET /api/jobs/{id}`) añade a cada trabajo `detail`
+  (texto o null), un resumen del resultado que calcula el gestor al terminar
+  (`JobManager.submit(..., describe=...)`; si el resumen falla, queda null y el trabajo no se
+  ve afectado). Las comparaciones y los avances no lo dan (null), así que, con β fijo, el
+  trabajo de la comparación solo gana un campo vacío más. Para el ranking (cálculo y
+  reproducción): «ranking 1a2b3c4d · 5 pares clasificados de 91 · m = 182». La pestaña 8 lo
+  muestra junto al título (o «trabajo <8 primeros caracteres del id>» si no lo hay), también
+  en la etiqueta accesible de la descarga, y marca «el que ves en «3. Cointegración»» en el
+  ranking que muestra la pestaña 3 (`store/rankingVisto.ts`, que la vista del ranking fija y
+  borra al desmontarse).
+- **Alternativas:** pedir `GET /jobs/{id}` de cada ranking para leer su hash; poner el hash
+  en el título del trabajo al crearlo (aún no se conoce); guardar el resultado del ranking en
+  el store global.
+- **Justificación:** dos rankings del mismo universo con otra configuración aparecían en la
+  lista con el mismo título y la misma hora aproximada, sin forma de saber cuál se descargaba.
+  Pedir cada resultado completo costaría varios MB por ranking; el hash solo se conoce al
+  terminar. El resultado del ranking sigue en el estado local de la vista (H22): al store va
+  solo el id. Pruebas: `test_api_universe.py` (`test_el_listado_de_trabajos_distingue_rankings_por_su_hash`
+  y `test_el_resumen_nunca_hace_fallar_el_trabajo`), `Exportacion.test.tsx` y
+  `Ranking.test.tsx` (H60).
+- **Fecha:** 2026-12-06
+
+### H61 — Contraste del mapa de la rejilla con la trama de muestra insuficiente (revisión de la fase 4; precisa H48)
+- **Decisión:** `colorSharpe(sharpe, escala, trama)` calcula el contraste del texto contra el
+  fondo efectivo de la celda: su color y, si la celda lleva la trama de muestra insuficiente,
+  también la raya (tinta al 22 %, `TRAMA_ALFA`, compartida con `MapaRejilla` por
+  `TRAMA_CSS`). Elige entre blanco y tinta el que más contraste da; si ninguno llega a 4,5:1
+  (con 0,05 de margen por el redondeo a 8 bits), el valor se escribe sobre una pastilla
+  sólida (fondo blanco, texto en tinta) y la leyenda lo explica: «recuadro blanco = el valor
+  se escribe sobre fondo sólido para leerse; el color de la celda es el de alrededor».
+- **Alternativas:** aclarar la escala de colores; quitar la trama y marcar la muestra
+  insuficiente solo con el símbolo; un contorno de texto.
+- **Justificación:** en la rejilla por defecto del par SINTÉTICO, 12 de 20 celdas quedaban
+  por debajo de WCAG AA (4,5:1; el valor no es texto grande): la celda de los umbrales
+  actuales tenía 3,86:1 sobre el color liso y 2,92:1 sobre la raya. En los azules intermedios
+  ni el blanco ni la tinta llegan a 4,5:1, así que elegir mejor el color del texto no basta.
+  Aclarar la escala reduce la diferencia entre Sharpe cercanos, y la trama es la señal visual
+  de «no te fíes de esta celda». Medido en el navegador después: 20 celdas, 11 con pastilla,
+  contraste mínimo 4,62:1. Prueba: `rejilla.test.ts` recorre toda la escala, con y sin
+  trama, con un cálculo WCAG independiente.
+- **Fecha:** 2026-12-06
+
+### H62 — Rótulos y valores de los gráficos del avance (revisión de la fase 4; precisa H49)
+- **Decisión:** en la curva de capital y el drawdown por tramos se rotula uno de cada
+  ⌈n / 8⌉ tramos (34 tramos → T1, T6, …, T31; las sombras siguen alternando en cada uno) y la
+  descripción del gráfico lo dice. En las barras del PnL por tramo el valor se escribe solo con
+  12 tramos o menos, sin la moneda (está en el eje), a 11 px, fuera de la barra y con
+  `uniformtext` {minsize 10, mode «hide»}: Plotly oculta un valor que no cabe en lugar de
+  encogerlo. Los coeficientes de los tramos (α, β, σ_eq) se escriben con 4 decimales fijos
+  (`coef`, `Backtest/fase4.ts`), también en la tabla por ventana.
+- **Alternativas:** rotar los rótulos; un deslizador de rango; escribir siempre todos los
+  valores.
+- **Justificación:** con 34 tramos los rótulos T1…T34 se pisaban en una tira ilegible, y
+  Plotly encogía los valores de las barras para que cupieran (factor 0,59 a 1280 px y 0,43 a
+  390 px: unos 5–7 px). Con 4 decimales mínimos y ceros finales quitados, la tabla
+  mezclaba «0,007» con «0,0123», y dos β parecidos no se comparaban a simple vista. Pruebas:
+  `graficosVentanas.test.ts` y `ComparacionBeta.test.tsx`.
+- **Fecha:** 2026-12-06
+
+### H63 — Aviso de ranking de otro universo (revisión de la fase 4; precisa H45 y H47)
+- **Decisión:** si el alumno cambia las series marcadas después de calcular un ranking, la
+  vista lo avisa sobre el resultado («Resultado de otro universo»: «Este resultado se
+  calculó con otro universo (…)», con las series añadidas y quitadas, y pide volver a
+  calcularlo). Se comparan proveedor, símbolo y ejecutable
+  de `config.series` y `series_not_loaded` con las marcadas (`cambioDeUniverso`,
+  `Cointegracion/universo.ts`); las instantáneas no cuentan. El resultado no se borra.
+- **Alternativas:** borrar el resultado al cambiar el universo; desactivar el universo
+  mientras haya un resultado.
+- **Justificación:** el resultado seguía en pantalla con el universo nuevo marcado y no había
+  forma de saber que no le correspondía. Borrarlo perdería un cálculo de minutos por un clic
+  de más; volver a marcar las mismas series quita el aviso. Pruebas: `universo.test.ts` y
+  `Ranking.test.tsx`.
+- **Fecha:** 2026-12-06
+
+### H64 — Cota de la rejilla avisada antes de enviar y 504 sin cuerpo (revisión de la fase 4; precisa H54)
+- **Decisión:**
+  - Con β recalibrado, «Ajustar umbrales» calcula las recalibraciones que haría la rejilla
+    (⌈n_validación / every⌉) con la validación de la división congelada o del último análisis
+    del par. Si pasan de 1.000, avisa antes de enviar y ofrece el botón «Recalibrar cada N
+    observaciones» (N = ⌈n_validación / 1.000⌉), que cambia «Recalibrar cada» en «β fijo o
+    recalibrado» si cabe en la ventana. Si el servidor responde 400
+    `CONFIGURACION_ESTRATEGIA_INVALIDA` con `details.every_minimo`, ofrece el mismo botón con
+    ese valor. La cota la aplica siempre el servidor.
+  - El cliente trata un 504 sin cuerpo JSON (un servidor intermedio que no es el nginx del
+    laboratorio, como el proxy de desarrollo) como `API_TIEMPO_AGOTADO`, el código del 504
+    propio de nginx (H54), con un mensaje que dice que el cálculo puede seguir en el servidor
+    y cómo pedir menos trabajo.
+- **Alternativas:** dejar que el alumno lea el error del servidor y cambie el valor a mano;
+  usar la validación de la configuración fijada (`configFijada`).
+- **Justificación:** el 400 llegaba después de pulsar y el alumno tenía que buscar en otra
+  tarjeta qué cambiar. `configFijada` se borra con cualquier cambio de la estrategia
+  (también al activar la recalibración), así que el aviso no aparecería nunca en el uso real;
+  el análisis se conserva (solo queda «desactualizado») y se borra si cambia la división.
+  Un 504 sin cuerpo se mostraba como API_NO_DISPONIBLE (no se pudo conectar), aunque la API
+  seguía calculando. Pruebas: `rejilla.test.ts`, `AjusteUmbrales.test.tsx` y `api.test.ts`.
+- **Fecha:** 2026-12-06

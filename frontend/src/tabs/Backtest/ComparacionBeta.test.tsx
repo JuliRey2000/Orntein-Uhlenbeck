@@ -130,6 +130,30 @@ describe('β fijo frente a recalibrado', () => {
     expect(within(resultado).getByTestId('comparacion-beta-muestra-insuficiente')).toBeVisible();
   });
 
+  it('la tabla de tramos escribe α, β y σ_eq con 4 decimales fijos', async () => {
+    const usuario = userEvent.setup();
+    prepararPar();
+    simularBacktests();
+    render(<ComparacionBeta />);
+    await usuario.click(screen.getByTestId('comparar-beta'));
+    const resultado = await screen.findByTestId('resultado-comparacion-beta');
+    const tabla = within(resultado).getByRole('table', { name: /^Tramos de la recalibración/ });
+    const cabeceras = within(tabla)
+      .getAllByRole('columnheader')
+      .map((th) => th.textContent ?? '');
+    const filas = within(tabla).getAllByRole('row').slice(1);
+    expect(filas.length).toBeGreaterThan(1);
+    for (const titulo of ['α', 'β', 'σ_eq']) {
+      const i = cabeceras.findIndex((c) => c.startsWith(titulo));
+      expect(i, titulo).toBeGreaterThanOrEqual(0);
+      for (const fila of filas) {
+        const celda = within(fila).getAllByRole('cell')[i]!.textContent ?? '';
+        // Antes se quitaban los ceros finales: «1,07» junto a «0,9512».
+        expect(celda, `${titulo}: ${celda}`).toMatch(/^(-?\d+,\d{4}|—)$/);
+      }
+    }
+  });
+
   it('dibuja β por tramo (escalones) frente al β fijo y las dos curvas de capital', async () => {
     const usuario = userEvent.setup();
     prepararPar();

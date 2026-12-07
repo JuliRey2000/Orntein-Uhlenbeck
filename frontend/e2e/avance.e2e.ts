@@ -17,6 +17,7 @@ import {
   descargar,
   PROHIBIDO,
   sinDesbordar,
+  tablasQueNoCaben,
   vigilarIncludeTest,
 } from './fase4';
 import { abrirPestana, prepararDemo, vigilarPagina } from './utilidades';
@@ -74,6 +75,10 @@ test('avance por ventanas de un par SINTÉTICO: ventanas, tramos sin «prueba» 
   expect((await readFile(ruta)).subarray(0, 2).toString()).toBe('PK');
   await expect(resultado.getByTestId('descarga-avance')).toContainText('SINTETICO_avance_');
 
+  // A 1280 px las tablas del avance caben enteras: el resultado de cada tramo (¿Operó?, PnL
+  // neto, Sharpe…) y el de cada operación se ven sin desplazar (H59).
+  expect(await tablasQueNoCaben(resultado)).toEqual([]);
+  await expect(tabla.getByTestId('opero-5')).toBeVisible();
   await capturar(page, 'avance-e2e-1280.png');
 
   // A 768 px: la tabla de ventanas se desplaza dentro de su contenedor.

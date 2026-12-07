@@ -3,7 +3,11 @@ import userEvent from '@testing-library/user-event';
 
 import {
   api,
+  ApiError,
+  type AnalysisOut,
+  type RunConfig,
   type RunConfigIn,
+  type SampleSplit,
   type StudyOut,
   type StudyUpdate,
   type ThresholdGridResult,
@@ -335,6 +339,67 @@ describe('AjusteUmbrales: rejilla solo con la validación', () => {
     });
     expect(screen.getByTestId('usar-umbrales')).toBeEnabled();
     expect(screen.queryByText('Rejilla desactualizada')).not.toBeInTheDocument();
+  });
+
+  it('con β recalibrado avisa ANTES de enviar si pasa de 1.000 recalibraciones y propone «cada»', async () => {
+    const usuario = userEvent.setup();
+    prepararPar();
+    // Flujo real: el alumno analiza el par y DESPUÉS activa la recalibración. Cambiar la
+    // estrategia borra `configFijada` pero conserva el análisis (desactualizado): el aviso usa la
+    // validación del análisis.
+    labStore.setState({
+      analisis: { config: { frozen_split: { n_validation: 1500 } } } as unknown as AnalysisOut,
+      configFijada: { frozen_split: { n_validation: 1500 } } as unknown as RunConfig,
+    });
+    labStore.getState().setEstrategia({ beta_recalibration: { window: 252, every: 1 } });
+    expect(labStore.getState().configFijada).toBeNull();
+    const rejilla = mockRejilla();
+    render(<AjusteUmbrales />);
+    const aviso = screen.getByTestId('aviso-recalibracion-rejilla');
+    expect(aviso).toHaveTextContent(
+      'Con β recalibrado cada 1 observación, la rejilla volvería a estimar β unas 1.500 veces en la validación (1.500 observaciones), y como es un cálculo síncrono admite como mucho 1.000: el servidor la rechazará. Recalibra cada 2 observaciones o más',
+    );
+    expect(rejilla).not.toHaveBeenCalled();
+    await usuario.click(screen.getByTestId('usar-every-minimo'));
+    expect(labStore.getState().config.strategy.beta_recalibration).toEqual({
+      window: 252,
+      every: 2,
+    });
+    // Con every = 2 cabe (750 recalibraciones): sin aviso, aunque se conoce la validación.
+    expect(labStore.getState().analisis).not.toBeNull();
+    expect(screen.queryByTestId('aviso-recalibracion-rejilla')).not.toBeInTheDocument();
+    // Con la división congelada del ranking manda esa validación.
+    act(() => {
+      labStore.setState({ divisionCongelada: { n_validation: 2500 } as unknown as SampleSplit });
+    });
+    expect(screen.getByTestId('aviso-recalibracion-rejilla')).toHaveTextContent(
+      'unas 1.250 veces en la validación (2.500 observaciones)',
+    );
+  });
+
+  it('si el servidor rechaza la rejilla por la cota, propone su «every» mínimo', async () => {
+    const usuario = userEvent.setup();
+    prepararPar();
+    labStore.getState().setEstrategia({ beta_recalibration: { window: 252, every: 1 } });
+    vi.spyOn(api, 'rejillaUmbrales').mockRejectedValue(
+      new ApiError(
+        'CONFIGURACION_ESTRATEGIA_INVALIDA',
+        'La rejilla con recalibración de β volvería a estimar β 1.200 veces en la validación…',
+        { status: 400, details: { every_minimo: 3, recalibraciones: 1200, maximo: 1000 } },
+      ),
+    );
+    render(<AjusteUmbrales />);
+    // Sin la validación del análisis no hay aviso previo; manda la respuesta del servidor.
+    expect(screen.queryByTestId('aviso-recalibracion-rejilla')).not.toBeInTheDocument();
+    await usuario.click(screen.getByTestId('calcular-rejilla'));
+    const proponer = await screen.findByTestId('usar-every-minimo');
+    expect(proponer).toHaveTextContent('Recalibrar cada 3 observaciones');
+    await usuario.click(proponer);
+    expect(labStore.getState().config.strategy.beta_recalibration).toEqual({
+      window: 252,
+      every: 3,
+    });
+    expect(screen.queryByTestId('usar-every-minimo')).not.toBeInTheDocument();
   });
 
   it('valida los valores antes de pedir la rejilla', async () => {

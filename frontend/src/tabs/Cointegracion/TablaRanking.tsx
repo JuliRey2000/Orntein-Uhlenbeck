@@ -11,7 +11,7 @@
  */
 import { Fragment, useId, useState, type ReactNode } from 'react';
 
-import type { RankingResult, RankingRow } from '@/api';
+import type { RankingResult, RankingRow, TestColumn } from '@/api';
 import {
   Boton,
   Casilla,
@@ -24,6 +24,7 @@ import { cx } from '@/lib/cx';
 import { ETIQUETAS_DIRECCION } from '@/lib/estados';
 import { formatDias, formatEntero, formatNumber, formatPValue, SIN_DATO } from '@/lib/format';
 
+import type { EstudioDeFila } from './columnaPrueba';
 import {
   CLAVES_COMPONENTES,
   SENTIDO_INICIAL,
@@ -39,8 +40,15 @@ import { AYUDAS_RANKING, COMPONENTES_PUNTAJE, ESTADOS_PRUEBA } from './textos';
 export const MAX_FILAS_RANKING = 25;
 
 const CELDA = 'px-2 py-1.5';
-const CABECERA =
-  'border-b border-borde text-xs font-semibold whitespace-nowrap text-tinta-suave align-bottom';
+// Las cabeceras largas («p ajustado (universo, m = 2K = 182)») pueden partirse en líneas: con
+// whitespace-nowrap la tabla medía 1.750 px y a 1280 px escondía las acciones (H59).
+const CABECERA = 'border-b border-borde text-xs font-semibold text-tinta-suave align-bottom';
+/**
+ * Columna de acciones fija a la derecha: «Analizar este par», «Crear estudio» y «Detalle» se ven
+ * aunque la tabla se desplace (por ejemplo, con el desglose s₁…s₆ o a 768 px; H59).
+ */
+const FIJA_DERECHA =
+  'sticky right-0 z-[1] border-l border-borde-suave shadow-[-4px_0_6px_-4px_rgba(0,0,0,0.15)]';
 
 type Sentido = 'ascendente' | 'descendente';
 
@@ -99,9 +107,17 @@ function componentesDe(fila: RankingRow, pesos: Pesos): FilaComponente[] {
 }
 
 /** Detalle plegable de una fila: p del par aislado (m = 2) y desglose del puntaje. */
-function DetalleFila({ f, pesos }: { f: FilaPuntuada; pesos: Pesos }) {
+function DetalleFila({
+  f,
+  pesos,
+  test,
+}: {
+  f: FilaPuntuada;
+  pesos: Pesos;
+  /** Columna «Prueba» vigente (`columnaPruebaVigente`). */
+  test: TestColumn | null;
+}) {
   const { fila } = f;
-  const test = fila.test_column;
   return (
     <div className="space-y-3 py-2 text-sm" data-testid={`detalle-${fila.pair_key}`}>
       <p className="flex flex-wrap items-center gap-1" data-testid="p-par-aislado">
@@ -182,6 +198,12 @@ interface Columna {
   /** Orden permitido (solo estas columnas se pueden ordenar). */
   orden?: OrdenTabla;
   numerica?: boolean;
+  /** El valor puede partirse en líneas (p. ej. «11,9 días de negociación»). */
+  envolver?: boolean;
+  /** Clases extra de la cabecera y de las celdas (p. ej. un ancho mínimo). */
+  className?: string;
+  /** Fondo opaco de la cabecera y de las celdas (columna fija). */
+  fondo?: { cabecera: string; celda: string };
   valor: (f: FilaPuntuada) => ReactNode;
 }
 
@@ -191,6 +213,8 @@ export function TablaRanking({
   pesos,
   onAnalizar,
   onCrearEstudio,
+  pruebaDe = (fila) => fila.test_column ?? null,
+  creadoDe = () => undefined,
 }: {
   resultado: RankingResult;
   /** Filas en el orden del puntaje, con su puesto (`ordenarFilas`). */
@@ -199,6 +223,13 @@ export function TablaRanking({
   pesos: Pesos;
   onAnalizar: (fila: RankingRow) => void;
   onCrearEstudio: (fila: RankingRow) => void;
+  /**
+   * Columna «Prueba» vigente de la fila: la del servidor puesta al día con los estudios creados
+   * o ejecutados después de calcular el ranking (H58). Por defecto, la del servidor.
+   */
+  pruebaDe?: (fila: RankingRow) => TestColumn | null;
+  /** Estudio creado desde esta tabla para la fila (desactiva «Crear estudio»; H58). */
+  creadoDe?: (fila: RankingRow) => EstudioDeFila | undefined;
 }) {
   const idBase = useId();
   const [orden, setOrden] = useState<{ clave: OrdenTabla; sentido: Sentido }>({
@@ -238,8 +269,9 @@ export function TablaRanking({
       orden: 'par',
       valor: (f) => (
         <span className="inline-flex flex-wrap items-center gap-1">
-          <span className="font-semibold whitespace-nowrap" data-testid="par-ranking">
-            {f.fila.a} / {f.fila.b}
+          <span className="font-semibold" data-testid="par-ranking">
+            <span className="whitespace-nowrap">{f.fila.a} /</span>{' '}
+            <span className="whitespace-nowrap">{f.fila.b}</span>
           </span>
           {f.fila.synthetic && <EtiquetaSintetico tamano="sm" />}
         </span>
@@ -283,6 +315,8 @@ export function TablaRanking({
       titulo: 'Vida media',
       ayuda: AYUDAS_RANKING.vidaMedia,
       numerica: true,
+      envolver: true,
+      className: 'min-w-[6.5rem]',
       valor: (f) =>
         f.fila.half_life === null
           ? SIN_DATO
@@ -328,7 +362,7 @@ export function TablaRanking({
       titulo: 'Prueba (solo estudio)',
       ayuda: AYUDAS_RANKING.columnaPrueba,
       valor: (f) => {
-        const t = f.fila.test_column;
+        const t = pruebaDe(f.fila);
         if (!t) return SIN_DATO;
         return (
           <span title={t.note} data-testid="estado-prueba">
@@ -343,8 +377,10 @@ export function TablaRanking({
     {
       clave: 'acciones',
       titulo: 'Acciones',
+      className: FIJA_DERECHA,
+      fondo: { cabecera: 'bg-fondo', celda: 'bg-superficie' },
       valor: (f) => (
-        <span className="flex flex-wrap gap-1">
+        <span className="flex flex-col items-stretch gap-1">
           <Boton
             tamano="sm"
             variante="primario"
@@ -354,35 +390,39 @@ export function TablaRanking({
           >
             Analizar este par
           </Boton>
-          <Boton
-            tamano="sm"
-            onClick={() => onCrearEstudio(f.fila)}
-            aria-label={`Crear estudio: ${f.fila.a} / ${f.fila.b}`}
-            className="whitespace-nowrap"
-          >
-            Crear estudio
-          </Boton>
-        </span>
-      ),
-    },
-    {
-      clave: 'detalle',
-      titulo: 'Detalle',
-      valor: (f) => {
-        const abierto = abiertos.has(f.fila.pair_key);
-        return (
+          {creadoDe(f.fila) ? (
+            <Boton
+              tamano="sm"
+              disabled
+              title={`Ya creaste el estudio «${creadoDe(f.fila)!.nombre}» desde esta fila: su prueba queda reservada.`}
+              aria-label={`Estudio ya creado: ${f.fila.a} / ${f.fila.b}`}
+              className="whitespace-nowrap"
+              data-testid="estudio-ya-creado"
+            >
+              Estudio creado
+            </Boton>
+          ) : (
+            <Boton
+              tamano="sm"
+              onClick={() => onCrearEstudio(f.fila)}
+              aria-label={`Crear estudio: ${f.fila.a} / ${f.fila.b}`}
+              className="whitespace-nowrap"
+            >
+              Crear estudio
+            </Boton>
+          )}
           <Boton
             tamano="sm"
             variante="sutil"
-            aria-expanded={abierto}
+            aria-expanded={abiertos.has(f.fila.pair_key)}
             aria-controls={`${idBase}-${f.puesto}`}
             onClick={() => alternarDetalle(f.fila.pair_key)}
             aria-label={`Detalle: ${f.fila.a} / ${f.fila.b}`}
           >
-            {abierto ? 'Ocultar' : 'Detalle'}
+            {abiertos.has(f.fila.pair_key) ? 'Ocultar detalle' : 'Detalle'}
           </Boton>
-        );
-      },
+        </span>
+      ),
     },
   ];
 
@@ -438,7 +478,13 @@ export function TablaRanking({
                             : 'descending'
                           : 'none'
                     }
-                    className={cx(CELDA, CABECERA, c.numerica ? 'text-right' : 'text-left')}
+                    className={cx(
+                      CELDA,
+                      CABECERA,
+                      c.numerica ? 'text-right' : 'text-left',
+                      c.className,
+                      c.fondo?.cabecera,
+                    )}
                   >
                     {c.orden !== undefined ? (
                       <span className="inline-flex items-center gap-1">
@@ -484,7 +530,11 @@ export function TablaRanking({
                         data-columna={c.clave}
                         className={cx(
                           CELDA,
-                          c.numerica ? 'text-right whitespace-nowrap tabular-nums' : 'text-left',
+                          c.numerica
+                            ? cx('text-right tabular-nums', !c.envolver && 'whitespace-nowrap')
+                            : 'text-left',
+                          c.className,
+                          c.fondo?.celda,
                         )}
                       >
                         {c.valor(f)}
@@ -494,7 +544,7 @@ export function TablaRanking({
                   {abierto && (
                     <tr id={`${idBase}-${f.puesto}`} className="border-b border-borde-suave">
                       <td colSpan={columnas.length} className="bg-fondo px-3">
-                        <DetalleFila f={f} pesos={pesos} />
+                        <DetalleFila f={f} pesos={pesos} test={pruebaDe(f.fila)} />
                       </td>
                     </tr>
                   )}

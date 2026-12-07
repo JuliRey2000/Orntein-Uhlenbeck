@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 
 import { api, ApiError, type GlossaryOut } from '@/api';
 import { labStore } from '@/store';
+import { textoPotenciaAvance } from '@/tabs/Backtest/textos';
 
 import Aprende from './index';
 import { SECCIONES_APRENDE } from './indice';
@@ -198,8 +199,28 @@ describe('Aprende', () => {
     expect(agregado).toHaveTextContent('1,19');
     expect(agregado).toHaveTextContent('-35 (-0,35 % de C₀)');
     expect(
-      within(avance).getByRole('table', { name: 'Fracción de réplicas que pasan O7 completo' }),
+      within(avance).getByRole('table', {
+        name: 'Fracción de réplicas que pasan la regla de validez del OU',
+      }),
     ).toHaveTextContent('0,82');
+  });
+
+  it('avance por ventanas: la nota de potencia es la vigente de la API (sin «O7»)', () => {
+    render(<Aprende />);
+    // Antes citaba la versión anterior de POWER_NOTE («la validez del OU, que es la misma
+    // prueba, O7»); ahora es el mismo texto que muestra la pestaña 6 con 900 observaciones.
+    expect(screen.getByTestId('aprende-avance-potencia')).toHaveTextContent(
+      textoPotenciaAvance(900),
+    );
+  });
+
+  it('temas de la fase 4: sin identificadores del código («O7», «every», «threshold_tuning»…)', () => {
+    render(<Aprende />);
+    const internos = /fin_de_ventana|threshold_tuning|\bO7\b|\bevery\b|pierna [AB]\b/;
+    for (const id of ['aprende-ranking', 'aprende-avance', 'aprende-beta', 'aprende-rejilla']) {
+      const texto = screen.getByTestId(id).textContent ?? '';
+      expect(texto, id).not.toMatch(internos);
+    }
   });
 
   it('recalibración de β: textos obligatorios y la tabla POTENCIA_TRAMOS', () => {
@@ -220,6 +241,21 @@ describe('Aprende', () => {
     expect(filas[7]).toHaveTextContent(/sin reversión\s*252\s*0,07\s*0,99\s*0,95/);
     expect(beta).toHaveTextContent('unas 4,26 σ_eq');
     expect(beta).toHaveTextContent('unas 2,18 σ_eq');
+  });
+
+  it('recalibración de β: el ejemplo SINT-RUP usa solo la validación y el rebalanceo es al cierre siguiente', () => {
+    render(<Aprende />);
+    const beta = screen.getByTestId('aprende-beta');
+    // Los 29 tramos y β ≈ 1,40 solo existen al ejecutar la prueba (14 tramos son de la prueba):
+    // compararlos invitaría a elegir el modo de β por la prueba (§8.1 y §17).
+    expect(beta.textContent).not.toMatch(/29 tramos|29 OU|7,96|≈ 1,40/);
+    expect(beta).toHaveTextContent('Todas las cifras son de la validación');
+    expect(beta).toHaveTextContent('15 tramos, todos válidos');
+    expect(beta).toHaveTextContent('El |z| máximo es 3,61');
+    expect(beta).toHaveTextContent('«prueba contaminada»');
+    expect(beta).toHaveTextContent(
+      'al cierre del primer día de un tramo nuevo (t_k + 1) se decide el ajuste, que se ejecuta al cierre siguiente',
+    );
   });
 
   it('rejilla: K = 20, E[máx de 20 normales] = 1,8675 y el máximo por azar', () => {

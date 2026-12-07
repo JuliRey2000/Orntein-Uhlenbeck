@@ -7,7 +7,8 @@
  *   <Boton onClick={comparacion.cancelar}>Cancelar</Boton>
  *   const resultado = comparacion.trabajo && resultadoComparacion(comparacion.trabajo);
  *
- * Se cancela solo al desmontar el componente (también en la API).
+ * Se cancela solo al desmontar el componente (también en la API). `seguir(id)` engancha la
+ * interfaz a un trabajo que ya existe en la API (lanzado antes de recargar o desde otra pestaña).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -34,18 +35,19 @@ export function useTrabajo(apiLab: Pick<ApiLab, 'trabajo' | 'cancelarTrabajo'> =
 
   useEffect(() => () => controlador.current?.abort(), []);
 
-  const iniciar = useCallback(
+  /** Sigue el trabajo cuyo id devuelve `obtenerId` (creándolo o no) hasta que termina. */
+  const seguirDesde = useCallback(
     async (
-      crear: (signal: AbortSignal) => Promise<JobAccepted>,
-      intervaloMs = 500,
+      obtenerId: (signal: AbortSignal) => Promise<string>,
+      intervaloMs: number,
     ): Promise<JobOut | null> => {
       controlador.current?.abort();
       const c = new AbortController();
       controlador.current = c;
       setEstado({ fase: 'en_curso', trabajo: null, error: null });
       try {
-        const aceptado = await crear(c.signal);
-        const final = await esperarTrabajo(apiLab, aceptado.job_id, {
+        const id = await obtenerId(c.signal);
+        const final = await esperarTrabajo(apiLab, id, {
           signal: c.signal,
           intervaloMs,
           alProgresar: (t) => {
@@ -69,6 +71,26 @@ export function useTrabajo(apiLab: Pick<ApiLab, 'trabajo' | 'cancelarTrabajo'> =
     [apiLab],
   );
 
+  /** Crea un trabajo con `crear` y lo sigue. */
+  const iniciar = useCallback(
+    (
+      crear: (signal: AbortSignal) => Promise<JobAccepted>,
+      intervaloMs = 500,
+    ): Promise<JobOut | null> =>
+      seguirDesde(async (signal) => (await crear(signal)).job_id, intervaloMs),
+    [seguirDesde],
+  );
+
+  /**
+   * Sigue un trabajo que ya existe en la API (por ejemplo, uno lanzado antes de recargar la
+   * página o desde otra pestaña del navegador): mismo progreso y misma cancelación (DELETE).
+   */
+  const seguir = useCallback(
+    (id: string, intervaloMs = 500): Promise<JobOut | null> =>
+      seguirDesde(() => Promise.resolve(id), intervaloMs),
+    [seguirDesde],
+  );
+
   const cancelar = useCallback(() => {
     controlador.current?.abort();
   }, []);
@@ -85,6 +107,7 @@ export function useTrabajo(apiLab: Pick<ApiLab, 'trabajo' | 'cancelarTrabajo'> =
     progreso: estado.trabajo?.progress ?? 0,
     enCurso: estado.fase === 'en_curso',
     iniciar,
+    seguir,
     cancelar,
     reiniciar,
   };

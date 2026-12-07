@@ -296,7 +296,9 @@ el resto no lo está. Esa verdad se mira **después** del ranking, no antes.
 
 **Haz:** en «3. Cointegración y ranking», baja hasta **Ranking del universo**. Pulsa
 **Universo SINTÉTICO de demostración (14 series)** y después **Calcular el ranking**.
-Tarda unos segundos (la pantalla da una estimación antes de empezar).
+Tarda unos segundos (la pantalla da una estimación antes de empezar). Si recargas la
+página mientras calcula, al volver la sección sigue ese mismo ranking, con su progreso y
+**Cancelar**: el servidor calcula uno a la vez.
 
 **Mira:**
 
@@ -332,7 +334,12 @@ Tarda unos segundos (la pantalla da una estimación antes de empezar).
   el 64 % de las ventanas, por encima del límite del 40 %).
 - **La columna «Prueba (solo estudio)».** Dice «Sin estudio» en todas las filas. Esa
   columna solo lee el estado de los estudios (si la prueba de ese par está reservada o
-  ya se ejecutó); el ranking nunca ejecuta la prueba ni la usa para ordenar.
+  ya se ejecutó); el ranking nunca ejecuta la prueba ni la usa para ordenar. Si creas un
+  estudio desde una fila, la columna pasa a «pendiente (reservada)» y el botón, a
+  «Estudio creado».
+- **Si cambias el universo.** Desmarca una serie después de calcular: el resultado sigue
+  en pantalla con el aviso «Resultado de otro universo», porque la familia (m) y los
+  puestos dependen de todas las series. Vuelve a marcarla y el aviso desaparece.
 - **Ahora sí, la verdad.** Abre **Comparar con la verdad del generador (SINTÉTICO)**:
   de los 8 pares cointegrados por construcción, 5 salen ✅, y no hay ningún ✅ que no
   esté cointegrado. Faltan los dos inestables y SINT-UNI-10 / SINT-UNI-12, un par
@@ -449,8 +456,10 @@ la rejilla nunca usa, puede medirlos sin ese sesgo.
 **Si activas la recalibración de β**, la rejilla vuelve a estimar β en cada tramo de la
 validación. Como la respuesta se espera sin barra de progreso, admite como mucho 1.000
 recalibraciones: si pides más (por ejemplo, «Recalibrar cada» 1 con una validación de
-1.512 sesiones), el mensaje dice cuántas serían y a partir de qué valor de «Recalibrar
-cada» se puede calcular.
+1.512 sesiones), la sección lo avisa antes de calcular, con cuántas serían, y ofrece el
+botón **Recalibrar cada 2 observaciones** (el valor mínimo que cabe). Si el servidor la
+rechaza igualmente (por ejemplo, porque cambiaste la división después de analizar), el
+mensaje da la misma propuesta.
 
 ### 3.5 β fijo frente a recalibrado (30 segundos)
 

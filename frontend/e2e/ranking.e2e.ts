@@ -20,7 +20,9 @@ import {
   descargar,
   PROHIBIDO,
   sinDesbordar,
+  tablasQueNoCaben,
   vigilarIncludeTest,
+  visibleEnSuTabla,
 } from './fase4';
 import { abrirPestana, AVISO, vigilarPagina } from './utilidades';
 
@@ -82,7 +84,18 @@ test('universo SINTÉTICO de 14 series: ranking, descarte con su causa y «Anali
   await expect(resultado.getByTestId('descarga-ranking')).toContainText(nombreZip);
   const hash8 = /_([0-9a-f]{8})\.zip$/.exec(nombreZip)![1]!;
 
+  // A 1280 px la tabla cabe entera, con «Prueba (solo estudio)» y las acciones (H59); con el
+  // desglose s₁…s₆ se desplaza, pero la columna de acciones queda fija a la derecha.
+  const tablaRanking = resultado.getByTestId('tabla-ranking');
+  expect(await tablasQueNoCaben(tablaRanking)).toEqual([]);
+  await visibleEnSuTabla(tablaRanking.getByRole('columnheader', { name: /Prueba/ }));
+  await visibleEnSuTabla(filas.first().getByRole('button', { name: /^Analizar este par: / }));
   await capturar(page, 'ranking-e2e-1280.png');
+  const casillaDesglose = resultado.getByRole('checkbox', { name: /desglose del puntaje/ });
+  await casillaDesglose.check();
+  await visibleEnSuTabla(filas.first().getByRole('button', { name: /^Analizar este par: / }));
+  await visibleEnSuTabla(filas.first().getByRole('button', { name: /^Crear estudio: / }));
+  await casillaDesglose.uncheck();
 
   // 4. «Analizar este par» con el primero del ranking: misma m y aviso de selección.
   const primera = filas.first();
@@ -106,6 +119,12 @@ test('universo SINTÉTICO de 14 series: ranking, descarte con su causa y «Anali
   const fila = rankings.getByTestId('ranking-exportable').first();
   await expect(fila).toContainText('Ranking de 14 series');
   await expect(fila.getByTestId('etiqueta-sintetico')).toBeVisible();
+  // Su hash, m y clasificados lo distinguen de otros rankings del mismo universo, y está marcado
+  // como el que se ve en la pestaña 3 (H60).
+  await expect(fila.getByTestId('detalle-ranking')).toHaveText(
+    `ranking ${hash8} · 5 pares clasificados de 91 · m = 182`,
+  );
+  await expect(fila.getByTestId('ranking-visto')).toBeVisible();
   const zip8 = await descargar(page, () =>
     fila.getByRole('button', { name: /^Descargar el ZIP del ranking: / }).click(),
   );

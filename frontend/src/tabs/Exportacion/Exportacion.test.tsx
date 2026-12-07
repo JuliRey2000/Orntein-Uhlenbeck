@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 
 import { api, ApiError, type JobSummaryOut, type StudySummaryOut } from '@/api';
 import type { RunConfig } from '@/api/schema';
-import { labStore } from '@/store';
+import { fijarRankingVisto, labStore } from '@/store';
 import analisis from '@/tabs/Cointegracion/fixtures/analisis-cointegrado.json';
 
 import Exportacion from './index';
@@ -40,6 +40,7 @@ function trabajoPrueba(cambios: Partial<JobSummaryOut>): JobSummaryOut {
 
 beforeEach(() => {
   labStore.getState().reiniciar();
+  fijarRankingVisto(null);
   vi.restoreAllMocks();
   // GET /api/jobs (rankings exportables de la fase 4): vacío salvo que la prueba diga otra cosa.
   vi.spyOn(api, 'trabajos').mockResolvedValue([]);
@@ -186,6 +187,42 @@ describe('Exportación', () => {
     expect(await within(rankings).findByTestId('zip-ranking-descargado')).toHaveTextContent(
       'SINTETICO_ranking_0123abcd.zip',
     );
+  });
+
+  it('fase 4 (H60): dos rankings del mismo universo se distinguen por su hash y se marca el de la pestaña 3', async () => {
+    vi.spyOn(api, 'estudios').mockResolvedValue([]);
+    vi.spyOn(api, 'trabajos').mockResolvedValue([
+      trabajoPrueba({
+        id: 'job-r2',
+        detail: 'ranking 9f8e7d6c · 4 pares clasificados de 91 · m = 182',
+      }),
+      trabajoPrueba({ detail: 'ranking 0123abcd · 5 pares clasificados de 91 · m = 182' }),
+      trabajoPrueba({ id: 'job-r3abcdef0', detail: null }),
+    ]);
+    fijarRankingVisto('job-r1');
+    render(<Exportacion />);
+    const rankings = screen.getByTestId('rankings-exportables');
+    const filas = await within(rankings).findAllByTestId('ranking-exportable');
+    expect(filas).toHaveLength(3);
+    // Mismo título; el resumen del servidor los distingue (antes eran idénticas).
+    expect(filas.map((f) => within(f).getByTestId('detalle-ranking').textContent)).toEqual([
+      'ranking 9f8e7d6c · 4 pares clasificados de 91 · m = 182',
+      'ranking 0123abcd · 5 pares clasificados de 91 · m = 182',
+      'trabajo job-r3ab',
+    ]);
+    expect(within(filas[0]!).queryByTestId('ranking-visto')).not.toBeInTheDocument();
+    expect(within(filas[1]!).getByTestId('ranking-visto')).toHaveTextContent(
+      'el que ves en «3. Cointegración»',
+    );
+    expect(
+      within(filas[1]!).getByRole('button', {
+        name: 'Descargar el ZIP del ranking: Ranking de 14 series: SINT-U01, SINT-U02, … (ranking 0123abcd · 5 pares clasificados de 91 · m = 182)',
+      }),
+    ).toBeInTheDocument();
+    // Al cambiar el ranking de la pestaña 3, la marca lo sigue.
+    act(() => fijarRankingVisto('job-r2'));
+    expect(within(filas[0]!).getByTestId('ranking-visto')).toBeInTheDocument();
+    expect(within(filas[1]!).queryByTestId('ranking-visto')).not.toBeInTheDocument();
   });
 
   it('fase 4: al volver a la pestaña 8 la lista de rankings se consulta de nuevo', async () => {

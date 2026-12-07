@@ -28,7 +28,7 @@ import {
 import { formatEntero, formatFechaHora, formatNumber } from '@/lib/format';
 import { useAccion } from '@/lib/useAccion';
 import { irAPestana } from '@/lib/pestanas';
-import { useLab } from '@/store';
+import { useLab, useRankingVisto } from '@/store';
 
 import {
   ARCHIVOS_FASE4,
@@ -107,8 +107,17 @@ export function ResultadosFase4() {
 
 // ------------------------------------------------------------------------------- ranking
 
+/**
+ * Resumen de un ranking de la lista: «ranking 1a2b3c4d · 5 pares clasificados de 91 · m = 182»
+ * (`detail` del servidor). Sin él (un servidor anterior), el inicio del id del trabajo.
+ */
+function detalleRanking(t: Pick<JobSummaryOut, 'id' | 'detail'>): string {
+  return t.detail ?? `trabajo ${t.id.slice(0, 8)}`;
+}
+
 /** Rankings terminados que el servidor aún guarda, cada uno con su ZIP. */
 function RankingsGuardados({ excelEs }: { excelEs: boolean }) {
+  const visto = useRankingVisto();
   const [trabajos, setTrabajos] = useState<JobSummaryOut[] | null>(null);
   const [enCurso, setEnCurso] = useState<string | null>(null);
   const [descargado, setDescargado] = useState<string | null>(null);
@@ -209,6 +218,18 @@ function RankingsGuardados({ excelEs }: { excelEs: boolean }) {
                   <span className="flex flex-wrap items-center gap-1.5">
                     <span className="font-semibold break-words">{t.title}</span>
                     {t.synthetic && <EtiquetaSintetico tamano="sm" />}
+                    {t.id === visto && (
+                      <span
+                        className="rounded border border-info-borde bg-info-fondo px-1.5 text-xs font-medium"
+                        data-testid="ranking-visto"
+                      >
+                        el que ves en «3. Cointegración»
+                      </span>
+                    )}
+                  </span>
+                  {/* Hash, clasificados y m: distinguen dos rankings del mismo universo (H60). */}
+                  <span className="block text-xs break-words" data-testid="detalle-ranking">
+                    {detalleRanking(t)}
                   </span>
                   <span className="block text-xs text-tinta-suave">
                     Terminado: {formatFechaHora(t.finished_at ?? t.created_at)}
@@ -219,7 +240,7 @@ function RankingsGuardados({ excelEs }: { excelEs: boolean }) {
                   variante="secundario"
                   cargando={enCurso === t.id}
                   disabled={enCurso !== null}
-                  aria-label={`Descargar el ZIP del ranking: ${t.title}`}
+                  aria-label={`Descargar el ZIP del ranking: ${t.title} (${detalleRanking(t)})`}
                   onClick={() => void descargar(t)}
                 >
                   ZIP del ranking

@@ -56,7 +56,9 @@ export function BetaRecalibrado() {
         <Ecuaciones
           formulas={[
             {
-              tex: 't_k = \\text{último día de formación} + k\\cdot\\text{every}\\qquad(\\text{every} = 21)',
+              tex: 't_k = \\text{último día de formación} + k\\cdot c\\qquad(c = \\text{«cada»} = 21)',
+              etiqueta:
+                'La recalibración k es el último día de formación más k veces c, donde c es «Recalibrar cada», 21 por defecto',
             },
             {
               tex: '\\text{MCO de } f(y) \\text{ sobre } f(x) \\text{ en } [t_k - w + 1,\\ t_k] \\;\\Rightarrow\\; \\alpha_k,\\ \\beta_k;\\quad \\text{OU del residuo} \\Rightarrow \\hat b_k,\\ \\mu_k,\\ \\sigma_{eq,k},\\ \\lambda_k\\quad (w = 252)',
@@ -83,8 +85,11 @@ export function BetaRecalibrado() {
               β_k, μ_k y σ_eq,k.
             </li>
             <li>
-              Con una posición abierta, el primer día de un tramo nuevo se mantiene q_y y se ajusta
-              la pierna x al β nuevo (rebalanceo); cada ajuste paga comisión y slippage sobre |Δq_x|
+              Con una posición abierta, al cierre del primer día de un tramo nuevo (t_k + 1) se
+              decide el ajuste, que se ejecuta al cierre siguiente, como toda orden del backtest
+              (rebalanceo): se mantiene q_y, la pierna dependiente, y la pierna x va al β nuevo. Ese
+              primer día, z ya usa β_k pero la cobertura sigue siendo la del tramo anterior: un día
+              de retraso, sin información futura. Cada ajuste paga comisión y slippage sobre |Δq_x|
               · P_x.
             </li>
           </ul>
@@ -97,7 +102,8 @@ export function BetaRecalibrado() {
             <EtiquetaSintetico tamano="sm" />
             <span>
               Datos simulados, no históricos: λ = 0,1 y σ = 0,004, así que σ_eq = 0,004/√0,2 ≈{' '}
-              {formatNumber(se, 4)}.
+              {formatNumber(se, 4)}. El cambio ocurre el 2022-04-25, cuando faltan 75 de las 300
+              sesiones de la validación. Todas las cifras son de la validación.
             </span>
           </p>
           <ul className="list-disc space-y-1 pl-5">
@@ -106,19 +112,24 @@ export function BetaRecalibrado() {
               acumula 0,4·Δln x. Un movimiento de x del 10 % añade 0,4·ln 1,1 ={' '}
               {formatNumber(diez.anadido, 4)}, unas {f2(diez.sigmas)} σ_eq (por encima del stop de
               3,5); uno del 5 % añade {formatNumber(cinco.anadido, 4)}, unas {f2(cinco.sigmas)}{' '}
-              σ_eq. El |z| máximo es 3,68 en la validación.
+              σ_eq. El |z| máximo es 3,68 y una de las 5 operaciones termina por el stop en z.
             </li>
             <li>
               <strong>β recalibrado</strong> (ventana {formatEntero(VENTANA)}, cada{' '}
-              {formatEntero(CADA)}): β_k se mueve entre 0,95 y 1,05 y después sube a 1,07, 1,20 y ≈
-              1,40, con unos 9 meses de retraso (la ventana de 252 tarda en llenarse de datos
-              posteriores al cambio). Los 29 tramos son válidos, con σ_eq,k entre 0,0066 y 0,0109 y
-              vida media entre 3,1 y 8,1 días: 29 OU distintos, no uno.
+              {formatEntero(CADA)}): 15 tramos, todos válidos, con β_k entre 0,95 y 1,07, σ_eq,k
+              entre 0,0080 y 0,0099 y vida media entre 5,4 y 7,6 días: 15 OU distintos, no uno. β_k
+              solo empieza a subir en el último tramo (1,07), porque su ventana tiene 69 de sus 252
+              observaciones después del cambio: la ventana tarda meses en llenarse de datos
+              posteriores. El |z| máximo es 3,61 y también una operación termina por el stop en z.
             </li>
           </ul>
           <p>
-            Es un cambio de β limpio en datos simulados. Con datos reales, recalibrar también se
-            adapta a una relación que se está rompiendo.
+            En esta validación los dos modos casi no se distinguen, y la prueba no sirve para
+            desempatar: se evalúa una sola vez, en un estudio, con el modo elegido antes de verla.
+            Ejecutar la prueba del mismo par y periodo con β fijo y después con β recalibrado marca
+            el segundo estudio como «prueba contaminada». Es un cambio de β limpio en datos
+            simulados. Con datos reales, recalibrar también se adapta a una relación que se está
+            rompiendo.
           </p>
         </Ejemplo>
         <Cuidado>
@@ -136,9 +147,9 @@ export function BetaRecalibrado() {
           <p>
             Un OU verdadero con vida media de 14 días, observado durante 252 días, no siempre parece
             estacionario: la prueba ADF necesita muestras largas para distinguir una reversión lenta
-            de un paseo aleatorio. Si cada tramo tuviera que pasar la regla O7 completa, un par
-            cointegrado de verdad perdería muchos tramos por falta de potencia, y se leería como una
-            ruptura.
+            de un paseo aleatorio. Si cada tramo tuviera que pasar la regla de validez del OU
+            completa (0 &lt; b̂ &lt; 1 y la ADF rechaza), un par cointegrado de verdad perdería
+            muchos tramos por falta de potencia, y se leería como una ruptura.
           </p>
         </Intuicion>
         <Ecuaciones
@@ -153,7 +164,9 @@ export function BetaRecalibrado() {
           <ul className="list-disc space-y-1 pl-5">
             <li>El ADF del residuo del tramo se calcula y se informa, pero NO decide.</li>
             <li>Una vida media del tramo fuera de [1, 126] se marca, pero NO invalida.</li>
-            <li>El permiso para operar es el de la formación (O7 completo).</li>
+            <li>
+              El permiso para operar es el de la formación (la regla de validez del OU completa).
+            </li>
             <li>
               Un tramo no válido cierra la posición y no deja entrar (salida «recalibración de β»).
             </li>
@@ -186,7 +199,7 @@ export function BetaRecalibrado() {
               },
               {
                 clave: 'o7',
-                titulo: 'O7 completo (el ADF rechaza)',
+                titulo: 'Regla completa (la ADF rechaza)',
                 numerica: true,
                 valor: (f) => f2(f.o7),
               },
@@ -201,9 +214,9 @@ export function BetaRecalibrado() {
           />
           <ul className="list-disc space-y-1 pl-5">
             <li>
-              <strong>O7 completo filtra por potencia:</strong> con λ = 0,05 y 252 observaciones,
-              solo el {formatNumber(fila252.o7 * 100, 0)} % de los tramos de un OU verdadero lo
-              pasaría (un tercio).
+              <strong>La regla completa filtra por potencia:</strong> con λ = 0,05 y 252
+              observaciones, solo el {formatNumber(fila252.o7 * 100, 0)} % de los tramos de un OU
+              verdadero lo pasaría (un tercio).
             </li>
             <li>
               <strong>0 &lt; b̂ &lt; 1 no inventa rupturas:</strong> el 100 % de los tramos de un OU

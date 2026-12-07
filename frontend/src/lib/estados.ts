@@ -194,6 +194,7 @@ export const TITULOS_CAUSA: Record<string, string> = {
   ERROR_RED: 'Sin conexión con el proveedor de datos',
   LIMITE_PETICIONES: 'El proveedor limitó las peticiones',
   // Servidor.
+  API_TIEMPO_AGOTADO: 'La API tardó demasiado en responder',
   CARPETA_DATOS_SIN_PERMISOS: 'El servidor no puede escribir en su carpeta de datos',
   CUERPO_DEMASIADO_GRANDE: 'La petición es demasiado grande (más de 1 MB)',
   ORIGEN_NO_PERMITIDO: 'Origen de la petición no permitido',

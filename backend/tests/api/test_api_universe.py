@@ -203,6 +203,54 @@ def test_ranking_202_y_resultado_de_tipo_ranking(client, jobs):
     assert RankingResult.model_validate(result).kind == "ranking"
 
 
+def test_el_listado_de_trabajos_distingue_rankings_por_su_hash(client, jobs):
+    """GET /api/jobs lleva un resumen de cada ranking terminado (hash, clasificados, evaluados
+    y m): antes, dos rankings del mismo universo se listaban con el mismo título en la pestaña
+    8 y no se podía saber cuál era cuál."""
+    other_weights = {
+        "cointegracion": 0.5,
+        "estabilidad": 0.1,
+        "vida_media": 0.1,
+        "calidad_ou": 0.1,
+        "costes": 0.1,
+        "validacion": 0.1,
+    }
+    ids = []
+    for body in (rank_body(), rank_body(weights=other_weights)):
+        r = client.post(RANK, json=body)
+        assert r.status_code == 202, r.text
+        ids.append(r.json()["job_id"])
+        finished(client, jobs, ids[-1])
+    listed = {j["id"]: j for j in client.get("/api/jobs").json()}
+    details = []
+    for job_id in ids:
+        result = client.get(f"/api/jobs/{job_id}").json()["result"]
+        n_rows = len(result["rows"])
+        expected = (
+            f"ranking {result['config']['ranking_hash'][:8]} · {n_rows} "
+            f"{'par clasificado' if n_rows == 1 else 'pares clasificados'} de 6 · "
+            f"m = {result['family']['m']}"
+        )
+        assert listed[job_id]["detail"] == expected
+        assert client.get(f"/api/jobs/{job_id}").json()["detail"] == expected
+        details.append(expected)
+    assert listed[ids[0]]["title"] == listed[ids[1]]["title"]
+    assert details[0] != details[1]
+
+
+def test_el_resumen_nunca_hace_fallar_el_trabajo(jobs):
+    def broken(result):
+        raise KeyError("rows")
+
+    job = jobs.submit("prueba", lambda report: {"valor": 1}, describe=broken)
+    jobs.wait(job.id, timeout=TIMEOUT)
+    done = jobs.get(job.id)
+    assert done.status == "completado" and done.detail is None
+    plain = jobs.submit("prueba", lambda report: {"valor": 1})
+    jobs.wait(plain.id, timeout=TIMEOUT)
+    assert jobs.get(plain.id).detail is None
+
+
 def test_progreso_por_par_sin_carreras(client, jobs, gate):
     r = client.post(RANK, json=rank_body())
     assert r.status_code == 202, r.text

@@ -26,6 +26,27 @@ describe('useTrabajo', () => {
     expect(result.current.enCurso).toBe(false);
   });
 
+  it('seguir(id) engancha un trabajo que ya existe: progreso y cancelación (DELETE) como iniciar', async () => {
+    const api = {
+      trabajo: vi.fn(() => Promise.resolve(trabajo('en_curso', 0.3))),
+      cancelarTrabajo: vi.fn(() => Promise.resolve(trabajo('cancelado'))),
+    };
+    const { result } = renderHook(() => useTrabajo(api));
+    let promesa!: Promise<JobOut | null>;
+    act(() => {
+      promesa = result.current.seguir('j1', 5);
+    });
+    expect(result.current.enCurso).toBe(true);
+    await waitFor(() => expect(result.current.progreso).toBe(0.3));
+    expect(api.trabajo).toHaveBeenCalledWith('j1', expect.anything());
+    act(() => result.current.cancelar());
+    await act(async () => {
+      expect(await promesa).toBeNull();
+    });
+    expect(result.current.fase).toBe('cancelado');
+    expect(api.cancelarTrabajo).toHaveBeenCalledWith('j1');
+  });
+
   it('un error queda en español y no es una cancelación', async () => {
     const api = { trabajo: vi.fn(), cancelarTrabajo: vi.fn() };
     const { result } = renderHook(() => useTrabajo(api));

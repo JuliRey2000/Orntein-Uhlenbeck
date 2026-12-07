@@ -12,6 +12,7 @@ import { useCallback, useMemo, useState } from 'react';
 
 import type {
   ProxySuggestionOut,
+  RankingResult,
   SeriesMetaOut,
   SeriesRefIn,
   SyntheticUniverseOut,
@@ -219,6 +220,72 @@ export function resumirUniverso(
       exec: proxies[c.clave] ? { ...proxies[c.clave]! } : null,
     })),
   };
+}
+
+/** Clave de una serie del universo con su ejecutable: «yahoo:^GSPC→SPY», «synthetic:SINT-UNI-01». */
+function claveSerieUniverso(
+  ref: Pick<SeriesRefIn, 'provider' | 'symbol'>,
+  ejecutable: string | null | undefined,
+): string {
+  const exec = ejecutable?.trim().toUpperCase();
+  return exec ? `${activoDe(ref)}→${exec}` : activoDe(ref);
+}
+
+/** Diferencia entre el universo marcado ahora y el de un resultado del ranking. */
+export interface CambioUniverso {
+  /** Series del universo del resultado (las cargadas y las que no se pudieron cargar). */
+  nResultado: number;
+  /** Series marcadas ahora. */
+  nMarcadas: number;
+  /** Símbolos marcados ahora que no estaban en el resultado. */
+  anadidas: string[];
+  /** Símbolos del resultado que ya no están marcados. */
+  quitadas: string[];
+}
+
+/**
+ * Compara el universo marcado con el de un resultado: las series del resultado son las de su
+ * configuración (fijadas a su instantánea) y las que no se pudieron cargar. Cuenta el
+ * proveedor, el símbolo y el ejecutable (proxy) elegido, no la instantánea. Devuelve null si
+ * son el mismo universo. Sin esto, al cambiar el universo el resultado anterior seguía a la
+ * vista sin ninguna marca, como si fuera del universo nuevo.
+ */
+export function cambioDeUniverso(
+  marcadas: readonly UniverseSeriesIn[],
+  resultado: Pick<RankingResult, 'config' | 'series_not_loaded'>,
+): CambioUniverso | null {
+  const delResultado = new Map<string, string>();
+  for (const s of resultado.config.series) {
+    delResultado.set(claveSerieUniverso(s.ref, s.exec?.symbol), s.ref.symbol);
+  }
+  for (const s of resultado.series_not_loaded) {
+    delResultado.set(claveSerieUniverso(s, s.exec_symbol), s.symbol);
+  }
+  const ahora = new Map<string, string>();
+  for (const s of marcadas) ahora.set(claveSerieUniverso(s.ref, s.exec?.symbol), s.ref.symbol);
+  const anadidas = [...ahora].filter(([k]) => !delResultado.has(k)).map(([, s]) => s);
+  const quitadas = [...delResultado].filter(([k]) => !ahora.has(k)).map(([, s]) => s);
+  if (anadidas.length === 0 && quitadas.length === 0) return null;
+  return { nResultado: delResultado.size, nMarcadas: ahora.size, anadidas, quitadas };
+}
+
+/** Hasta 4 símbolos y «y N más». */
+function listaCorta(simbolos: readonly string[]): string {
+  if (simbolos.length <= 4) return enumerar(simbolos);
+  return `${simbolos.slice(0, 3).join(', ')} y ${formatEntero(simbolos.length - 3)} más`;
+}
+
+/**
+ * Aviso de un resultado que no es del universo marcado: «Este resultado se calculó con otro
+ * universo (14 series); el marcado ahora tiene 12 series (sin SINT-UNI-03 y SINT-UNI-04)…».
+ */
+export function textoCambioUniverso(c: CambioUniverso): string {
+  const series = (n: number) => `${formatEntero(n)} ${n === 1 ? 'serie' : 'series'}`;
+  const partes = [
+    c.anadidas.length > 0 ? `con ${listaCorta(c.anadidas)}` : '',
+    c.quitadas.length > 0 ? `sin ${listaCorta(c.quitadas)}` : '',
+  ].filter(Boolean);
+  return `Este resultado se calculó con otro universo (${series(c.nResultado)}); el marcado ahora tiene ${series(c.nMarcadas)} (${partes.join('; ')}). Vuelve a calcular el ranking para ver el del universo actual: la familia (m) y los puestos dependen de todas las series.`;
 }
 
 /** «2 series sin instrumento ejecutable (^GSPC y ^NDX): …» (F.3, H31). */

@@ -24,6 +24,7 @@ el fin de la validación común y la prueba solo se ejecuta en un estudio.
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import Any
 
 from fastapi import APIRouter, Depends, Response
 
@@ -63,6 +64,7 @@ from mrlab.api.schemas import (
 )
 from mrlab.api.state import AppState, get_state
 from mrlab.data.service import DataService
+from mrlab.data.validation import format_int
 from mrlab.domain.errors import ConfigError
 from mrlab.reporting.ranking_export import FILE_ORDER, ranking_zip_bytes, ranking_zip_name
 from mrlab.reporting.run_config import SeriesRef
@@ -194,6 +196,21 @@ def _title(series: list[SeriesRef]) -> str:
     return f"Ranking de {len(symbols)} series: {shown}"
 
 
+def ranking_detail(result: dict[str, Any]) -> str | None:
+    """Resumen de un ranking terminado para GET /api/jobs: «ranking 1a2b3c4d · 5 pares
+    clasificados de 91 · m = 182». Dos rankings del mismo universo con otra configuración se
+    distinguen por su hash; la pestaña 8 lo muestra junto al título."""
+    ranking_hash = str((result.get("config") or {}).get("ranking_hash") or "")[:8]
+    if not ranking_hash:
+        return None
+    n_rows = len(result.get("rows") or [])
+    n_pairs = int(result.get("n_pairs") or 0)
+    m = (result.get("family") or {}).get("m")
+    rows = "par clasificado" if n_rows == 1 else "pares clasificados"
+    text = f"ranking {ranking_hash} · {format_int(n_rows)} {rows} de {format_int(n_pairs)}"
+    return f"{text} · m = {format_int(int(m))}" if m is not None else text
+
+
 def _accepted(job_id: str, n_series: int, what: str) -> JobAccepted:
     n_pairs = n_series * (n_series - 1) // 2
     return JobAccepted(
@@ -279,6 +296,7 @@ def rank(req: UniverseRankRequest, state: AppState = Depends(get_state)) -> JobA
         ranking_job(request, state.data, state.studies),
         title=_title([s.ref for s in request.series]),
         exclusive_kind=RANKING_KIND,
+        describe=ranking_detail,
     )
     return _accepted(job.id, len(request.series), "Ranking")
 
@@ -309,6 +327,7 @@ def replay(cfg: UniverseRankConfigIn, state: AppState = Depends(get_state)) -> J
         replay_job(config, state.data, state.studies),
         title="Reproducción: " + _title([s.ref for s in request.series]),
         exclusive_kind=RANKING_KIND,
+        describe=ranking_detail,
     )
     return _accepted(job.id, len(request.series), "Reproducción del ranking")
 

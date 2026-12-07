@@ -12,6 +12,7 @@ import csv
 import dataclasses
 import io
 import math
+import re
 
 import numpy as np
 import pandas as pd
@@ -27,6 +28,7 @@ from mrlab.analysis.runner import (
     segment_input,
 )
 from mrlab.backtest.engine import RECALIBRATION_DAILY_COLUMNS, BacktestResult, run_backtest
+from mrlab.config import REPO_ROOT
 from mrlab.data.providers.synthetic import (
     beta_shift_truth,
     generate_universe,
@@ -259,6 +261,61 @@ def test_sint_rup_beta_por_tramo_recupera_el_cambio(rup):
     assert len(after) >= 3 and len(before) >= 3
     assert all(abs(s.beta - truth.beta_after) < 0.1 for s in after)
     assert all(abs(s.beta - truth.beta_before) < 0.1 for s in before)
+
+
+def _matematicas_10_1_ejemplo() -> str:
+    """Texto del ejemplo SINT-RUP de MATEMATICAS §10.1, sin saltos de línea."""
+    text = (REPO_ROOT / "docs" / "MATEMATICAS.md").read_text(encoding="utf-8")
+    part = text.split("**Ejemplo: `SINT-RUP`", 1)[1].split("**En el código:**", 1)[0]
+    return re.sub(r"\s+", " ", part)
+
+
+def test_el_ejemplo_sint_rup_de_matematicas_usa_solo_la_validacion(rup):
+    """Revisión de la fase 4 (§8.1 y §17): el ejemplo SINT-RUP compara β fijo y recalibrado SOLO
+    con la validación. Antes citaba la prueba (7,96 y «7 de sus 10 operaciones»), que solo se
+    obtiene ejecutando la prueba del mismo par en dos estudios: el segundo queda contaminado.
+    Las cifras del texto (también las de la pestaña 5 y de Aprende) salen de aquí, sin la prueba."""
+    text = _matematicas_10_1_ejemplo()
+    assert "7,96" not in text and "29 tramos" not in text and "en la prueba" not in text.lower()
+    assert "«prueba contaminada»" in text
+
+    def validation(recal):
+        result = _run(rup, recal=recal, include_test=False)
+        assert Segment.TEST not in result.backtests  # sin mirar la prueba
+        return result.backtests[Segment.VALIDATION]
+
+    fixed, recal = validation(None), validation(DEFAULT)
+    for bt in (fixed, recal):
+        assert len(bt.trades) == 5
+        assert sum(t.exit_reason == ExitReason.STOP_Z for t in bt.trades) == 1
+    assert f"{fixed.daily['z'].abs().max():.2f}" == "3.68"
+    assert f"{recal.daily['z'].abs().max():.2f}" == "3.61"
+    segments = _segments(recal)
+    assert len(segments) == 15 and all(s.valid for s in segments)
+    betas = [s.beta for s in segments]
+    sigmas = [s.sigma_eq for s in segments]
+    half_lives = [s.half_life for s in segments]
+    assert (f"{min(betas):.2f}", f"{max(betas):.2f}") == ("0.95", "1.07")
+    assert (f"{min(sigmas):.4f}", f"{max(sigmas):.4f}") == ("0.0080", "0.0099")
+    assert (f"{min(half_lives):.1f}", f"{max(half_lives):.1f}") == ("5.4", "7.6")
+    last = segments[-1]
+    assert last.applies_from.isoformat() == "2022-07-29" and f"{last.beta:.2f}" == "1.07"
+    shift = pd.Timestamp(beta_shift_truth().shift_date)
+    index = rup[0].data.index
+    window = index[
+        (index >= pd.Timestamp(last.estimation_start))
+        & (index <= pd.Timestamp(last.estimation_end))
+    ]
+    assert len(window) == 252 and int((window >= shift).sum()) == 69
+    for quoted in (
+        "el |z| máximo es 3,68",
+        "una de sus 5 operaciones termina por el stop en z",
+        "la validación tiene 15 tramos, todos válidos, con β_k entre 0,95 y 1,07, σ_eq,k entre "
+        "0,0080 y 0,0099 y vida media entre 5,4 y 7,6 días",
+        "(1,07 desde el 2022-07-29), porque su ventana tiene 69 de sus 252 observaciones",
+        "El |z| máximo es 3,61",
+    ):
+        assert quoted in text, quoted
 
 
 def _fractions(a, b) -> tuple[float, float, list]:

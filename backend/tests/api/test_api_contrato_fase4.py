@@ -2,7 +2,9 @@
 
 - Con β fijo, las respuestas de las rutas existentes son las de la fase 3 (las referencias del
   frontend) más campos nuevos vacíos: ``notes = []`` y ``rebalancing = null``. Los únicos campos
-  nuevos con valor son ``CompareResult.kind`` («comparacion», decisión H12).
+  nuevos con valor son ``CompareResult.kind`` («comparacion», decisión H12). El trabajo de la
+  comparación lleva además ``detail = null`` (resumen del resultado, solo lo dan los rankings;
+  H60).
 - Con β recalibrado, cada segmento de backtest fuera de formación expone ``rebalancing``
   (tabla de tramos, rebalanceos por operación y su coste).
 - Las notas de procedencia (``RunResult.notes``) llegan al análisis, al backtest y a cada fila
@@ -148,7 +150,10 @@ def test_beta_fijo_el_backtest_solo_anade_notas_y_rebalanceos_vacios(client):
 def test_beta_fijo_la_comparacion_solo_anade_kind_y_notas_vacias(client, app):
     job = run_compare(client, app, [pair_config(*SYMBOLS), pair_config("XOM", "CVX")])
     added = new_fields(job, fixture("Backtest/fixtures/comparacion.json"))
-    assert_only_empty_additions(added, {"result.kind": "comparacion", "result.items[0].notes": []})
+    # ``detail`` (H60, revisión de la fase 4): resumen del resultado para los listados; la
+    # comparación no da ninguno, así que llega vacío.
+    expected = {"result.kind": "comparacion", "result.items[0].notes": [], "detail": None}
+    assert_only_empty_additions(added, expected)
     assert [item["notes"] for item in job["result"]["items"]] == [[], []]
 
 

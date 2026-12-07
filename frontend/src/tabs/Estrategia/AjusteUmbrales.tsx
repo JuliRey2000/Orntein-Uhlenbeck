@@ -20,6 +20,7 @@
 import { useId, useMemo, useState } from 'react';
 
 import {
+  aApiError,
   api,
   type RunConfigIn,
   type StudyOut,
@@ -58,6 +59,7 @@ import {
   clavePar,
   construirRunConfig,
   DEFECTOS_ESTRATEGIA,
+  DEFECTOS_RECALIBRACION,
   DEFECTOS_REJILLA,
   labStore,
   mismosUmbrales,
@@ -74,8 +76,10 @@ import {
 
 import { MapaRejilla } from './MapaRejilla';
 import {
+  avisoRecalibracionRejilla,
   claveConfigRejilla,
   empatesDelMayor,
+  everyMinimoDelError,
   leerValores,
   separarAvisos,
   textoUmbrales,
@@ -501,6 +505,24 @@ export function AjusteUmbrales() {
   });
   const { strategy: e } = useConfigEfectiva();
   const actuales = umbralesDe(e);
+  const setEstrategia = useLab((s) => s.setEstrategia);
+  // Validación del último análisis: con β recalibrado, avisa ANTES de enviar si la rejilla
+  // pasaría de 1.000 recalibraciones (la API la rechazaría; H54).
+  // Validación que usará la rejilla: la división congelada (la común del ranking) o la del último
+  // análisis. No `configFijada`: cualquier cambio de la estrategia (también el de «Recalibrar
+  // cada») la borra, y el aviso desaparecería justo cuando hace falta. El análisis se conserva
+  // (solo queda «desactualizado») y se borra si cambia la división.
+  const nValidacion = useLab(
+    (s) =>
+      s.divisionCongelada?.n_validation ?? s.analisis?.config?.frozen_split?.n_validation ?? null,
+  );
+  const recal = e.beta_recalibration
+    ? {
+        window: e.beta_recalibration.window ?? DEFECTOS_RECALIBRACION.window,
+        every: e.beta_recalibration.every ?? DEFECTOS_RECALIBRACION.every,
+      }
+    : null;
+  const avisoRecal = avisoRecalibracionRejilla(recal, nValidacion);
 
   const [textos, setTextos] = useState<TextosRejilla>(TEXTOS_DEFECTO);
   const [resultado, setResultado] = useState<ResultadoRejilla | null>(null);
@@ -526,6 +548,23 @@ export function AjusteUmbrales() {
       ? estudioActivo
       : null;
   const avisos = r ? separarAvisos(r) : null;
+
+  /** «Recalibrar cada» = `every` (la ventana no cambia), para que la rejilla quepa en la cota. */
+  function usarEveryMinimo(every: number) {
+    if (!recal || every > recal.window) return;
+    setEstrategia({ beta_recalibration: { window: recal.window, every } });
+    accion.limpiarError();
+    setAnuncio(
+      `«Recalibrar cada» = ${formatEntero(every)} observaciones (la ventana sigue en ${formatEntero(recal.window)}). Ya puedes calcular la rejilla.`,
+    );
+  }
+  const errorRejilla = accion.error !== null ? aApiError(accion.error) : null;
+  const everyDelError =
+    errorRejilla?.code === 'CONFIGURACION_ESTRATEGIA_INVALIDA'
+      ? everyMinimoDelError(errorRejilla.details)
+      : null;
+  const everyPropuesto = everyDelError ?? avisoRecal?.everyMinimo ?? null;
+  const puedeProponer = recal !== null && everyPropuesto !== null && everyPropuesto <= recal.window;
 
   async function calcular() {
     if (!lectura.valores) return;
@@ -683,6 +722,27 @@ export function AjusteUmbrales() {
               &lt; stop (de {formatEntero(lectura.kTotal)} en la rejilla; como mucho 8 × 6 × 4 =
               192).
             </p>
+            {avisoRecal && (
+              <Aviso
+                tono="advertencia"
+                titulo="La recalibración de β pasa de la cota de la rejilla"
+              >
+                <span className="block" data-testid="aviso-recalibracion-rejilla">
+                  {avisoRecal.texto}
+                </span>
+                {puedeProponer && everyPropuesto !== null && (
+                  <Boton
+                    className="mt-2"
+                    tamano="sm"
+                    variante="secundario"
+                    data-testid="usar-every-minimo"
+                    onClick={() => usarEveryMinimo(everyPropuesto)}
+                  >
+                    Recalibrar cada {formatEntero(everyPropuesto)} observaciones
+                  </Boton>
+                )}
+              </Aviso>
+            )}
             <div className="flex flex-wrap items-center gap-2">
               <Boton
                 data-testid="calcular-rejilla"
@@ -710,6 +770,16 @@ export function AjusteUmbrales() {
             titulo="No se pudo calcular la rejilla"
             onCerrar={accion.limpiarError}
           />
+          {!avisoRecal && everyDelError !== null && puedeProponer && (
+            <Boton
+              tamano="sm"
+              variante="secundario"
+              data-testid="usar-every-minimo"
+              onClick={() => usarEveryMinimo(everyDelError)}
+            >
+              Recalibrar cada {formatEntero(everyDelError)} observaciones
+            </Boton>
+          )}
           <ErrorReservado error={accion.error} sujeto="Esta rejilla" />
         </div>
       )}

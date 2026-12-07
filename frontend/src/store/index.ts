@@ -27,6 +27,7 @@ export {
   type EstadoRunConfig,
   type LabStore,
 } from './laboratorio';
+export { fijarRankingVisto, rankingVistoStore, useRankingVisto } from './rankingVisto';
 export * from './defectos';
 export * from './selectores';
 export type * from './tipos';

@@ -3306,6 +3306,11 @@ export interface components {
              * @description True si el resultado usa datos SINTÉTICOS (null mientras no termina).
              */
             synthetic?: boolean | null;
+            /**
+             * Detail
+             * @description Resumen breve del resultado, en español, para distinguir trabajos del mismo tipo en un listado. Rankings: «ranking 1a2b3c4d · 5 pares clasificados de 91 · m = 182» (los 8 primeros caracteres del ranking_hash, los pares clasificados, los evaluados y la m de la familia). Null mientras no termina o si el tipo de trabajo no lo da.
+             */
+            detail?: string | null;
         };
         /**
          * JobSummaryOut
@@ -3361,6 +3366,11 @@ export interface components {
              * @description True si el resultado usa datos SINTÉTICOS (null mientras no termina).
              */
             synthetic?: boolean | null;
+            /**
+             * Detail
+             * @description Resumen breve del resultado, en español, para distinguir trabajos del mismo tipo en un listado. Rankings: «ranking 1a2b3c4d · 5 pares clasificados de 91 · m = 182» (los 8 primeros caracteres del ranking_hash, los pares clasificados, los evaluados y la m de la familia). Null mientras no termina o si el tipo de trabajo no lo da.
+             */
+            detail?: string | null;
         };
         /**
          * LegOut

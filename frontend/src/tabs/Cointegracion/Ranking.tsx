@@ -14,11 +14,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import {
+  aApiError,
   api,
   guardarDescarga,
   resultadoRanking,
+  TIPOS_TRABAJO,
   useTrabajo,
   type DiscardedRow,
+  type JobAccepted,
   type RankingResult,
   type RankingRow,
   type SyntheticUniverseOut,
@@ -41,11 +44,19 @@ import {
 import { desplazarASeccion } from '@/lib/desplazar';
 import { formatDuracion } from '@/lib/duracion';
 import { tituloCausa } from '@/lib/estados';
-import { formatDias, formatEntero, formatRangoFechas } from '@/lib/format';
+import { formatDias, formatEntero, formatFechaHora, formatRangoFechas } from '@/lib/format';
 import { useAccion } from '@/lib/useAccion';
-import { analisisEfectivo, labStore, selectEtiquetaPar, useLab, useShallow } from '@/store';
+import {
+  analisisEfectivo,
+  fijarRankingVisto,
+  labStore,
+  selectEtiquetaPar,
+  useLab,
+  useShallow,
+} from '@/store';
 
 import { CabeceraFamilia } from './CabeceraFamilia';
+import { columnaPruebaVigente, type EstudioDeFila } from './columnaPrueba';
 import { EditorPesos } from './EditorPesos';
 import { ElegirUniverso } from './ElegirUniverso';
 import {
@@ -61,13 +72,50 @@ import {
 import { TablaDescartes } from './TablaDescartes';
 import { TablaRanking } from './TablaRanking';
 import { AYUDAS_RANKING } from './textos';
-import { peticionRanking, textoSinProxy, useUniverso } from './universo';
+import {
+  cambioDeUniverso,
+  peticionRanking,
+  textoCambioUniverso,
+  textoSinProxy,
+  useUniverso,
+} from './universo';
 
 type FilaRanking = RankingRow | DiscardedRow;
 
 function esClasificada(fila: FilaRanking): fila is RankingRow {
   return 'rank' in fila;
 }
+
+/**
+ * Un ranking que la interfaz sigue sin haberlo lanzado desde esta vista (H57): «existente» si
+ * ya estaba en curso al abrir la pestaña (se recargó la página o se lanzó desde otra pestaña
+ * del navegador) y «ocupado» si la API respondió RANKING_EN_CURSO al pedir uno nuevo.
+ */
+type RankingAjeno = 'existente' | 'ocupado';
+
+/**
+ * Crea el trabajo con `crear`; si la API responde RANKING_EN_CURSO (se calcula un ranking a la
+ * vez, H36), devuelve el trabajo que ya está en curso (`details.job_id`) para seguirlo.
+ */
+function crearOSeguir(
+  crear: (signal: AbortSignal) => Promise<JobAccepted>,
+  alSeguirOtro: () => void,
+): (signal: AbortSignal) => Promise<JobAccepted> {
+  return async (signal) => {
+    try {
+      return await crear(signal);
+    } catch (e) {
+      const error = aApiError(e);
+      const id = error.code === 'RANKING_EN_CURSO' ? error.details['job_id'] : undefined;
+      if (typeof id !== 'string' || id === '') throw error;
+      alSeguirOtro();
+      return { job_id: id, status: 'en_curso', status_url: `/api/jobs/${id}`, message: '' };
+    }
+  };
+}
+
+/** Estados de un trabajo que todavía no ha terminado. */
+const ACTIVOS = new Set(['pendiente', 'en_curso']);
 
 /** «yahoo:KO|yahoo:PEP» → «KO / PEP». */
 function parDeClave(clave: string): string {
@@ -141,6 +189,12 @@ function VerdadGenerador({
 export function Ranking() {
   const universo = useUniverso();
   const ranking = useTrabajo();
+  const { seguir: seguirTrabajo } = ranking;
+  const [ajeno, setAjeno] = useState<RankingAjeno | null>(null);
+  const faseRef = useRef(ranking.fase);
+  useEffect(() => {
+    faseRef.current = ranking.fase;
+  }, [ranking.fase]);
   const [pesos, setPesos] = useState<Pesos>({ ...PESOS_POR_DEFECTO });
   const [verdad, setVerdad] = useState<SyntheticUniverseOut | null>(null);
   const [confirmarLargo, setConfirmarLargo] = useState(false);
@@ -150,24 +204,44 @@ export function Ranking() {
   const [filaEstudio, setFilaEstudio] = useState<RankingRow | null>(null);
   const [nombreEstudio, setNombreEstudio] = useState('');
   const [estudioCreado, setEstudioCreado] = useState<string | null>(null);
+  // Estudios creados desde la tabla, por par, del ranking que se ve (H58).
+  const [creados, setCreados] = useState<{
+    job: string | null;
+    porPar: Readonly<Record<string, EstudioDeFila>>;
+  }>({ job: null, porPar: {} });
   const [excelEs, setExcelEs] = useState(false);
   const [ultimaDescarga, setUltimaDescarga] = useState<string | null>(null);
   const refResultado = useRef<HTMLHeadingElement>(null);
   const refCancelado = useRef<HTMLParagraphElement>(null);
 
-  const { config, registroUmbrales, hayPar, etiquetaPar } = useLab(
+  const { config, registroUmbrales, hayPar, etiquetaPar, estudios } = useLab(
     useShallow((s) => ({
       config: s.config,
       registroUmbrales: s.registroUmbrales,
       hayPar: s.par.a !== null || s.par.b !== null,
       etiquetaPar: selectEtiquetaPar(s),
+      estudios: s.estudios,
     })),
   );
   const analisis = analisisEfectivo(config.analysis);
   const { resumen } = universo;
 
   const resultado = ranking.fase === 'completado' ? resultadoRanking(ranking.trabajo) : null;
+  const cambioUniverso = useMemo(
+    () => (resultado ? cambioDeUniverso(resumen.series, resultado) : null),
+    [resultado, resumen.series],
+  );
   const jobId = ranking.trabajo?.id ?? null;
+  // La pestaña 8 marca en su lista el ranking que se ve aquí (H60).
+  const idVisto = resultado ? jobId : null;
+  useEffect(() => {
+    fijarRankingVisto(idVisto);
+  }, [idVisto]);
+  useEffect(() => () => fijarRankingVisto(null), []);
+  const creadosAqui = creados.job === jobId ? creados.porPar : {};
+  const creadoDe = (fila: FilaRanking): EstudioDeFila | undefined => creadosAqui[fila.pair_key];
+  const pruebaDe = (fila: FilaRanking) =>
+    columnaPruebaVigente(fila.test_column, creadoDe(fila), estudios);
   const delCalculo = useMemo(
     () => (resultado ? pesosCompletos(resultado.weights) : null),
     [resultado],
@@ -184,6 +258,26 @@ export function Ranking() {
   const estudio = useAccion((signal, fila: RankingRow, nombre: string, r: RankingResult) =>
     api.crearEstudio(configDeFila(r, fila), nombre, { signal }),
   );
+
+  // Un ranking en curso en la API que esta vista no lanzó (página recargada u otra pestaña del
+  // navegador): se sigue con su progreso y su botón «Cancelar» (H57). Sin esto, el trabajo
+  // seguía ocupando el servidor y cualquier ranking nuevo acababa en RANKING_EN_CURSO.
+  useEffect(() => {
+    const control = new AbortController();
+    api.trabajos({ signal: control.signal }).then(
+      (lista) => {
+        if (control.signal.aborted || faseRef.current !== 'inactivo') return;
+        const activo = lista.find(
+          (t) => t.kind === TIPOS_TRABAJO.ranking && ACTIVOS.has(t.status ?? ''),
+        );
+        if (!activo) return;
+        setAjeno('existente');
+        void seguirTrabajo(activo.id);
+      },
+      () => undefined,
+    );
+    return () => control.abort();
+  }, [seguirTrabajo]);
 
   // Foco (F.5): al resumen del resultado al terminar y al mensaje al cancelar.
   useEffect(() => {
@@ -207,9 +301,15 @@ export function Ranking() {
 
   const lanzar = () => {
     setConfirmarLargo(false);
+    setAjeno(null);
     const s = labStore.getState();
     const peticion = peticionRanking(resumen.series, s.config, s.registroUmbrales, pesos);
-    void ranking.iniciar((signal) => api.rankingUniverso(peticion, { signal }));
+    void ranking.iniciar(
+      crearOSeguir(
+        (signal) => api.rankingUniverso(peticion, { signal }),
+        () => setAjeno('ocupado'),
+      ),
+    );
   };
 
   const calcular = () => {
@@ -220,7 +320,13 @@ export function Ranking() {
 
   const reproducir = () => {
     if (!archivo || ranking.enCurso) return;
-    void ranking.iniciar((signal) => api.reproducirRanking(archivo, { signal }));
+    setAjeno(null);
+    void ranking.iniciar(
+      crearOSeguir(
+        (signal) => api.reproducirRanking(archivo, { signal }),
+        () => setAjeno('ocupado'),
+      ),
+    );
   };
 
   // ------------------------------------------------------- analizar una fila
@@ -252,20 +358,30 @@ export function Ranking() {
 
   // -------------------------------------------------------------- estudios
   const pedirEstudio = (fila: RankingRow) => {
+    if (creadoDe(fila)) return;
     setEstudioCreado(null);
     estudio.limpiarError();
+    // Con la fecha y la hora: dos rankings del mismo universo tienen el mismo hash (H58).
     setNombreEstudio(
-      `Ranking ${(resultado?.config.ranking_hash ?? '').slice(0, 8)} · ${fila.a} / ${fila.b}`,
+      `Ranking ${(resultado?.config.ranking_hash ?? '').slice(0, 8)} · ${fila.a} / ${fila.b} · ${formatFechaHora(new Date().toISOString())}`,
     );
     setFilaEstudio(fila);
   };
 
   const crearEstudio = async () => {
     if (!filaEstudio || !resultado) return;
-    const creado = await estudio.ejecutar(filaEstudio, nombreEstudio.trim(), resultado);
+    const fila = filaEstudio;
+    const creado = await estudio.ejecutar(fila, nombreEstudio.trim(), resultado);
     setFilaEstudio(null);
     if (creado) {
       setEstudioCreado(creado.study.name);
+      setCreados((c) => ({
+        job: jobId,
+        porPar: {
+          ...(c.job === jobId ? c.porPar : {}),
+          [fila.pair_key]: { id: creado.study.id, nombre: creado.study.name },
+        },
+      }));
       void labStore.getState().cargarEstudios();
     }
   };
@@ -383,6 +499,13 @@ export function Ranking() {
             </Boton>
           )}
         </div>
+        {ranking.enCurso && ajeno && (
+          <p role="status" className="text-sm" data-testid="ranking-ajeno">
+            {ajeno === 'ocupado'
+              ? 'No se lanzó tu ranking: ya había otro en curso en el servidor (se calcula uno a la vez), lanzado antes de recargar la página o desde otra pestaña del navegador. Abajo ves su progreso: espera a que termine para ver su resultado aquí, o cancélalo y vuelve a pulsar «Calcular el ranking».'
+              : 'Hay un ranking en curso en el servidor, lanzado antes de recargar la página o desde otra pestaña del navegador. Abajo ves su progreso: cuando termine, su resultado aparecerá aquí; también puedes cancelarlo.'}
+          </p>
+        )}
         {ranking.enCurso && (
           <div aria-live="polite" data-testid="progreso-ranking">
             <BarraProgreso
@@ -399,7 +522,9 @@ export function Ranking() {
             className="text-sm font-semibold"
             data-testid="ranking-cancelado"
           >
-            Ranking cancelado: no se muestra ningún resultado parcial.
+            {ajeno
+              ? 'El ranking que ya estaba en curso se canceló: no se muestra ningún resultado parcial. Ya puedes calcular el tuyo.'
+              : 'Ranking cancelado: no se muestra ningún resultado parcial.'}
           </p>
         )}
         {ranking.fase === 'error' && (
@@ -407,7 +532,10 @@ export function Ranking() {
             <MensajeError
               error={errorTrabajo}
               titulo="No se pudo calcular el ranking"
-              onCerrar={ranking.reiniciar}
+              onCerrar={() => {
+                setAjeno(null);
+                ranking.reiniciar();
+              }}
             />
             {serieTardia && serieTardiaMarcada && (
               <Boton
@@ -458,6 +586,13 @@ export function Ranking() {
             {resultado.rows.length === 1 ? 'par clasificado' : 'pares clasificados'} (✅) de{' '}
             {formatEntero(resultado.n_pairs)} evaluados
           </h4>
+          {cambioUniverso && (
+            <Aviso tono="advertencia" titulo="Resultado de otro universo">
+              <span data-testid="ranking-universo-cambiado">
+                {textoCambioUniverso(cambioUniverso)}
+              </span>
+            </Aviso>
+          )}
           <CabeceraFamilia resultado={resultado} />
           {delCalculo && (
             <EditorPesos
@@ -491,6 +626,8 @@ export function Ranking() {
               pesos={pesos}
               onAnalizar={pedirAnalizar}
               onCrearEstudio={pedirEstudio}
+              pruebaDe={pruebaDe}
+              creadoDe={creadoDe}
             />
           ) : (
             <p className="text-sm" data-testid="ranking-sin-clasificados">
@@ -666,6 +803,18 @@ export function Ranking() {
             se ejecutará una vez dentro del estudio. Guarda también la familia del universo y el
             registro de selección.
           </p>
+          {(() => {
+            const previa = pruebaDe(filaEstudio);
+            return previa && previa.state !== 'sin_estudio' && previa.study_name ? (
+              <Aviso tono="advertencia" titulo="Este par ya tiene un estudio con esta prueba">
+                <p data-testid="estudio-previo">
+                  El estudio «{previa.study_name}» ({previa.note}) usa el mismo periodo de prueba.
+                  La prueba de un par y periodo se evalúa una sola vez: si otro estudio del par la
+                  ejecuta antes con otra configuración, la de este quedará marcada como contaminada.
+                </p>
+              </Aviso>
+            ) : null;
+          })()}
           <CampoTexto
             etiqueta="Nombre del estudio"
             valor={nombreEstudio}

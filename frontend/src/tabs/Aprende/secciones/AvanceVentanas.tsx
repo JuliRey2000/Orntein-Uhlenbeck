@@ -15,6 +15,17 @@ import { SeccionAprende } from '../SeccionAprende';
 
 const CAPITAL = 10_000;
 
+/**
+ * Nota de potencia del avance con la formación de 900 observaciones (1.500 con 60/20/20): el
+ * mismo texto que `POWER_NOTE` de la API y que `textoPotenciaAvance(900)` de la pestaña 6 (lo
+ * comprueba Aprende.test.tsx).
+ */
+export const TEXTO_POTENCIA_AVANCE =
+  `Cada ventana estima con ${formatEntero(E)} observaciones, frente a ${formatEntero(900)} de la ` +
+  'formación completa: la prueba de Engle–Granger (y la regla de validez del OU, 0 < b < 1 y la ' +
+  'ADF rechaza, que usa esa misma prueba) tiene menos potencia. Más ventanas de un par ' +
+  'cointegrado de verdad saldrán «sin operar», y esto no prueba que la relación se haya roto.';
+
 /** Intervalo de posiciones [a, b) con separador de miles. */
 const intervalo = ([a, b]: readonly [number, number]) => `[${formatEntero(a)}, ${formatEntero(b)})`;
 
@@ -46,10 +57,10 @@ export function AvanceVentanas() {
           </p>
           <p>
             Cada ventana decide de nuevo con sus {formatEntero(E)} observaciones (Engle–Granger con
-            m = 2 y la dirección elegida otra vez, α, β, el OU con O7 y la estabilidad). Cada tramo
-            empieza sin posición y con el capital inicial; una posición abierta al final del tramo
-            se cierra («fin de ventana»: no se deciden entradas en las 3 últimas observaciones y la
-            salida se decide en la penúltima y se ejecuta en la última).
+            m = 2 y la dirección elegida otra vez, α, β, el OU con su regla de validez y la
+            estabilidad). Cada tramo empieza sin posición y con el capital inicial; una posición
+            abierta al final del tramo se cierra («fin de ventana»: no se deciden entradas en las 3
+            últimas observaciones y la salida se decide en la penúltima y se ejecuta en la última).
           </p>
         </Intuicion>
         <Ecuaciones
@@ -121,17 +132,18 @@ export function AvanceVentanas() {
       <Tema titulo="Potencia con 504 observaciones">
         <Intuicion>
           <p>
-            Con menos observaciones, la prueba de Engle–Granger y la validez del OU (O7, que es la
-            misma prueba) tienen menos potencia. Un par cointegrado de verdad puede salir «sin
-            operar» en algunas ventanas aunque la relación siga ahí.
+            Con menos observaciones, la prueba de Engle–Granger y la regla de validez del OU (0 &lt;
+            b &lt; 1 y la ADF rechaza, que usa esa misma prueba) tienen menos potencia. Un par
+            cointegrado de verdad puede salir «sin operar» en algunas ventanas aunque la relación
+            siga ahí.
           </p>
         </Intuicion>
         <Ecuaciones
           formulas={[
             {
-              tex: '\\text{potencia}(n) = \\Pr\\left[\\text{pasa O7} \\mid \\text{OU verdadero con } \\lambda = 0{,}05\\right]',
+              tex: '\\text{potencia}(n) = \\Pr\\left[\\text{pasa la regla de validez del OU} \\mid \\text{OU verdadero con } \\lambda = 0{,}05\\right]',
               etiqueta:
-                'Potencia con n observaciones: probabilidad de pasar O7 si el spread es un OU verdadero con lambda 0,05',
+                'Potencia con n observaciones: probabilidad de pasar la regla de validez del OU si el spread es un OU verdadero con lambda 0,05',
             },
           ]}
         >
@@ -142,7 +154,7 @@ export function AvanceVentanas() {
         </Ecuaciones>
         <Ejemplo titulo="OU verdadero con vida media de 13,9 días">
           <TablaDatos
-            titulo="Fracción de réplicas que pasan O7 completo"
+            titulo="Fracción de réplicas que pasan la regla de validez del OU"
             densa
             filas={POTENCIA_VENTANAS_AVANCE}
             claveFila={(f) => String(f.obs)}
@@ -161,18 +173,14 @@ export function AvanceVentanas() {
               },
               {
                 clave: 'o7',
-                titulo: 'Pasa O7 completo',
+                titulo: 'Pasa la regla completa',
                 numerica: true,
                 valor: (f) => formatNumber(f.o7, 2),
               },
             ]}
           />
-          <p>
-            Cada ventana estima con {formatEntero(E)} observaciones, frente a 900 de la formación
-            completa: la prueba de Engle–Granger (y la validez del OU, que es la misma prueba, O7)
-            tiene menos potencia. Más ventanas de un par cointegrado de verdad saldrán «sin operar»,
-            y esto no prueba que la relación se haya roto: alrededor de una ventana de cada cinco,
-            con esta vida media.
+          <p data-testid="aprende-avance-potencia">
+            {TEXTO_POTENCIA_AVANCE} Con esta vida media, alrededor de una ventana de cada cinco.
           </p>
         </Ejemplo>
       </Tema>

@@ -2,7 +2,8 @@
  * Rejilla de umbrales en la validación (fase 4, WP10d), en «5. Estrategia»: K = 20 con la
  * rejilla por defecto, el aviso de selección múltiple (el mayor de K resultados sobreajusta a
  * la validación), usar una celda SOLO con confirmación (cancelar no cambia nada), la
- * procedencia registrada y «Restaurar los umbrales por defecto», que la borra. A 1280 y 768 px.
+ * procedencia registrada y «Restaurar los umbrales por defecto», que la borra. A 1280, 768 y
+ * 390 px.
  *
  * Usa window.__lab (solo con `npm run dev`). Sin red (G80) y sin include_test.
  */
@@ -116,6 +117,12 @@ test('rejilla: K = 20, aviso de selección, usar con confirmación y restaurar',
   );
   expect(await leerStore(page)).toEqual(antes);
   await sinDesbordar(page, 768);
+
+  // A 390 px (teléfono): la tarjeta «β fijo o recalibrado», con sus fórmulas, tampoco desborda
+  // (antes la página medía 493 px: la columna de la rejilla no bajaba del ancho de la fórmula).
+  await anchoDeVentana(page, 390);
+  await expect(page.getByTestId('tarjeta-beta-recalibrado')).toBeVisible();
+  await capturar(page, 'rejilla-e2e-390.png');
 
   expect(conPrueba).toEqual([]);
   expect(v.errores).toEqual([]);

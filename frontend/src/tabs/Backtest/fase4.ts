@@ -65,8 +65,12 @@ export function textoOpero(w: WalkForwardWindowOut): string {
 
 // ------------------------------------------------------- β fijo frente a recalibrado
 
-export const coef = (x: number | null | undefined) =>
-  formatNumber(x, { decimales: 4, minDecimales: 2 });
+/**
+ * Coeficiente con 4 decimales FIJOS (α, β, b̂, σ_eq, λ, μ): en una columna, todos con los mismos
+ * decimales. Antes se quitaban los ceros finales y la tabla de tramos mezclaba «1,07» con
+ * «0,9512».
+ */
+export const coef = (x: number | null | undefined) => formatNumber(x, 4);
 
 /**
  * β del segmento en su línea de resumen (C.5): con β recalibrado, «por tramos» con su rango;

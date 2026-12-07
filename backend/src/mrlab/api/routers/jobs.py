@@ -87,6 +87,12 @@ JOB_FIELDS = {
         "códigos posibles son los «errores del trabajo» de la ruta que lo creó (F45)."
     ),
     "synthetic": "True si el resultado usa datos SINTÉTICOS (null mientras no termina).",
+    "detail": (
+        "Resumen breve del resultado, en español, para distinguir trabajos del mismo tipo en un "
+        "listado. Rankings: «ranking 1a2b3c4d · 5 pares clasificados de 91 · m = 182» (los 8 "
+        "primeros caracteres del ranking_hash, los pares clasificados, los evaluados y la m de "
+        "la familia). Null mientras no termina o si el tipo de trabajo no lo da."
+    ),
 }
 
 

@@ -110,6 +110,37 @@ describe('cliente de la API', () => {
     expect(e.message).toContain('No se pudo conectar con la API del laboratorio');
   });
 
+  it('un 504 sin formato de la API es «tiempo agotado», no «sin conexión»', async () => {
+    // Antes daba «No se pudo conectar…»: la API estaba en marcha, solo tardaba (H54).
+    const { api } = apiFalsa(() => new Response('Gateway Timeout', { status: 504 }));
+    const e = (await api.salud().catch((x: unknown) => x)) as ApiError;
+    expect(e.code).toBe('API_TIEMPO_AGOTADO');
+    expect(e.code).toBe(CODIGOS_CLIENTE.TIEMPO_AGOTADO);
+    expect(e.esDeConexion).toBe(false);
+    expect(e.status).toBe(504);
+    expect(e.message).toContain('no respondió a tiempo');
+    expect(e.message).not.toContain('No se pudo conectar');
+  });
+
+  it('el 504 JSON de nginx conserva su mensaje', async () => {
+    const { api } = apiFalsa(() =>
+      json(
+        {
+          error: {
+            code: 'API_TIEMPO_AGOTADO',
+            message: 'La API del laboratorio no respondió en 300 s.',
+            details: { limite_s: 300 },
+          },
+        },
+        504,
+      ),
+    );
+    const e = (await api.salud().catch((x: unknown) => x)) as ApiError;
+    expect(e.code).toBe('API_TIEMPO_AGOTADO');
+    expect(e.message).toBe('La API del laboratorio no respondió en 300 s.');
+    expect(e.details).toEqual({ limite_s: 300 });
+  });
+
   it('un 404 HTML es una respuesta inesperada', async () => {
     const { api } = apiFalsa(
       () => new Response('<h1>404</h1>', { status: 404, headers: { 'Content-Type': 'text/html' } }),

@@ -320,8 +320,12 @@ function TarjetaBetaRecalibrado() {
   return (
     <div data-testid="tarjeta-beta-recalibrado">
       <Tarjeta titulo="β fijo o recalibrado" ayuda={AYUDAS_BETA.tarjeta}>
+        {/*
+          min-w-0 en los dos hijos de la rejilla: sin él, una columna de grid no baja de su ancho
+          mínimo de contenido y la fórmula KaTeX (456 px) desbordaba la página a 390 px.
+        */}
         <div className="grid gap-4 md:grid-cols-2">
-          <div className="space-y-3">
+          <div className="min-w-0 space-y-3">
             <div className="space-y-1">
               <div className="flex items-center gap-2 text-sm">
                 <input
@@ -378,7 +382,7 @@ function TarjetaBetaRecalibrado() {
             <p className="text-xs text-tinta-suave">{AYUDAS_BETA.noEnAvance}</p>
           </div>
 
-          <div className="space-y-2 text-sm text-tinta-suave">
+          <div className="min-w-0 space-y-2 text-sm text-tinta-suave">
             <p>
               <strong className="text-tinta">Intuición.</strong> {AYUDAS_BETA.intuicion}
             </p>

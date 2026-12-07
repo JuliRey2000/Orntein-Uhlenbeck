@@ -5,7 +5,11 @@ import familia from './fixtures/rejilla-familia.json';
 import porDefecto from './fixtures/rejilla-por-defecto.json';
 import seleccion from './fixtures/rejilla-seleccion.json';
 import {
+  avisoRecalibracionRejilla,
   claveConfigRejilla,
+  everyMinimoDelError,
+  everyMinimoRejilla,
+  recalibracionesRejilla,
   colorSharpe,
   combinacionesRejilla,
   descripcionCelda,
@@ -17,6 +21,8 @@ import {
   mayorSharpeDeValidacion,
   separarAvisos,
   textoValores,
+  TRAMA_ALFA,
+  TRAMA_CSS,
   validarRejilla,
 } from './rejilla';
 
@@ -203,11 +209,67 @@ describe('mapas, color y avisos', () => {
   it('escala divergente centrada en 0 y texto con contraste', () => {
     const escala = escalaSharpe(CELDAS);
     expect(escala).toBeCloseTo(2.1109, 4);
-    expect(colorSharpe(0, escala)).toEqual({ fondo: '#efefef', textoClaro: false });
-    expect(colorSharpe(escala, escala)).toEqual({ fondo: '#1757ac', textoClaro: true });
-    expect(colorSharpe(-escala, escala)).toEqual({ fondo: '#a32627', textoClaro: true });
+    expect(colorSharpe(0, escala)).toEqual({
+      fondo: '#efefef',
+      textoClaro: false,
+      pastilla: false,
+    });
+    expect(colorSharpe(escala, escala)).toEqual({
+      fondo: '#1757ac',
+      textoClaro: true,
+      pastilla: false,
+    });
+    expect(colorSharpe(-escala, escala)).toEqual({
+      fondo: '#a32627',
+      textoClaro: true,
+      pastilla: false,
+    });
     expect(colorSharpe(10 * escala, escala).fondo).toBe('#1757ac');
     expect(escalaSharpe([])).toBe(0.5);
+  });
+
+  it('el texto de toda la escala tiene contraste ≥ 4,5:1 con el fondo efectivo, con y sin trama', () => {
+    // WCAG 2.x calculado aquí aparte (no con las funciones del módulo).
+    const rgb = (hex: string) =>
+      [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
+    const lum = ([r, g, b]: readonly number[]) => {
+      const c = (v: number) => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      };
+      return 0.2126 * c(r!) + 0.7152 * c(g!) + 0.0722 * c(b!);
+    };
+    const ratio = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    const tinta = rgb('#1f2937');
+    // La raya de la trama: la tinta al 22 % sobre el fondo (MapaRejilla, TRAMA_CSS).
+    const raya = (f: readonly number[]) => f.map((v, k) => v * 0.78 + tinta[k]! * 0.22);
+    let pastillas = 0;
+    for (const trama of [false, true]) {
+      for (let i = -150; i <= 150; i++) {
+        const c = colorSharpe((i / 100) * 2, 2, trama);
+        if (c.pastilla) {
+          pastillas += 1;
+          // Sobre la pastilla, la tinta sobre la superficie (blanca).
+          expect(c.textoClaro).toBe(false);
+          expect(ratio(lum(tinta), lum([255, 255, 255]))).toBeGreaterThanOrEqual(4.5);
+          continue;
+        }
+        const texto = c.textoClaro ? lum([255, 255, 255]) : lum(tinta);
+        const fondos = trama ? [rgb(c.fondo), raya(rgb(c.fondo))] : [rgb(c.fondo)];
+        for (const f of fondos) {
+          expect(ratio(texto, lum(f)), `Sharpe ${i / 50}, trama ${trama}`).toBeGreaterThanOrEqual(
+            4.5,
+          );
+        }
+      }
+    }
+    // Los tonos intermedios necesitan la pastilla (antes: 2,9:1 sobre la trama).
+    expect(pastillas).toBeGreaterThan(0);
+    expect(colorSharpe(1.48, 2).pastilla).toBe(true); // azul intermedio: 4,1:1 como mucho
+    expect(colorSharpe(-1.36, 2, true).pastilla).toBe(true); // rojo con trama: 3,6:1
+    expect(colorSharpe(0, 2, true).pastilla).toBe(false);
+    expect(TRAMA_ALFA).toBe(0.22);
+    expect(TRAMA_CSS).toContain('rgba(31, 41, 55, 0.22)');
   });
 
   it('describe cada celda en texto (el color nunca va solo)', () => {
@@ -258,5 +320,36 @@ describe('mapas, color y avisos', () => {
       strategy: { entry_z: 2, allow_short: false },
     } as unknown as RunConfigIn;
     expect(claveConfigRejilla(otraEstrategia)).not.toBe(claveConfigRejilla(base));
+  });
+});
+
+describe('cota de la rejilla con β recalibrado (1.000 recalibraciones, como el servidor)', () => {
+  it('⌈n / every⌉ recalibraciones y el «every» mínimo que cabe', () => {
+    expect(recalibracionesRejilla(1500, 1)).toBe(1500);
+    expect(recalibracionesRejilla(1500, 2)).toBe(750);
+    expect(recalibracionesRejilla(301, 21)).toBe(15);
+    expect(recalibracionesRejilla(0, 1)).toBe(0);
+    expect(everyMinimoRejilla(1000)).toBe(1);
+    expect(everyMinimoRejilla(1001)).toBe(2);
+    expect(everyMinimoRejilla(2500)).toBe(3);
+  });
+
+  it('avisa solo si pasa de la cota; dice si el «every» mínimo cabe en la ventana', () => {
+    expect(avisoRecalibracionRejilla(null, 1500)).toBeNull();
+    expect(avisoRecalibracionRejilla({ window: 252, every: 1 }, null)).toBeNull();
+    expect(avisoRecalibracionRejilla({ window: 252, every: 1 }, 1000)).toBeNull();
+    const a = avisoRecalibracionRejilla({ window: 252, every: 1 }, 1001)!;
+    expect(a).toMatchObject({ recalibraciones: 1001, everyMinimo: 2, cabeEnVentana: true });
+    expect(a.texto).toContain('volvería a estimar β unas 1.001 veces');
+    expect(a.texto).not.toContain('alarga la ventana');
+    const estrecha = avisoRecalibracionRejilla({ window: 1, every: 1 }, 2500)!;
+    expect(estrecha.cabeEnVentana).toBe(false);
+    expect(estrecha.texto).toContain('y alarga la ventana de estimación');
+  });
+
+  it('lee details.every_minimo del 400 del servidor', () => {
+    expect(everyMinimoDelError({ every_minimo: 3 })).toBe(3);
+    expect(everyMinimoDelError({ every_minimo: '3' })).toBeNull();
+    expect(everyMinimoDelError({})).toBeNull();
   });
 });

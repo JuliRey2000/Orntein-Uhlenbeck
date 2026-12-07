@@ -66,7 +66,13 @@ import {
 } from '@/store';
 
 import { claveParCompleta } from './fase4';
-import { figuraCapitalAvance, figuraDrawdownAvance, figuraPnlTramos } from './graficosVentanas';
+import {
+  descripcionPnlTramos,
+  figuraCapitalAvance,
+  figuraDrawdownAvance,
+  figuraPnlTramos,
+  textoRotulosTramo,
+} from './graficosVentanas';
 import { TablaVentanas } from './TablaVentanas';
 import {
   AYUDAS_AVANCE,
@@ -429,7 +435,8 @@ function ResultadoAvance({
   const unidad = r.time_unit || undefined;
   const capital = figuraCapitalAvance(r);
   const dd = figuraDrawdownAvance(r);
-  const pnl = figuraPnlTramos(r.windows, moneda);
+  const pnl = figuraPnlTramos(r.windows);
+  const rotulos = textoRotulosTramo(r.windows.length);
   const s = r.config.strategy;
 
   return (
@@ -490,7 +497,7 @@ function ResultadoAvance({
       <div className="grid gap-4 xl:grid-cols-2">
         <Grafico
           titulo="Curva de capital agregada"
-          descripcion="Capital inicial más el PnL neto acumulado de los tramos de evaluación, sin reinvertir. Las sombras alternas marcan los tramos T1…Tk; la línea punteada es el capital inicial."
+          descripcion={`Capital inicial más el PnL neto acumulado de los tramos de evaluación, sin reinvertir. Las sombras alternas marcan los tramos T1…Tk; la línea punteada es el capital inicial.${rotulos ? ` ${rotulos}` : ''}`}
           datos={capital.datos}
           layout={capital.layout}
           tituloY={moneda ? `Capital (${moneda})` : 'Capital'}
@@ -499,7 +506,7 @@ function ResultadoAvance({
         />
         <Grafico
           titulo="Drawdown del agregado"
-          descripcion="Caída de la curva agregada desde su máximo previo, en % del capital inicial (la curva es aditiva). Tramos T1…Tk sombreados."
+          descripcion={`Caída de la curva agregada desde su máximo previo, en % del capital inicial (la curva es aditiva). Tramos T1…Tk sombreados.${rotulos ? ` ${rotulos}` : ''}`}
           datos={dd.datos}
           layout={dd.layout}
           tituloY="Drawdown (% de C₀)"
@@ -508,7 +515,7 @@ function ResultadoAvance({
         />
         <Grafico
           titulo="PnL neto por tramo de evaluación"
-          descripcion="Resultado neto de cada tramo (T1…Tk), con su valor escrito. Un tramo sin operar aporta 0."
+          descripcion={descripcionPnlTramos(r.windows.length)}
           datos={pnl.datos}
           layout={pnl.layout}
           ejeFechas={false}
@@ -636,7 +643,8 @@ function TablaOperacionesAvance({
     <div className="space-y-2">
       <p className="text-xs text-tinta-suave">
         Señal = cierre de t; ejecución = cierre de t+1. q_y y q_x se refieren al dependiente y al
-        independiente de SU ventana. N.º es el número global; «N.º en la ventana», el del tramo.
+        independiente de SU ventana. N.º es el número global de la operación; bajo la ventana, «n.º»
+        es su número dentro del tramo.
       </p>
       <TablaDatos
         titulo="Operaciones del avance por ventanas"
@@ -649,49 +657,61 @@ function TablaOperacionesAvance({
         columnas={[
           { clave: 'id', titulo: 'N.º', numerica: true, valor: (t) => formatEntero(t.trade_id) },
           {
+            // El número dentro del tramo va bajo la ventana (H59): como columna aparte, a 1280 px
+            // la tabla no cabía y escondía el PnL neto.
             clave: 'ventana',
             titulo: 'Ventana',
             numerica: true,
-            valor: (t) => formatEntero(t.ventana),
-          },
-          {
-            clave: 'local',
-            titulo: 'N.º en la ventana',
-            numerica: true,
-            valor: (t) => formatEntero(t.local_trade_id),
+            valor: (t) => (
+              <span className="block">
+                {formatEntero(t.ventana)}
+                <span className="block whitespace-nowrap text-xs text-tinta-suave">
+                  n.º {formatEntero(t.local_trade_id)}
+                </span>
+              </span>
+            ),
           },
           {
             clave: 'dependiente',
             titulo: 'Dependiente (y)',
+            ajustarTitulo: true,
+            className: 'break-words',
             valor: (t) => t.dependiente ?? '—',
           },
           {
             clave: 'independiente',
             titulo: 'Independiente (x)',
+            ajustarTitulo: true,
+            className: 'break-words',
             valor: (t) => t.independiente ?? '—',
           },
           {
             clave: 'lado',
             titulo: 'Lado',
-            className: 'min-w-[11rem]',
+            className: 'min-w-[7rem]',
             valor: (t) => ETIQUETAS_LADO[t.side],
           },
           {
-            clave: 'entrada',
-            titulo: 'Entrada (ejecución)',
+            // Entrada y salida en una celda (H59): con dos columnas, a 1280 px la tabla medía
+            // 1.208 px en 860 y escondía el motivo de salida, los costes y el PnL neto.
+            clave: 'fechas',
+            titulo: 'Entrada y salida (ejecución)',
+            ajustarTitulo: true,
             className: 'whitespace-nowrap',
-            valor: (t) => formatFecha(t.entry_date),
-          },
-          {
-            clave: 'salida',
-            titulo: 'Salida (ejecución)',
-            className: 'whitespace-nowrap',
-            valor: (t) => formatFecha(t.exit_date),
+            valor: (t) => (
+              <span className="block">
+                <span className="block">{formatFecha(t.entry_date)}</span>
+                <span className="block text-tinta-suave">
+                  {t.exit_date ? `→ ${formatFecha(t.exit_date)}` : '→ —'}
+                </span>
+              </span>
+            ),
           },
           {
             clave: 'motivo',
             titulo: 'Motivo de salida',
-            className: 'min-w-[9rem]',
+            ajustarTitulo: true,
+            className: 'min-w-[7rem]',
             valor: motivoSalida,
           },
           {

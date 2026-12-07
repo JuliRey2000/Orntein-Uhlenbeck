@@ -1,19 +1,22 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import {
   api,
+  ApiError,
   type JobAccepted,
   type JobOut,
   type RankingResult,
   type RankingRow,
   type RunConfig,
   type SeriesMetaOut,
+  type StudyOut,
+  type StudySummaryOut,
   type SyntheticUniverseOut,
   type ThresholdTuningTemplate,
 } from '@/api';
 import type * as ModuloPlotly from '@/lib/plotly';
-import { labStore } from '@/store';
+import { labStore, rankingVistoStore } from '@/store';
 
 import fixture from './fixtures/ranking.json';
 import Cointegracion from './index';
@@ -171,6 +174,8 @@ function indiceColumna(fila: HTMLElement, columna: string): number {
 beforeEach(() => {
   labStore.getState().reiniciar();
   vi.restoreAllMocks();
+  // GET /api/jobs al montar (¿hay un ranking en curso? H57): ninguno salvo que la prueba lo diga.
+  vi.spyOn(api, 'trabajos').mockResolvedValue([]);
   Object.assign(URL, {
     createObjectURL: vi.fn(() => 'blob:prueba'),
     revokeObjectURL: vi.fn(),
@@ -229,6 +234,102 @@ describe('Ranking del universo', () => {
     await waitFor(() => expect(cancelar).toHaveBeenCalledWith(ID));
     expect(screen.queryByTestId('resultado-ranking')).not.toBeInTheDocument();
     expect(screen.queryByTestId('progreso-ranking')).not.toBeInTheDocument();
+  });
+
+  it('H57: al montarse sigue el ranking que ya estaba en curso (recarga u otra pestaña) y deja cancelarlo', async () => {
+    const usuario = userEvent.setup();
+    const lista = vi.spyOn(api, 'trabajos').mockResolvedValue([
+      {
+        id: 'otro-trabajo',
+        kind: 'comparacion',
+        title: 'Comparación',
+        status: 'en_curso',
+        progress: 0.2,
+        message: '',
+        created_at: '2026-12-06T10:00:00Z',
+      },
+      {
+        id: ID,
+        kind: 'ranking',
+        title: 'Ranking de 30 series',
+        status: 'en_curso',
+        progress: 0.45,
+        message: 'Par 196 de 435',
+        created_at: '2026-12-06T10:00:00Z',
+      },
+    ]);
+    const consulta = vi
+      .spyOn(api, 'trabajo')
+      .mockResolvedValue(trabajo({ progress: 0.45, message: 'Par 196 de 435 · ≈ 40 s restantes' }));
+    const cancelar = vi
+      .spyOn(api, 'cancelarTrabajo')
+      .mockResolvedValue(trabajo({ status: 'cancelado' }));
+    render(<Ranking />);
+
+    // Antes: ni progreso ni «Cancelar»; el trabajo seguía ocupando el servidor a ciegas.
+    const nota = await screen.findByTestId('ranking-ajeno');
+    expect(lista).toHaveBeenCalledTimes(1);
+    expect(nota).toHaveTextContent('Hay un ranking en curso en el servidor');
+    const progreso = await screen.findByTestId('progreso-ranking');
+    await waitFor(() =>
+      expect(within(progreso).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '45'),
+    );
+    expect(progreso).toHaveTextContent('Par 196 de 435');
+    expect(consulta).toHaveBeenCalledWith(ID, expect.anything());
+    await usuario.click(screen.getByTestId('cancelar-ranking'));
+    await waitFor(() => expect(cancelar).toHaveBeenCalledWith(ID));
+    expect(await screen.findByTestId('ranking-cancelado')).toHaveTextContent(
+      'El ranking que ya estaba en curso se canceló',
+    );
+  });
+
+  it('H57: con RANKING_EN_CURSO sigue el ranking en curso (details.job_id) y muestra su resultado', async () => {
+    const usuario = userEvent.setup();
+    const ocupado = new ApiError(
+      'RANKING_EN_CURSO',
+      'Ya se está calculando un ranking: espera a que termine o cancélalo.',
+      {
+        status: 400,
+        details: {
+          job_id: 'ranking-anterior',
+          kind: 'ranking',
+          status: 'en_curso',
+          progress: 0.5,
+          status_url: '/api/jobs/ranking-anterior',
+        },
+      },
+    );
+    vi.spyOn(api, 'rankingUniverso').mockRejectedValue(ocupado);
+    const consulta = vi
+      .spyOn(api, 'trabajo')
+      .mockResolvedValueOnce(trabajo({ id: 'ranking-anterior', progress: 0.5 }))
+      .mockResolvedValue({ ...completado(), id: 'ranking-anterior' });
+    render(<Ranking />);
+    await anadirUniversoSintetico(usuario);
+    await usuario.click(screen.getByTestId('calcular-ranking'));
+
+    // Antes: «No se pudo calcular el ranking … cancélalo» sin ningún botón para hacerlo.
+    expect(await screen.findByTestId('ranking-ajeno')).toHaveTextContent(
+      'No se lanzó tu ranking: ya había otro en curso en el servidor',
+    );
+    expect(screen.getByTestId('cancelar-ranking')).toBeInTheDocument();
+    await screen.findByTestId('resultado-ranking');
+    expect(consulta).toHaveBeenCalledWith('ranking-anterior', expect.anything());
+    expect(screen.queryByText('No se pudo calcular el ranking')).not.toBeInTheDocument();
+  });
+
+  it('otro error al lanzar sigue siendo un error (sin seguir ningún trabajo)', async () => {
+    const usuario = userEvent.setup();
+    vi.spyOn(api, 'rankingUniverso').mockRejectedValue(
+      new ApiError('PESOS_INVALIDOS', 'Los pesos deben sumar 1.', { status: 400 }),
+    );
+    const consulta = vi.spyOn(api, 'trabajo');
+    render(<Ranking />);
+    await anadirUniversoSintetico(usuario);
+    await usuario.click(screen.getByTestId('calcular-ranking'));
+    expect(await screen.findByText('Los pesos deben sumar 1.')).toBeInTheDocument();
+    expect(consulta).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('ranking-ajeno')).not.toBeInTheDocument();
   });
 
   it('tabla en el orden del puntaje; ninguna columna de PnL, validación ni prueba se ordena', async () => {
@@ -462,6 +563,91 @@ describe('Ranking del universo', () => {
     await waitFor(() => expect(within(seccion).getByRole('heading', { level: 3 })).toHaveFocus());
   });
 
+  it('H58: «Crear estudio» pone la columna «Prueba» al día y no crea duplicados en silencio', async () => {
+    const usuario = userEvent.setup();
+    const NOMBRE = 'Ranking de prueba · SINT-UNI-02 / SINT-UNI-06';
+    const crear = vi.spyOn(api, 'crearEstudio').mockResolvedValue({
+      study: { id: 'e-nuevo', name: NOMBRE },
+      test_viewed: false,
+      contaminated: false,
+    } as unknown as StudyOut);
+    const resumen = (cambios: Partial<StudySummaryOut>): StudySummaryOut =>
+      ({
+        id: 'e-nuevo',
+        name: NOMBRE,
+        symbols: ['SINT-UNI-02', 'SINT-UNI-06'],
+        created_at: '2026-12-06T10:00:00Z',
+        updated_at: '2026-12-06T10:00:00Z',
+        test_viewed: false,
+        contaminated: false,
+        synthetic: true,
+        data_origin: 'sintetico',
+        ...cambios,
+      }) as StudySummaryOut;
+    vi.spyOn(api, 'estudios').mockResolvedValue([]);
+    render(<Ranking />);
+    await calcularRanking(usuario);
+    const fila = () =>
+      screen
+        .getAllByTestId('fila-ranking')
+        .find((f) => f.getAttribute('data-par') === RESULTADO.rows[0]!.pair_key)!;
+    const prueba = () => within(fila()).getByTestId('estado-prueba');
+    expect(prueba()).toHaveTextContent('Sin estudio');
+
+    await usuario.click(
+      within(fila()).getByRole('button', { name: 'Crear estudio: SINT-UNI-02 / SINT-UNI-06' }),
+    );
+    const dialogo = screen.getByTestId('crear-estudio-fila');
+    // Nombre por defecto con la fecha y la hora (dos rankings del mismo universo tienen el
+    // mismo hash): antes, tres estudios «Ranking d680562e · …» indistinguibles.
+    expect(
+      within(dialogo).getByRole<HTMLInputElement>('textbox', { name: /Nombre del estudio/ }).value,
+    ).toMatch(/· SINT-UNI-02 \/ SINT-UNI-06 · \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC$/);
+    expect(within(dialogo).queryByTestId('estudio-previo')).not.toBeInTheDocument();
+    await usuario.click(within(dialogo).getByRole('button', { name: 'Crear el estudio' }));
+    await screen.findByTestId('estudio-creado');
+    expect(crear).toHaveBeenCalledTimes(1);
+
+    // Antes: «Sin estudio» y el botón activo hasta recalcular el ranking.
+    expect(prueba()).toHaveTextContent('Pendiente (reservada)');
+    expect(prueba()).toHaveTextContent(`«${NOMBRE}»`);
+    expect(prueba()).toHaveAttribute('title', expect.stringContaining('(reservada)'));
+    expect(
+      within(fila()).queryByRole('button', { name: 'Crear estudio: SINT-UNI-02 / SINT-UNI-06' }),
+    ).not.toBeInTheDocument();
+    expect(within(fila()).getByTestId('estudio-ya-creado')).toBeDisabled();
+
+    // La prueba se ejecuta en la pestaña 6 (la lista de estudios se vuelve a cargar).
+    act(() => labStore.setState({ estudios: [resumen({ test_viewed: true })] }));
+    expect(prueba()).toHaveTextContent('Ejecutada');
+    act(() =>
+      labStore.setState({ estudios: [resumen({ test_viewed: true, contaminated: true })] }),
+    );
+    expect(prueba()).toHaveTextContent('Ejecutada (contaminada)');
+  });
+
+  it('H58: crear un estudio de un par que ya tiene uno lo avisa en el diálogo', async () => {
+    const usuario = userEvent.setup();
+    const conEstudio = structuredClone(RESULTADO.rows[0]!);
+    conEstudio.test_column = {
+      state: 'pendiente',
+      study_id: 'e-viejo',
+      study_name: 'Estudio anterior',
+      note: 'pendiente en el estudio «Estudio anterior» (reservada)',
+    };
+    render(<Ranking />);
+    await calcularRanking(usuario, {
+      ...RESULTADO,
+      rows: [conEstudio, ...RESULTADO.rows.slice(1)],
+    });
+    await usuario.click(
+      screen.getByRole('button', { name: 'Crear estudio: SINT-UNI-02 / SINT-UNI-06' }),
+    );
+    expect(screen.getByTestId('estudio-previo')).toHaveTextContent(
+      'El estudio «Estudio anterior» (pendiente en el estudio «Estudio anterior» (reservada)) usa el mismo periodo de prueba',
+    );
+  });
+
   it('cancelar el diálogo no toca el par actual', async () => {
     const usuario = userEvent.setup();
     labStore.setState((s) => ({
@@ -643,6 +829,34 @@ describe('Ranking del universo', () => {
     await usuario.click(screen.getByTestId('restaurar-pesos'));
     expect(filasVisibles()).toEqual([costosa.pair_key, barata.pair_key]);
     expect(screen.queryByTestId('pesos-distintos')).not.toBeInTheDocument();
+  });
+
+  it('H60: comparte el id del ranking que muestra con la pestaña 8 (y lo borra al desmontarse)', async () => {
+    const usuario = userEvent.setup();
+    const { unmount } = render(<Ranking />);
+    expect(rankingVistoStore.getState().id).toBeNull();
+    await calcularRanking(usuario);
+    expect(rankingVistoStore.getState().id).toBe(ID);
+    unmount();
+    expect(rankingVistoStore.getState().id).toBeNull();
+  });
+
+  it('al cambiar el universo, el resultado anterior queda marcado como de otro universo', async () => {
+    const usuario = userEvent.setup();
+    render(<Ranking />);
+    await calcularRanking(usuario);
+    // Mismo universo: sin aviso.
+    expect(screen.queryByTestId('ranking-universo-cambiado')).not.toBeInTheDocument();
+    const simbolo = RESULTADO.config.series[2]!.ref.symbol;
+    await usuario.click(screen.getByRole('checkbox', { name: new RegExp(`^${simbolo}`) }));
+    expect(screen.getByTestId('contador-universo')).toHaveTextContent('4 series');
+    const aviso = screen.getByTestId('ranking-universo-cambiado');
+    expect(aviso).toHaveTextContent(
+      `Este resultado se calculó con otro universo (5 series); el marcado ahora tiene 4 series (sin ${simbolo}). Vuelve a calcular el ranking`,
+    );
+    // Volver a marcarla: el resultado vuelve a ser del universo marcado.
+    await usuario.click(screen.getByRole('checkbox', { name: new RegExp(`^${simbolo}`) }));
+    expect(screen.queryByTestId('ranking-universo-cambiado')).not.toBeInTheDocument();
   });
 
   it('universo SINTÉTICO: compara con la verdad del generador tras el cálculo', async () => {

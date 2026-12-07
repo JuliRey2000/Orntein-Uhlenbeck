@@ -148,7 +148,7 @@ etiquetas en `/docs`: «ranking», «avance por ventanas» y, para la rejilla, �
 | POST | `/universe/rank/{job_id}/export` | `{weights?, excel_es?}` (`{}` vale) → ZIP determinista de 6 archivos (`LEEME.txt`, `ranking.csv`, `descartes.csv`, `familia_fdr.csv`, `no_evaluados.csv`, `ranking_config.json`); `ranking_<hash8>.zip` o `SINTETICO_ranking_<hash8>.zip` |
 | POST | `/walkforward` | `{config: RunConfig}` → 202 `JobAccepted`, trabajo `avance_por_ventanas`; resultado `WalkForwardResult` en `/jobs/{id}` (E = 504, V = 126 y paso 126 fijos) |
 | POST | `/walkforward/export` | `{config: RunConfig, excel_es?}` → ZIP de 5 archivos (`LEEME.txt`, `ventanas.csv`, `diario.csv`, `operaciones.csv`, `avance_config.json`); recalcula el avance de forma síncrona; `avance_<A>_<B>.zip` (con prefijo `SINTETICO_` si aplica) |
-| GET / DELETE | `/jobs`, `/jobs/{id}` | → `JobSummaryOut[]`, `JobOut` (progreso, resultado o error; `result` discriminado por `kind`, ver §3.1); DELETE cancela (409 si ya terminó) |
+| GET / DELETE | `/jobs`, `/jobs/{id}` | → `JobSummaryOut[]` (con `detail`, el resumen del resultado; H60), `JobOut` (progreso, resultado o error; `result` discriminado por `kind`, ver §3.1); DELETE cancela (409 si ya terminó) |
 | POST | `/studies` | `{config: RunConfig, name}` → 201 `StudyOut` (congela instantáneas y división) |
 | GET | `/studies`, `/studies/{id}` | → `StudySummaryOut[]`, `StudyOut` {study, test_viewed, contaminated, contamination_reason, contamination_text} |
 | PUT | `/studies/{id}/config` | `{strategy?, costs?, analysis?, threshold_tuning?}` (cambios parciales) → `StudyOut` (+ `warning` si contamina); `threshold_tuning`: omitido se conserva, `null` lo borra, un registro lo sustituye (§3.2) |
@@ -227,6 +227,12 @@ terminados en memoria. Hay tres tipos (`kind`): `comparacion`, `ranking` y
 - **Progreso y cancelación.** El ranking informa par a par y el avance ventana a ventana
   (`progress` y `message`); `DELETE /jobs/{id}` los detiene en el siguiente punto de control
   y no deja resultado parcial.
+- **Resumen del resultado** (H60, revisión de la fase 4). `submit(..., describe=f)` guarda
+  en `Job.detail` el texto que da `f(resultado)` al terminar, y `GET /jobs` lo devuelve en
+  `JobSummaryOut.detail` (y `GET /jobs/{id}` en `JobOut.detail`; null si no hay o si `f`
+  falla: el resumen nunca hace fallar el trabajo). El ranking (cálculo y reproducción) usa `ranking_detail`
+  (`routers/universe.py`): «ranking 1a2b3c4d · 5 pares clasificados de 91 · m = 182», que
+  distingue dos rankings del mismo universo en la pestaña 8 sin pedir sus resultados.
 
 ### 3.2 Campos nuevos en contratos existentes (fase 4)
 
@@ -419,12 +425,18 @@ en el estado local de cada sección (`useTrabajo`, G50), no en el store:
   en borrador; cambiarlos solo reordena) y `puntaje.ts` (`configDeFila`, el `RunConfig` de una
   fila, probado contra el fixture del servidor). «Analizar este par» abre la fila con la
   división común, la familia del universo si el par está en ella y `selection_record` si es
-  una fila clasificada.
+  una fila clasificada. Al abrirse, la vista sigue el ranking que ya esté en curso en la API
+  (recarga, otra pestaña o un 400 `RANKING_EN_CURSO`; `useTrabajo.seguir`, H57); la columna
+  «Prueba» se pone al día con la lista de estudios (`columnaPrueba.ts`, H58), y si cambian
+  las series marcadas avisa de que el resultado es de otro universo (`cambioDeUniverso`,
+  H63). El id del ranking que muestra va a `store/rankingVisto.ts` (solo el id; el resultado
+  sigue en el estado local) para que la pestaña 8 lo marque (H60).
 - **5. Estrategia** (`tabs/Estrategia/`): la tarjeta «β fijo o recalibrado» en
   `FormularioParametros.tsx` y `parametros.ts`, y la sección de la rejilla de umbrales
   (`AjusteUmbrales.tsx`, `MapaRejilla.tsx`, `rejilla.ts`): solo propone; aplicar una celda
   pide confirmación, registra `threshold_tuning` y, en un estudio con la prueba ya ejecutada,
-  avisa de que la contaminará.
+  avisa de que la contaminará. Con β recalibrado avisa antes de enviar si la rejilla pasaría
+  de 1.000 recalibraciones y propone el «Recalibrar cada» mínimo (H64).
 - **6. Backtest y riesgo** (`tabs/Backtest/`): «Avance por ventanas (walk-forward)»
   (`AvanceVentanas.tsx`, `TablaVentanas.tsx`, `graficosVentanas.ts`, `fase4.ts`), con E y V
   fijos, sin vida media ni bandas en las ventanas con el OU no válido, y «β fijo frente a

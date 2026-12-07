@@ -4,7 +4,8 @@
  * escribe su Sharpe de validación y sus operaciones; el color (escala divergente común, rojo
  * negativo y azul positivo) nunca va solo. Las celdas con menos de 10 operaciones llevan trama
  * y el texto «n < 10»; la del mayor Sharpe de validación y la de los umbrales actuales llevan
- * su marca escrita. Es una tabla HTML (no un gráfico): se lee con lector de pantalla y con el
+ * su marca escrita. El texto tiene contraste de al menos 4,5:1 con el fondo efectivo (con la
+ * trama): en blanco, en la tinta o, en los tonos intermedios, sobre una pastilla sólida. Es una tabla HTML (no un gráfico): se lee con lector de pantalla y con el
  * teclado, y cabe a 768 px (como mucho 6 columnas de salida).
  */
 import type { CSSProperties } from 'react';
@@ -14,16 +15,13 @@ import { cx } from '@/lib/cx';
 import { formatEntero, formatNumber } from '@/lib/format';
 import { mismosUmbrales } from '@/store';
 
-import { colorSharpe, descripcionCelda, escalaSharpe, mapasPorStop } from './rejilla';
+import { colorSharpe, descripcionCelda, escalaSharpe, mapasPorStop, TRAMA_CSS } from './rejilla';
 import { AYUDAS_REJILLA, ETIQUETA_INSUFICIENTE, ETIQUETA_MAYOR } from './textos';
 
 const z = (x: number) => formatNumber(x, { decimales: 4, minDecimales: 0 });
 
 /** Trama de las celdas con muestra insuficiente (no depende del color). */
-const TRAMA: CSSProperties = {
-  backgroundImage:
-    'repeating-linear-gradient(135deg, rgba(31, 41, 55, 0.22) 0 2px, transparent 2px 7px)',
-};
+const TRAMA: CSSProperties = { backgroundImage: TRAMA_CSS };
 
 function Celda({
   celda,
@@ -62,10 +60,11 @@ function Celda({
   }
   const sharpe =
     typeof celda.sharpe === 'number' && Number.isFinite(celda.sharpe) ? celda.sharpe : null;
-  const color = sharpe === null ? null : colorSharpe(sharpe, escala);
+  const trama = celda.insufficient_sample === true;
+  const color = sharpe === null ? null : colorSharpe(sharpe, escala, trama);
   const estilo: CSSProperties = {
     ...(color ? { backgroundColor: color.fondo } : {}),
-    ...(celda.insufficient_sample ? TRAMA : {}),
+    ...(trama ? TRAMA : {}),
   };
   return (
     <td className="border border-borde p-0">
@@ -85,20 +84,28 @@ function Celda({
           seleccionada && 'ring-4 ring-inset ring-tinta',
         )}
       >
-        <span aria-hidden="true" className="text-sm font-semibold tabular-nums">
-          {formatNumber(sharpe, 2)}
-        </span>
-        <span aria-hidden="true" className="text-[0.7rem] tabular-nums">
-          n = {formatEntero(celda.n_trades ?? 0)}
-          {celda.insufficient_sample ? ` · ${ETIQUETA_INSUFICIENTE}` : ''}
-        </span>
-        {(mayor || actual) && (
-          <span aria-hidden="true" className="text-[0.7rem] font-semibold">
-            {mayor ? '▲ mayor' : ''}
-            {mayor && actual ? ' · ' : ''}
-            {actual ? '● actual' : ''}
+        <span
+          className={cx(
+            'flex flex-col items-center gap-0.5',
+            color?.pastilla && 'rounded bg-superficie px-1.5 py-0.5 text-tinta shadow-sm',
+          )}
+          data-testid={color?.pastilla ? 'pastilla-celda' : undefined}
+        >
+          <span aria-hidden="true" className="text-sm font-semibold tabular-nums">
+            {formatNumber(sharpe, 2)}
           </span>
-        )}
+          <span aria-hidden="true" className="text-[0.7rem] tabular-nums">
+            n = {formatEntero(celda.n_trades ?? 0)}
+            {trama ? ` · ${ETIQUETA_INSUFICIENTE}` : ''}
+          </span>
+          {(mayor || actual) && (
+            <span aria-hidden="true" className="text-[0.7rem] font-semibold">
+              {mayor ? '▲ mayor' : ''}
+              {mayor && actual ? ' · ' : ''}
+              {actual ? '● actual' : ''}
+            </span>
+          )}
+        </span>
       </button>
     </td>
   );
@@ -131,6 +138,19 @@ function Leyenda({ escala }: { escala: number }) {
             style={TRAMA}
           />
           <span>trama = {ETIQUETA_INSUFICIENTE} (muestra insuficiente)</span>
+        </li>
+        <li className="flex items-center gap-1">
+          <span
+            aria-hidden="true"
+            className="inline-flex h-4 w-7 items-center justify-center rounded-sm border border-borde"
+            style={{ backgroundColor: colorSharpe(0.75 * escala, escala).fondo }}
+          >
+            <span className="h-2.5 w-4 rounded-[2px] bg-superficie" />
+          </span>
+          <span>
+            recuadro blanco = el valor se escribe sobre fondo sólido para leerse; el color de la
+            celda es el de alrededor
+          </span>
         </li>
         <li>▲ mayor = {ETIQUETA_MAYOR}</li>
         <li>● actual = los umbrales de la estrategia</li>

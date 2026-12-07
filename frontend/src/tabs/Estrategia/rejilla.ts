@@ -304,16 +304,59 @@ function contraste(l1: number, l2: number): number {
 
 /** Color de la tinta del laboratorio (`--color-tinta`). */
 const TINTA = '#1f2937';
+/** Fondo de la pastilla (`--color-superficie`). */
+const SUPERFICIE = '#ffffff';
+
+/** Contraste mínimo del texto de una celda (WCAG AA, texto normal). */
+export const CONTRASTE_MINIMO = 4.5;
+
+/** Opacidad de las rayas de la trama (muestra insuficiente): la tinta al 22 %. */
+export const TRAMA_ALFA = 0.22;
+
+/** Trama de las celdas con muestra insuficiente (no depende del color). */
+export const TRAMA_CSS = `repeating-linear-gradient(135deg, rgba(${hexARgb(TINTA).join(', ')}, ${TRAMA_ALFA}) 0 2px, transparent 2px 7px)`;
+
+/** Color que se ve donde cae una raya de la trama sobre el fondo de la celda. */
+export function fondoConTrama(fondo: string): string {
+  const a = hexARgb(fondo);
+  const b = hexARgb(TINTA);
+  return rgbAHex(a.map((v, k) => v * (1 - TRAMA_ALFA) + (b[k] ?? v) * TRAMA_ALFA));
+}
+
+/**
+ * Contraste del texto (blanco o la tinta) con el fondo efectivo de la celda: su color y, con
+ * trama, también las rayas (más oscuras), que el texto pisa. Devuelve el peor de los dos.
+ */
+export function contrasteTexto(fondo: string, textoClaro: boolean, trama: boolean): number {
+  const texto = textoClaro ? 1 : luminancia(TINTA);
+  const fondos = trama ? [fondo, fondoConTrama(fondo)] : [fondo];
+  return Math.min(...fondos.map((f) => contraste(texto, luminancia(f))));
+}
+
+/** Contraste de la tinta sobre la pastilla. */
+export const CONTRASTE_PASTILLA = contraste(luminancia(TINTA), luminancia(SUPERFICIE));
+
+/** Color de una celda del mapa y cómo se escribe su texto. */
+export interface ColorCelda {
+  /** Color de fondo (escala divergente común). */
+  fondo: string;
+  /** Texto en blanco (si no, en la tinta). */
+  textoClaro: boolean;
+  /**
+   * El texto va sobre una pastilla sólida (superficie y tinta): ni el blanco ni la tinta
+   * llegan a 4,5:1 con este fondo (los tonos intermedios de la escala, y más con la trama).
+   */
+  pastilla: boolean;
+}
 
 /**
  * Color de fondo de una celda según su Sharpe, con la escala divergente común (G27) centrada
- * en 0 (rojo negativo, gris neutro, azul positivo), y si el texto debe ir en blanco (el que da
- * más contraste). El color nunca va solo: la celda escribe además su valor.
+ * en 0 (rojo negativo, gris neutro, azul positivo), y cómo escribir su texto con contraste de
+ * al menos 4,5:1 contra el fondo EFECTIVO (con la trama de la muestra insuficiente si la
+ * lleva): en blanco o en la tinta, el que dé más contraste, o sobre una pastilla sólida si
+ * ninguno llega. El color nunca va solo: la celda escribe además su valor.
  */
-export function colorSharpe(
-  sharpe: number,
-  escala: number,
-): { fondo: string; textoClaro: boolean } {
+export function colorSharpe(sharpe: number, escala: number, trama = false): ColorCelda {
   const t = Math.min(1, Math.max(0, (sharpe / (escala || 1) + 1) / 2));
   let i = 1;
   while (i < ESCALA_DIVERGENTE.length - 1 && (ESCALA_DIVERGENTE[i]?.[0] ?? 1) < t) i += 1;
@@ -323,8 +366,66 @@ export function colorSharpe(
   const a = hexARgb(c0);
   const b = hexARgb(c1);
   const fondo = rgbAHex(a.map((v, k) => v + ((b[k] ?? v) - v) * f));
-  const l = luminancia(fondo);
-  return { fondo, textoClaro: contraste(1, l) > contraste(luminancia(TINTA), l) };
+  const claro = contrasteTexto(fondo, true, trama);
+  const oscuro = contrasteTexto(fondo, false, trama);
+  // Margen de 0,05 por el redondeo a 8 bits de la mezcla con la trama (aquí y en el navegador).
+  const pastilla = Math.max(claro, oscuro) < CONTRASTE_MINIMO + 0.05;
+  return { fondo, textoClaro: !pastilla && claro > oscuro, pastilla };
+}
+
+// ------------------------------------------------- cota de la rejilla con β recalibrado
+
+/**
+ * Recalibraciones de β que admite como mucho la rejilla (petición síncrona): la API rechaza
+ * más con CONFIGURACION_ESTRATEGIA_INVALIDA y `details.every_minimo` (decisión H54).
+ */
+export const MAX_RECALIBRACIONES_REJILLA = 1000;
+
+/** Recalibraciones de β en una validación de `n` observaciones, una cada `every`: ⌈n / every⌉. */
+export function recalibracionesRejilla(nValidacion: number, every: number): number {
+  return nValidacion <= 0 || every <= 0 ? 0 : Math.ceil(nValidacion / every);
+}
+
+/** Menor «Recalibrar cada» con el que la validación cabe en la cota (como el servidor). */
+export function everyMinimoRejilla(nValidacion: number): number {
+  return Math.max(1, Math.ceil(nValidacion / MAX_RECALIBRACIONES_REJILLA));
+}
+
+/** Aviso, ANTES de enviar la rejilla, de que su recalibración de β pasa de la cota. */
+export interface AvisoRecalibracionRejilla {
+  recalibraciones: number;
+  everyMinimo: number;
+  /** True si el «every» mínimo cabe en la ventana actual (every ≤ ventana). */
+  cabeEnVentana: boolean;
+  texto: string;
+}
+
+/**
+ * Null si no hay recalibración, si no se conoce la validación o si cabe en la cota. La
+ * validación es la de la división congelada o la del último análisis del par (que se borra si
+ * cambia la división); la cota la aplica siempre el servidor, y su respuesta manda.
+ */
+export function avisoRecalibracionRejilla(
+  recal: { window: number; every: number } | null | undefined,
+  nValidacion: number | null | undefined,
+): AvisoRecalibracionRejilla | null {
+  if (!recal || !nValidacion || nValidacion <= 0) return null;
+  const n = recalibracionesRejilla(nValidacion, recal.every);
+  if (n <= MAX_RECALIBRACIONES_REJILLA) return null;
+  const everyMinimo = everyMinimoRejilla(nValidacion);
+  const cabeEnVentana = everyMinimo <= recal.window;
+  return {
+    recalibraciones: n,
+    everyMinimo,
+    cabeEnVentana,
+    texto: `Con β recalibrado cada ${formatEntero(recal.every)} ${recal.every === 1 ? 'observación' : 'observaciones'}, la rejilla volvería a estimar β unas ${formatEntero(n)} veces en la validación (${formatEntero(nValidacion)} observaciones), y como es un cálculo síncrono admite como mucho ${formatEntero(MAX_RECALIBRACIONES_REJILLA)}: el servidor la rechazará. Recalibra cada ${formatEntero(everyMinimo)} observaciones o más («Recalibrar cada», en «β fijo o recalibrado»)${cabeEnVentana ? '' : ' y alarga la ventana de estimación'}, o calcula la rejilla con β fijo. El backtest del par sí admite esta recalibración.`,
+  };
+}
+
+/** `details.every_minimo` de un 400 CONFIGURACION_ESTRATEGIA_INVALIDA de la rejilla, o null. */
+export function everyMinimoDelError(details: Readonly<Record<string, unknown>>): number | null {
+  const v = details['every_minimo'];
+  return typeof v === 'number' && Number.isInteger(v) && v >= 1 ? v : null;
 }
 
 // ----------------------------------------------------------------------- textos y avisos

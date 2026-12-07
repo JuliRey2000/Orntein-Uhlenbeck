@@ -280,7 +280,9 @@ laboratorio. Tiene 9 pestañas, en el orden en que se recorre un análisis:
 7. **Simulación sintética**: trayectorias de un OU con parámetros elegidos o
    estimados.
 8. **Exportación**: ZIP reproducible, informe HTML autocontenido, `run_config.json` y
-   reproducción (los ZIP del ranking y del avance se descargan desde sus pestañas).
+   reproducción. Los ZIP del ranking y del avance se descargan desde sus pestañas y
+   también desde aquí, donde cada ranking terminado se identifica por su hash, sus pares
+   clasificados y m, y se marca el que se ve en la pestaña 3.
 9. **Aprende**: los conceptos con intuición, fórmula y ejemplo numérico.
 
 ### Arrancar la interfaz sin Docker

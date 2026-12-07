@@ -5,7 +5,7 @@
  */
 import path from 'node:path';
 
-import { expect, type Download, type Page, type Request } from '@playwright/test';
+import { expect, type Download, type Locator, type Page, type Request } from '@playwright/test';
 
 const CAPTURAS = process.env.E2E_CAPTURAS;
 
@@ -39,6 +39,40 @@ export async function sinDesbordar(page: Page, ancho: number): Promise<void> {
 export async function anchoDeVentana(page: Page, ancho: number): Promise<void> {
   await page.setViewportSize({ width: ancho, height: 900 });
   await sinDesbordar(page, ancho);
+}
+
+/**
+ * Tablas dentro de `zona` más anchas que su contenedor desplazable: a la derecha quedan
+ * columnas ocultas hasta desplazar (H59). Devuelve «título: ancho en contenedor» de cada una.
+ */
+export async function tablasQueNoCaben(zona: Locator): Promise<string[]> {
+  return zona
+    .locator('table')
+    .evaluateAll((tablas) =>
+      tablas
+        .filter((t) => t.scrollWidth > (t.parentElement?.clientWidth ?? 0) + 1)
+        .map(
+          (t) =>
+            `${t.querySelector('caption')?.textContent?.trim() ?? 'tabla'}: ${t.scrollWidth} px en ${t.parentElement?.clientWidth ?? 0} px`,
+        ),
+    );
+}
+
+/**
+ * Comprueba que el elemento se ve entero dentro del contenedor desplazable de su tabla (por
+ * ejemplo, la columna de acciones fija a la derecha aunque la tabla se desplace; H59).
+ */
+export async function visibleEnSuTabla(elemento: Locator): Promise<void> {
+  const fuera = await elemento.evaluate((el) => {
+    const contenedor = el.closest('table')?.parentElement;
+    if (!contenedor) return 'sin tabla';
+    const c = contenedor.getBoundingClientRect();
+    const e = el.getBoundingClientRect();
+    return e.left >= c.left - 1 && e.right <= c.right + 1
+      ? null
+      : `${Math.round(e.left)}–${Math.round(e.right)} px fuera de ${Math.round(c.left)}–${Math.round(c.right)} px`;
+  });
+  expect(fuera).toBeNull();
 }
 
 /** Pulsa un botón y devuelve la descarga que provoca. */
