@@ -7,9 +7,9 @@ CONTRATO ``ranking_zip_bytes(result, weights=None, excel_es=False)``:
   clasificadas: puesto, par, estado, s₁…s₆, w₁…w₆, puntaje, p original, p ajustado del universo y
   del par, vida media, β, σ_eq, Sharpe y operaciones de validación, «solo ilustrativo» y estado
   de la prueba), ``descartes.csv`` (par, estado, causas con código y texto, p, fracción de
-  ventanas fallidas, cambio de signo), ``familia_fdr.csv`` (las 2K pruebas de la familia en
-  orden canónico: par, dirección, p original y ajustado, rechazada), ``no_evaluados.csv`` (par,
-  motivo y estudio) y ``ranking_config.json`` (``UniverseRankConfig`` con ``ranking_hash`` y
+  ventanas fallidas, cambio de signo), ``familia_fdr.csv`` (las 2N pruebas de la familia, con N
+  pares, en orden canónico: par, dirección, p original y ajustado, rechazada),
+  ``no_evaluados.csv`` (par, motivo y estudio) y ``ranking_config.json`` (``UniverseRankConfig`` con ``ranking_hash`` y
   ``code_version``; lo reproduce ``replay_universe``, H29).
 - Mismo formato que la exportación de un par (``mrlab.reporting.export``, I4): CSV con «,» y
   punto decimal (o «;», coma decimal y BOM con ``excel_es``), números con ``format(.12g)``,
@@ -56,7 +56,7 @@ from mrlab.analysis.ranking import (
     reweight,
 )
 from mrlab.domain.models import DataOrigin
-from mrlab.reporting.export import DATA_TYPE_COLUMN, SYNTHETIC_PREFIX, ZIP_DATE_TIME, _cell, _csv
+from mrlab.reporting.export import DATA_TYPE_COLUMN, SYNTHETIC_PREFIX, ZIP_DATE_TIME, _csv
 
 README_FILE = "LEEME.txt"
 RANKING_FILE = "ranking.csv"
@@ -106,6 +106,8 @@ RANKING_COLUMNS = [
     "sharpe_validacion",
     "operaciones_validacion",
     "muestra_insuficiente_validacion",
+    "tramos_validos_validacion",
+    "tramos_validacion",
     "validacion_no_simulada",
     "solo_ilustrativo",
     "motivos_ilustrativo",
@@ -269,6 +271,8 @@ def ranking_csv(result: RankingResult, excel_es: bool = False) -> str:
                 v.sharpe if v is not None else None,
                 v.n_trades if v is not None else None,
                 v.insufficient_sample if v is not None else None,
+                v.recalibration_valid if v is not None else None,
+                v.recalibration_segments if v is not None else None,
                 r.validation_error,
                 r.illustrative_only,
                 list(r.illustrative_reasons),
@@ -315,7 +319,7 @@ def discarded_csv(result: RankingResult, excel_es: bool = False) -> str:
 
 
 def family_csv(result: RankingResult, excel_es: bool = False) -> str:
-    """Las 2K pruebas de la familia en orden canónico (el de ``fdr_family``)."""
+    """Las 2N pruebas de la familia (N pares) en orden canónico (el de ``fdr_family``)."""
     origin = _series_origin(result)
     rows = [
         [
@@ -377,9 +381,15 @@ def _n(value: int) -> str:
     return f"{value:,}".replace(",", ".")
 
 
+def _es(x: float) -> str:
+    """Número del LEEME con coma decimal y sin ceros sobrantes (0,05; 0,25): el formato de
+    máquina (punto decimal) queda solo en los CSV."""
+    return format(x, ".12g").replace(".", ",")
+
+
 def _weights_lines(weights: ScoreWeights) -> list[str]:
     w = weights.as_dict()
-    return [f"  - {COMPONENT_LABELS[k]} ({k}): {_cell(w[k], False)}" for k in COMPONENT_KEYS]
+    return [f"  - {COMPONENT_LABELS[k]} ({k}): {_es(w[k])}" for k in COMPONENT_KEYS]
 
 
 def _series_lines(result: RankingResult) -> list[str]:
@@ -475,8 +485,10 @@ def readme_txt(
         "- Cada par entra con sus dos direcciones (A sobre B y B sobre A): m = 2 × pares de la "
         "familia. El estado de cada par usa el p ajustado del universo; el p ajustado del par "
         "aislado (m = 2) es el que daría su análisis por separado.",
-        f"- q de la FDR: {_cell(result.family.q, False)} (informativo); decide el p ajustado "
-        f"≤ {_cell(result.family.alpha_level, False)}.",
+        f"- Nivel de decisión: α = {_es(result.family.alpha_level)}. Un par tiene evidencia de "
+        f"cointegración si su p ajustado del universo es ≤ {_es(result.family.alpha_level)}. "
+        "Comparar el p ajustado con α es aplicar la corrección con nivel q = α: α hace de q de "
+        "la FDR (el campo fdr_q de la configuración no cambia ningún p ajustado).",
         "",
         "ORDEN Y PUNTAJE",
         f"- {RANKING_ORDER_NOTE}",
@@ -513,7 +525,7 @@ def readme_txt(
         f"- {names[DISCARDED_FILE]}: pares descartados en orden canónico: estado, causas (código "
         "y texto), motivos de descarte, p, si está en la familia (y por qué no), fracción de "
         "ventanas fallidas y cambio de signo de β.",
-        f"- {names[FAMILY_FILE]}: las 2K pruebas de la familia en orden canónico (dos por par): "
+        f"- {names[FAMILY_FILE]}: las m = 2N pruebas de la familia (N pares, dos por par) en orden canónico: "
         "dirección, p original, p ajustado y si se rechaza.",
         f"- {names[NOT_EVALUATED_FILE]}: pares no evaluados (prueba reservada por un estudio, "
         "también durante el cálculo, o una serie que no se cargó), con el motivo y el estudio.",

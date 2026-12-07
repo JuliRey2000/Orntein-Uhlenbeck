@@ -28,7 +28,8 @@ CONTRATO:
   datos crudos pueden traer desorden o duplicados que reporta la validación).
 - ``get(snapshot_id)`` → PriceSeries idéntica a la guardada (mismo índice,
   columnas y dtypes float64). Inexistente → DataError(code="SNAPSHOT_NO_ENCONTRADO")
-  explicando que re-descargar puede dar precios distintos.
+  con un consejo según el proveedor del id: Yahoo (re-descargar puede dar precios
+  distintos), sintético (se regenera igual con su semilla) o CSV (releer el archivo).
 - Verificación al LEER (direccionamiento por contenido real): se recalcula el
   id con el mismo cálculo que ``put`` (``make_snapshot_id`` → ``_id_from``) a
   partir de los datos leídos y de la identidad TAL COMO SE GUARDÓ en el JSON del
@@ -184,13 +185,39 @@ def make_snapshot_id(meta: SeriesMeta, df: pd.DataFrame) -> str:
     return _id_from(_identity_of(meta.model_dump(mode="json")), df)
 
 
-def _not_found(snapshot_id: str, root: Path) -> DataError:
-    return DataError(
-        f"No se encontró la instantánea de datos «{snapshot_id}» en la caché local ({root}). "
+#: Qué hacer cuando falta una instantánea, según su proveedor (el prefijo del id): solo Yahoo
+#: reajusta el histórico; una serie SINTÉTICA se regenera igual y una CSV se relee del archivo.
+_NOT_FOUND_ADVICE = {
+    "yahoo": (
         "Para reproducir exactamente un análisis hacen falta los mismos precios: volver a "
         "descargarlos podría dar valores distintos, porque Yahoo reajusta todo el histórico con "
         "cada dividendo o split. Si aceptas usar datos nuevos, vuelve a cargar la serie desde el "
-        "proveedor (el resultado podrá diferir del original).",
+        "proveedor (el resultado podrá diferir del original)."
+    ),
+    "synthetic": (
+        "Es una serie SINTÉTICA: no se descarga, el laboratorio la genera con su semilla. Vuelve "
+        "a cargarla desde el proveedor sintético con el mismo rango: con la misma semilla y los "
+        "mismos parámetros se generan los mismos precios."
+    ),
+    "csv": (
+        "Es una serie de un archivo CSV: vuelve a cargar el mismo archivo. Si su contenido cambió, "
+        "el resultado podrá diferir del original."
+    ),
+}
+_NOT_FOUND_DEFAULT_ADVICE = (
+    "Para reproducir exactamente un análisis hacen falta los mismos precios: volver a "
+    "descargarlos podría dar valores distintos si el proveedor reajustó el histórico (dividendos "
+    "o splits). Si aceptas usar datos nuevos, vuelve a cargar la serie desde el proveedor (el "
+    "resultado podrá diferir del original)."
+)
+
+
+def _not_found(snapshot_id: str, root: Path) -> DataError:
+    provider = snapshot_id.split("_", 1)[0]
+    advice = _NOT_FOUND_ADVICE.get(provider, _NOT_FOUND_DEFAULT_ADVICE)
+    return DataError(
+        f"No se encontró la instantánea de datos «{snapshot_id}» en la caché local ({root}). "
+        + advice,
         code="SNAPSHOT_NO_ENCONTRADO",
         details={"snapshot_id": snapshot_id, "cache": str(root)},
     )

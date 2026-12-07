@@ -171,7 +171,7 @@ export function PruebasMultiples({
           <p className="text-sm text-tinta-suave">
             Solo cuenta la fila elegida: la evidencia se decide con su p ajustado. En el ranking del
             universo (sección «Ranking del universo») la familia son todos los pares × 2 direcciones
-            (m = 2K), y la corrección suele ser mucho más exigente.
+            (m = 2N, con N pares), y la corrección suele ser mucho más exigente.
           </p>
         </>
       )}

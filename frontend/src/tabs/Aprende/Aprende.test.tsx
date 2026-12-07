@@ -81,6 +81,12 @@ describe('Aprende', () => {
     expect(within(calc).getByRole('status')).toHaveTextContent('m = 1');
   });
 
+  it('A10: el nivel de la calculadora BH se presenta como el α de la pestaña 3', () => {
+    render(<Aprende />);
+    const calc = screen.getByTestId('calculadora-bh');
+    expect(within(calc).getByRole('textbox', { name: /Nivel q \(= α\)/ })).toBeInTheDocument();
+  });
+
   it('calculadora OU: vida media y aviso fuera del rango operable', async () => {
     const usuario = userEvent.setup();
     render(<Aprende />);
@@ -165,6 +171,11 @@ describe('Aprende', () => {
     expect(ranking).toHaveTextContent('0,7212');
     expect(ranking).toHaveTextContent('c(132) = 5,4638');
     expect(ranking).toHaveTextContent('BH por sí solo no lo garantiza en un universo');
+    // A8: referencias que el alumno puede resolver (el tema de Aprende y MATEMATICAS), no
+    // «sección 6», que en la interfaz parece la pestaña 6.
+    expect(ranking).not.toHaveTextContent(/\(sección \d\)/);
+    expect(ranking).toHaveTextContent('MATEMATICAS §6');
+    expect(ranking).toHaveTextContent('MATEMATICAS §3');
     expect(ranking).toHaveTextContent('5 pares ✅: 5 cointegrados por construcción y 0 falsos');
     expect(within(ranking).getAllByText('SINTÉTICO').length).toBeGreaterThan(0);
     // Puntaje R1 y costes de ida y vuelta (0,91 y 0,47).
@@ -230,7 +241,18 @@ describe('Aprende', () => {
       'no es un único proceso OU de parámetros constantes',
     );
     expect(within(beta).getByTestId('aprende-beta-potencia')).toHaveTextContent(
-      'un tramo válido no prueba que la relación siga viva',
+      'un tramo de recalibración válido no prueba que la relación siga viva',
+    );
+    // «Tramo» calificado (revisión de la fase 4, ronda 2): el título habla de la ventana de
+    // cada recalibración, no de «un tramo de 252 observaciones» (el tramo dura 21 sesiones).
+    expect(
+      within(beta).getByText('Potencia de la ventana de 252 observaciones de cada recalibración'),
+    ).toBeInTheDocument();
+    expect(beta).not.toHaveTextContent('Potencia de un tramo de 252 observaciones');
+    const avance = screen.getByTestId('aprende-avance');
+    expect(avance).not.toHaveTextContent('la potencia de un tramo de la recalibración');
+    expect(avance).toHaveTextContent(
+      'el de la ventana de 252 observaciones de cada recalibración de β',
     );
     const tabla = within(beta).getByRole('table', {
       name: 'Fracción de tramos válidos según la regla',

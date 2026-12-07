@@ -30,14 +30,14 @@ export const MINIMO_AVANCE = OBS_ESTIMACION + OBS_EVALUACION;
 
 /** Número de ventanas y observaciones sin usar de un avance con n observaciones (B.1). */
 export interface CuentaVentanas {
-  /** K = ⌊(n − E)/V⌋. */
+  /** n_ventanas = ⌊(n − E)/V⌋. */
   ventanas: number;
   /** r = (n − E) mod V: las observaciones más antiguas, que no se usan. */
   sinUsar: number;
 }
 
 /**
- * Ventanas ancladas al final: K = ⌊(n − E)/V⌋ y r = (n − E) mod V. Devuelve null si
+ * Ventanas ancladas al final: n_ventanas = ⌊(n − E)/V⌋ y r = (n − E) mod V. Devuelve null si
  * n < E + V (el servidor terminaría el trabajo con VENTANAS_INSUFICIENTES).
  */
 export function contarVentanas(
@@ -63,14 +63,26 @@ export const NOTA_SELECCION_AVANCE =
   'Si elegiste este par (o sus umbrales) mirando estos mismos datos, el avance no lo corrige: evalúa la re-estimación de α, β y el OU con reglas fijas, no el proceso completo de selección.';
 
 /**
- * Texto obligatorio de potencia (B.5), el mismo que `POWER_NOTE` del backend, con las
- * observaciones de la formación completa del par (si se conocen por el último análisis).
+ * Texto obligatorio de potencia (B.5), el mismo que `power_note` del backend, con las
+ * observaciones de la formación completa del par (si se conocen por el último análisis). Solo
+ * dice «menos potencia» si la formación tiene más observaciones que la ventana (H68).
  */
 export function textoPotenciaAvance(nFormacion: number | null | undefined): string {
-  const frente =
-    typeof nFormacion === 'number' && Number.isFinite(nFormacion)
-      ? `${formatEntero(nFormacion)} de la formación completa`
-      : 'las de la formación completa';
+  const conocida = typeof nFormacion === 'number' && Number.isFinite(nFormacion);
+  if (conocida && nFormacion <= OBS_ESTIMACION) {
+    const e = formatEntero(OBS_ESTIMACION);
+    const comparacion = nFormacion === OBS_ESTIMACION ? 'tantas como' : 'más que';
+    return (
+      `Cada ventana estima con ${e} observaciones, ${comparacion} las ` +
+      `${formatEntero(nFormacion)} de la formación completa: frente a ella no pierde potencia. ` +
+      `Aun así, con ${e} observaciones la prueba de Engle–Granger (y la regla de validez del OU, ` +
+      '0 < b < 1 y la ADF rechaza, que usa esa misma prueba) puede no detectar una relación ' +
+      'real: una ventana «sin operar» no prueba que la relación se haya roto.'
+    );
+  }
+  const frente = conocida
+    ? `${formatEntero(nFormacion)} de la formación completa`
+    : 'las de la formación completa';
   return (
     `Cada ventana estima con ${formatEntero(OBS_ESTIMACION)} observaciones, frente a ${frente}: ` +
     'la prueba de Engle–Granger (y la regla de validez del OU, 0 < b < 1 y la ADF rechaza, que ' +
@@ -100,7 +112,7 @@ export const AYUDAS_AVANCE = {
     'Repite la decisión del par varias veces a lo largo del tiempo: estima con una ventana de 504 observaciones, simula los 126 días siguientes con esos parámetros fijos y avanza 126 días. Solo dentro de formación y validación.',
   intuicion:
     'El backtest normal estima una sola vez, con la formación, y simula la validación con esos parámetros. El avance por ventanas (walk-forward) repite ese proceso: en cada ventana vuelve a elegir la dirección y a estimar α, β y el OU con las 504 observaciones anteriores (unos dos años de bolsa) y simula el medio año siguiente sin re-estimar nada. Así se ve qué habría dado la regla «re-estimar cada seis meses» en distintos periodos, y cuánto cambian los parámetros de una ventana a otra.',
-  formulaVentanas: String.raw`K = \left\lfloor \frac{n - E}{V} \right\rfloor,\qquad r = (n - E) \bmod V,\qquad E = 504,\ V = 126`,
+  formulaVentanas: String.raw`n_{\text{ventanas}} = \left\lfloor \frac{n - E}{V} \right\rfloor,\qquad r = (n - E) \bmod V,\qquad E = 504,\ V = 126`,
   etiquetaFormulaVentanas:
     'El número de ventanas K es la parte entera de n menos E, dividido entre V; las r observaciones que sobran, las más antiguas, no se usan',
   formulaVentanaK: String.raw`\text{estimación}_k = [\,r + (k-1)V,\ r + (k-1)V + E\,),\qquad \text{evaluación}_k = [\,r + (k-1)V + E,\ r + kV + E\,)`,
@@ -176,18 +188,19 @@ export function textoNoEsUnUnicoOU(every: number): string {
 }
 
 /**
- * Texto obligatorio de potencia de un tramo (C.5), el mismo que `RECALIBRATION_POWER_NOTE`
+ * Texto obligatorio de potencia de la ventana de cada recalibración (C.5), el mismo que `RECALIBRATION_POWER_NOTE`
  * del backend, con la ventana de recalibración.
  */
 export function textoPotenciaTramos(window: number): string {
   return (
-    `Potencia. Cada tramo se estima con ${formatEntero(window)} observaciones. Con tan pocas, ` +
-    'la prueba ADF tiene poca potencia: con un OU verdadero de vida media de 14 días, rechaza la ' +
-    'raíz unitaria solo en un tercio de las ventanas de 252. Por eso un tramo solo exige ' +
-    '0 < b̂ < 1 y el ADF del tramo se muestra sin decidir. La otra cara: un tramo válido no prueba ' +
-    'que la relación siga viva. Con una relación rota, casi todos los tramos siguen teniendo ' +
-    '0 < b̂ < 1. La evidencia de cointegración del par es la de la formación; la recalibración no ' +
-    'la renueva.'
+    `Potencia. Cada β de la recalibración se estima con las ${formatEntero(window)} observaciones ` +
+    'anteriores a su tramo de recalibración. Con tan pocas, la prueba ADF tiene poca potencia: con ' +
+    'un OU verdadero de vida media de 14 días, rechaza la raíz unitaria solo en un tercio de las ' +
+    'ventanas de 252. Por eso un tramo de recalibración solo exige 0 < b̂ < 1 y el ADF de su ' +
+    'ventana se muestra sin decidir. La otra cara: un tramo de recalibración válido no prueba que ' +
+    'la relación siga viva. Con una relación rota, casi todos los tramos de recalibración siguen ' +
+    'teniendo 0 < b̂ < 1. La evidencia de cointegración del par es la de la formación; la ' +
+    'recalibración no la renueva.'
   );
 }
 

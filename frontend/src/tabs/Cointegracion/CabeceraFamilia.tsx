@@ -1,6 +1,6 @@
 /**
  * Cabecera del resultado del ranking (diseño A.4 y F.3): la familia de pruebas múltiples del
- * universo (método, m = 2K, rechazos y pares fuera de la familia), la división común, las notas
+ * universo (método, m = 2N con N pares, rechazos y pares fuera de la familia), la división común, las notas
  * del servidor y el aviso permanente de que el orden nunca usa el PnL ni la prueba.
  */
 import type { RankingResult } from '@/api';

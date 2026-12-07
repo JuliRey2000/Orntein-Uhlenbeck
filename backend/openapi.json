@@ -1839,7 +1839,7 @@
           "ranking"
         ],
         "summary": "Ranking de un universo (en segundo plano)",
-        "description": "Crea un trabajo de tipo «ranking» que analiza todos los pares del universo (de 2 a 30 series) con la misma configuración, corrige los p-values con la familia de TODOS los pares y direcciones (m = 2 × pares en la familia) y ordena los pares con evidencia por un puntaje compuesto con pesos visibles: evidencia estadística y calidad del modelo, nunca PnL retrospectivo. Usa solo formación y validación: las series se cortan en el fin de la validación común y el periodo de prueba solo se ejecuta en un estudio. Consulta el progreso (par por par) y el resultado (RankingResult) en GET /api/jobs/{job_id}; cancélalo con DELETE /api/jobs/{job_id}. Se calcula un ranking a la vez. Errores del trabajo (estado «error»; su código está en GET /api/jobs/{job_id} → error.code): UNIVERSO_INSUFICIENTE (se cargaron menos de 2 series; los errores de carga van en details), UNIVERSO_SIN_HISTORIAL_COMUN (las fechas comunes de todas las series y sus ejecutables no llegan al mínimo de formación; nombra la serie que empieza más tarde y la que tiene menos fechas), CONFIGURACION_ANALISIS_INVALIDA (la validación común queda vacía) y ERROR_INTERNO (error inesperado del servidor, sin trazas). Un par que no se puede calcular no detiene el trabajo: queda en «discarded» con su causa (CALCULO_NO_POSIBLE). Una serie que no se carga va a «series_not_loaded».",
+        "description": "Crea un trabajo de tipo «ranking» que analiza todos los pares del universo (de 2 a 30 series) con la misma configuración, corrige los p-values con la familia de TODOS los pares y direcciones (m = 2 × pares en la familia) y ordena los pares con evidencia por un puntaje compuesto con pesos visibles: evidencia estadística y calidad del modelo, nunca PnL retrospectivo. Usa solo formación y validación: las series se cortan en el fin de la validación común y el periodo de prueba solo se ejecuta en un estudio. Consulta el progreso (par por par) y el resultado (RankingResult) en GET /api/jobs/{job_id}; cancélalo con DELETE /api/jobs/{job_id}. Se calcula un ranking a la vez. Errores del trabajo (estado «error»; su código está en GET /api/jobs/{job_id} → error.code): UNIVERSO_INSUFICIENTE (se cargaron menos de 2 series; los errores de carga van en details), UNIVERSO_SIN_HISTORIAL_COMUN (las fechas comunes de todas las series y sus ejecutables no llegan al mínimo de formación; nombra la serie cuya retirada alarga la historia común (details.serie_que_acorta) o, si todas tienen las mismas fechas, la formación mínima que bastaría (details.formacion_minima)), CONFIGURACION_ANALISIS_INVALIDA (la validación común queda vacía) y ERROR_INTERNO (error inesperado del servidor, sin trazas). Un par que no se puede calcular no detiene el trabajo: queda en «discarded» con su causa (CALCULO_NO_POSIBLE). Una serie que no se carga va a «series_not_loaded».",
         "operationId": "rank_api_universe_rank_post",
         "requestBody": {
           "content": {
@@ -1921,7 +1921,7 @@
           "ranking"
         ],
         "summary": "Reproducir un ranking desde ranking_config.json",
-        "description": "Reproduce un ranking a partir del ranking_config.json de su ZIP, enviado tal cual como cuerpo JSON. Antes de crear el trabajo comprueba, en este orden, la versión del esquema, el hash (ranking_hash) y que todas las series tengan su instantánea fijada. El trabajo usa las mismas instantáneas y la división común CONGELADA del archivo (cut_dates), sin recalcularla; code_version y series_meta son informativos. Con la misma caché y la misma versión del código, el ZIP del ranking reproducido es idéntico byte a byte. Se calcula un ranking a la vez. Errores del trabajo (estado «error»; su código está en GET /api/jobs/{job_id} → error.code): SNAPSHOT_NO_ENCONTRADO (alguna instantánea fijada no está en la caché (o la serie no se carga por otro motivo, con el código de ese fallo): la reproducción se detiene y nombra las series que faltan, en lugar de clasificar un universo menor con otra familia y otro hash (decisión H53)), DIVISION_INCOHERENTE (las fechas de corte congeladas no coinciden con las series fijadas; con instantáneas fijadas solo ocurre con archivos manipulados), UNIVERSO_INSUFICIENTE (se cargaron menos de 2 series; los errores de carga van en details), UNIVERSO_SIN_HISTORIAL_COMUN (las fechas comunes de todas las series y sus ejecutables no llegan al mínimo de formación; nombra la serie que empieza más tarde y la que tiene menos fechas) y ERROR_INTERNO (error inesperado del servidor, sin trazas).",
+        "description": "Reproduce un ranking a partir del ranking_config.json de su ZIP, enviado tal cual como cuerpo JSON. Antes de crear el trabajo comprueba, en este orden, la versión del esquema, el hash (ranking_hash) y que todas las series tengan su instantánea fijada. El trabajo usa las mismas instantáneas y la división común CONGELADA del archivo (cut_dates), sin recalcularla; code_version y series_meta son informativos. Con la misma caché y la misma versión del código, el ZIP del ranking reproducido es idéntico byte a byte. Se calcula un ranking a la vez. Errores del trabajo (estado «error»; su código está en GET /api/jobs/{job_id} → error.code): SNAPSHOT_NO_ENCONTRADO (alguna instantánea fijada no está en la caché (o la serie no se carga por otro motivo, con el código de ese fallo): la reproducción se detiene y nombra las series que faltan, en lugar de clasificar un universo menor con otra familia y otro hash (decisión H53)), DIVISION_INCOHERENTE (las fechas de corte congeladas no coinciden con las series fijadas; con instantáneas fijadas solo ocurre con archivos manipulados), UNIVERSO_INSUFICIENTE (se cargaron menos de 2 series; los errores de carga van en details), UNIVERSO_SIN_HISTORIAL_COMUN (las fechas comunes de todas las series y sus ejecutables no llegan al mínimo de formación; nombra la serie cuya retirada alarga la historia común (details.serie_que_acorta) o, si todas tienen las mismas fechas, la formación mínima que bastaría (details.formacion_minima)) y ERROR_INTERNO (error inesperado del servidor, sin trazas).",
         "operationId": "replay_api_universe_rank_replay_post",
         "requestBody": {
           "content": {
@@ -6924,7 +6924,7 @@
           "q": {
             "type": "number",
             "title": "Q",
-            "description": "q de la FDR (informativo: no decide, A8)"
+            "description": "fdr_q de la configuración: no cambia ningún p ajustado ni decide nada (A8). Decide alpha_level, que hace de q: p ajustado ≤ α equivale a la corrección con q = α"
           },
           "alpha_level": {
             "type": "number",
@@ -7067,7 +7067,7 @@
           "p_adjusted": {
             "type": "number",
             "title": "P Adjusted",
-            "description": "p-value ajustado con toda la familia (m = 2K)"
+            "description": "p-value ajustado con toda la familia (m = 2N, N pares)"
           },
           "rejected": {
             "type": "boolean",
@@ -7088,7 +7088,7 @@
           "rejected"
         ],
         "title": "FamilyTest",
-        "description": "Una de las 2K pruebas de la familia, en orden canónico."
+        "description": "Una de las 2N pruebas de la familia (N pares), en orden canónico."
       },
       "FdrFamily": {
         "properties": {
@@ -16341,6 +16341,30 @@
             "type": "boolean",
             "title": "Insufficient Sample",
             "description": "True si hay menos de 10 operaciones"
+          },
+          "recalibration_valid": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recalibration Valid",
+            "description": "Con β recalibrado: tramos de la recalibración válidos en la validación (H67); null con β fijo"
+          },
+          "recalibration_segments": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recalibration Segments",
+            "description": "Con β recalibrado: tramos de la recalibración en la validación; null con β fijo"
           }
         },
         "type": "object",
@@ -16431,7 +16455,7 @@
         "properties": {
           "config": {
             "$ref": "#/components/schemas/RunConfigIn",
-            "description": "Configuración base del par: la misma que en POST /api/backtest. Las ventanas recorren solo formación y validación de su división (o todos los datos si la fracción de prueba es 0); include_test debe ser false, la recalibración de β debe ser null y analysis.min_train_obs y analysis.stability_window no pueden superar 504."
+            "description": "Configuración base del par: la misma que en POST /api/backtest. Las ventanas recorren solo formación y validación de su división (o todos los datos si la fracción de prueba es 0); include_test debe ser false, la recalibración de β debe ser null y analysis.min_train_obs y analysis.stability_window no pueden superar 504. El avance_config.json exportado se puede enviar tal cual: su clave informativa avance_por_ventanas se admite solo con 504, 126 y 126, y no se lee."
           },
           "excel_es": {
             "type": "boolean",
@@ -16538,7 +16562,7 @@
         "properties": {
           "config": {
             "$ref": "#/components/schemas/RunConfigIn",
-            "description": "Configuración base del par: la misma que en POST /api/backtest. Las ventanas recorren solo formación y validación de su división (o todos los datos si la fracción de prueba es 0); include_test debe ser false, la recalibración de β debe ser null y analysis.min_train_obs y analysis.stability_window no pueden superar 504."
+            "description": "Configuración base del par: la misma que en POST /api/backtest. Las ventanas recorren solo formación y validación de su división (o todos los datos si la fracción de prueba es 0); include_test debe ser false, la recalibración de β debe ser null y analysis.min_train_obs y analysis.stability_window no pueden superar 504. El avance_config.json exportado se puede enviar tal cual: su clave informativa avance_por_ventanas se admite solo con 504, 126 y 126, y no se lee."
           }
         },
         "additionalProperties": false,

@@ -150,7 +150,7 @@ export const AYUDAS_RANKING = {
   mComoMaximo:
     'm se fija después del cálculo: los pares bloqueados antes de Engle–Granger y los colineales no entran en la familia. Fórmula: m ≤ 2 × P, con P = N·(N − 1)/2 pares de N series. Ejemplo: 14 series → 91 pares → m ≤ 182.',
   familia:
-    'Intuición: el p ajustado depende de cuántas hipótesis se probaron y de cuántas otras señales fuertes hay; con un par se corrigen 2 pruebas, en el ranking 2K (K pares en la familia). Fórmula (BH): p̃₍ᵢ₎ = min_{j ≥ i} min(1, m·p₍ⱼ₎/j). Ejemplo: con p = (0,001; 0,02) solo (m = 2) los ajustados son (0,002; 0,02) → ✅; el mismo par junto a otras 130 pruebas sin ninguna señal (p = 1, m = 132) da p̃₍₁₎ = 132·0,001/1 = 0,132 → ⚠️.',
+    'Intuición: el p ajustado depende de cuántas hipótesis se probaron y de cuántas otras señales fuertes hay; con un par se corrigen 2 pruebas, en el ranking 2N (N pares en la familia). Fórmula (BH): p̃₍ᵢ₎ = min_{j ≥ i} min(1, m·p₍ⱼ₎/j). Ejemplo: con p = (0,001; 0,02) solo (m = 2) los ajustados son (0,002; 0,02) → ✅; el mismo par junto a otras 130 pruebas sin ninguna señal (p = 1, m = 132) da p̃₍₁₎ = 132·0,001/1 = 0,132 → ⚠️.',
   pAislado:
     'p ajustado del par aislado (m = 2): el que daría esta pestaña analizando solo el par, con su familia propia de dos direcciones. Ejemplo: p = (0,001; 0,02) da 0,002 solo, pero 0,132 entre otras 130 pruebas sin señal (m = 132). Con muchas otras señales fuertes en el universo puede salir incluso algo menor que el aislado: depende de toda la familia.',
   pOriginal:
@@ -167,7 +167,7 @@ export const AYUDAS_RANKING = {
   fueraDeFamilia:
     'Un par sin Engle–Granger en las dos direcciones (⛔ antes de la prueba, colineal o sin p calculable) no entra en la familia: no tiene p del universo y su estado es el de su familia propia (m = 2).',
   columnaPrueba:
-    'Solo dice si la prueba de este par se usó en un estudio (sin estudio, pendiente, ejecutada o contaminada), nunca su resultado: no se ordena ni entra en el puntaje. Elegir pares mirando la prueba es optimizar sobre la prueba (§17).',
+    'Solo dice si la prueba de este par se usó en un estudio (sin estudio, pendiente, ejecutada o contaminada), nunca su resultado: no se ordena ni entra en el puntaje. Elegir pares mirando la prueba es optimizar sobre la prueba: la prueba deja de ser una medida honesta de lo que pasaría con datos nuevos.',
   validacion:
     'Sharpe anualizado y número de operaciones de la simulación en VALIDACIÓN, con los mismos umbrales y costes para todos los pares. Entra en el puntaje (s₆), así que la validación de un par elegido con el ranking es optimista. Con menos de 10 operaciones, la muestra es insuficiente.',
   vidaMedia:
@@ -195,3 +195,35 @@ export const ESTADOS_PRUEBA: Record<TestColumn['state'], string> = {
 /** Aviso permanente sobre el orden del ranking (F.3). */
 export const AVISO_ORDEN_RANKING =
   'Ordenado por evidencia estadística y calidad del modelo con pesos visibles, nunca por PnL retrospectivo. El periodo de prueba no interviene.';
+
+/**
+ * Nombres en español de las entradas de cada componente del puntaje (`components[*].inputs`;
+ * las claves de la API son identificadores estables y algunas están en inglés).
+ */
+export const ETIQUETAS_ENTRADAS_PUNTAJE: Readonly<Record<string, string>> = {
+  p_ajustado: 'p ajustado',
+  referencia: 'referencia',
+  m: 'm',
+  frac_fail: 'ventanas fallidas',
+  beta_sign_change: 'β cambia de signo',
+  vida_media: 'vida media',
+  unidad: 'unidad',
+  ljung_box_p: 'p de Ljung–Box',
+  cv_lambda: 'CV de λ',
+  coste_ida_vuelta: 'coste de ida y vuelta',
+  beta: 'β',
+  tipo_spread: 'tipo de spread',
+  comision_pb: 'comisión (pb)',
+  slippage_y_pb: 'slippage de y (pb)',
+  slippage_x_pb: 'slippage de x (pb)',
+  precio_y: 'precio de y',
+  precio_x: 'precio de x',
+  z_entrada: 'z de entrada',
+  z_salida: 'z de salida',
+  sigma_eq: 'σ_eq',
+  sharpe: 'Sharpe',
+  operaciones: 'operaciones',
+  minimo_operaciones: 'mínimo de operaciones',
+  tramos_validos: 'tramos de β válidos',
+  tramos: 'tramos de β',
+};

@@ -149,7 +149,7 @@ export function AvanceVentanas() {
         >
           <p>
             Medida con réplicas simuladas (semilla 20261206, 300 réplicas, datos SIMULADOS): el
-            mismo cálculo que la potencia de un tramo de la recalibración de β.
+            mismo cálculo que el de la ventana de 252 observaciones de cada recalibración de β.
           </p>
         </Ecuaciones>
         <Ejemplo titulo="OU verdadero con vida media de 13,9 días">

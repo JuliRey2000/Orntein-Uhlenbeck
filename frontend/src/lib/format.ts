@@ -80,6 +80,14 @@ export function formatEntero(x: number | null | undefined): string {
 }
 
 /**
+ * Recuento con la palabra que concuerda: formatConteo(1, 'par', 'pares') → "1 par";
+ * formatConteo(1500, 'observación', 'observaciones') → "1.500 observaciones".
+ */
+export function formatConteo(n: number, singular: string, plural: string): string {
+  return `${formatEntero(n)} ${n === 1 ? singular : plural}`;
+}
+
+/**
  * Valor con unas `cifras` cifras significativas, sin ceros finales: 1,0035 · 0,09741 ·
  * 0,00005233 · 12.345,6789. Para coeficientes y parámetros de escalas muy distintas
  * (λ, μ, σ, β, p-values…). Con |x| ≥ 1 se muestran `cifras` decimales como máximo.

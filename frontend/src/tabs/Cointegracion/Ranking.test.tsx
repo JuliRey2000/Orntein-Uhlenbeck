@@ -21,6 +21,8 @@ import { labStore, rankingVistoStore } from '@/store';
 import fixture from './fixtures/ranking.json';
 import Cointegracion from './index';
 import { Ranking } from './Ranking';
+import { textoEntrada } from './entradasPuntaje';
+import { AYUDAS_RANKING, ETIQUETAS_ENTRADAS_PUNTAJE } from './textos';
 
 const plotly = vi.hoisted(() => ({
   react: vi.fn((div: HTMLElement) => {
@@ -182,6 +184,91 @@ beforeEach(() => {
   });
 });
 
+describe('ayudas del ranking (A8)', () => {
+  it('ninguna ayuda remite a una sección «§» que el alumno no tiene', () => {
+    for (const texto of Object.values(AYUDAS_RANKING)) {
+      expect(texto).not.toMatch(/\(§\d+\)/);
+    }
+    expect(AYUDAS_RANKING.columnaPrueba).toContain('deja de ser una medida honesta');
+  });
+});
+
+describe('desglose del puntaje (B7, A9)', () => {
+  it('cada entrada de la API tiene nombre en español', () => {
+    const claves = new Set<string>(['tramos_validos', 'tramos']);
+    for (const fila of RESULTADO.rows)
+      for (const c of Object.values(fila.components))
+        for (const k of Object.keys(c.inputs)) claves.add(k);
+    expect([...claves].filter((k) => !(k in ETIQUETAS_ENTRADAS_PUNTAJE))).toEqual([]);
+    expect(textoEntrada('frac_fail', 0.2727272727)).toBe('ventanas fallidas = 27,3 %');
+    expect(textoEntrada('beta_sign_change', false)).toBe('β cambia de signo = no');
+    expect(textoEntrada('p_ajustado', 8.4e-8)).toBe('p ajustado = < 0,001');
+    expect(textoEntrada('ljung_box_p', 0.716509)).toBe('p de Ljung–Box = 0,7165');
+    expect(textoEntrada('cv_lambda', 0.149988)).toBe('CV de λ = 0,149988');
+  });
+
+  it('el detalle no muestra claves internas ni «p ajustado = 0»', async () => {
+    const usuario = userEvent.setup();
+    render(<Ranking />);
+    await calcularRanking(usuario);
+    await usuario.click(screen.getByRole('button', { name: 'Detalle: SINT-UNI-02 / SINT-UNI-06' }));
+    const desglose = screen.getByTestId(`detalle-${RESULTADO.rows[0]!.pair_key}`);
+    expect(desglose).toHaveTextContent('ventanas fallidas = ');
+    expect(desglose).toHaveTextContent('p de Ljung–Box = ');
+    expect(desglose).not.toHaveTextContent(/frac fail|beta sign change|ljung box p|cv lambda/);
+    expect(desglose).not.toHaveTextContent(/p ajustado = 0(?![,\d])/);
+  });
+});
+
+describe('tabla vacía (B5)', () => {
+  function sinPuestos(codigos: string[][]): RankingResult {
+    const base = structuredClone(RESULTADO);
+    const plantilla = structuredClone(base.discarded[0]!);
+    return {
+      ...base,
+      rows: [],
+      discarded: codigos.map((codes, i) => ({
+        ...structuredClone(plantilla),
+        pair_key: `p${i}`,
+        status: 'evidencia',
+        ou_valid: true,
+        discard_reasons: codes.map((code) => ({ code, status: null, message: code })),
+      })),
+    };
+  }
+
+  it('descartes solo por falta de proxy: lo dice y no niega que sean ✅ con OU válido', async () => {
+    const usuario = userEvent.setup();
+    render(<Ranking />);
+    await calcularRanking(usuario, sinPuestos([['PROXY_REQUERIDO'], ['PROXY_REQUERIDO']]));
+    const texto = screen.getByTestId('ranking-sin-clasificados');
+    expect(texto).toHaveTextContent(
+      'todos los descartes son solo por falta de un instrumento ejecutable (proxy)',
+    );
+    expect(texto).toHaveTextContent('«Operar con»');
+    expect(texto).not.toHaveTextContent('Ningún par del universo es ✅');
+  });
+
+  it('B8: con un solo par evaluado, «de 1 evaluado»', async () => {
+    const usuario = userEvent.setup();
+    render(<Ranking />);
+    await calcularRanking(usuario, { ...sinPuestos([['OU_NO_VALIDO']]), n_pairs: 1 });
+    expect(screen.getByTestId('resultado-ranking')).toHaveTextContent(
+      '3. Resultado: 0 pares clasificados (✅) de 1 evaluado',
+    );
+    expect(screen.getByTestId('resultado-ranking')).not.toHaveTextContent('1 evaluados');
+  });
+
+  it('con otras causas, un texto neutro con las tres condiciones', async () => {
+    const usuario = userEvent.setup();
+    render(<Ranking />);
+    await calcularRanking(usuario, sinPuestos([['PROXY_REQUERIDO'], ['OU_NO_VALIDO']]));
+    expect(screen.getByTestId('ranking-sin-clasificados')).toHaveTextContent(
+      'Ningún par cumple las condiciones para clasificarse (✅, OU válido y simulación posible): no hay puestos.',
+    );
+  });
+});
+
 describe('Ranking del universo', () => {
   it('no pide nada a la API al montarse y cuenta «m como máximo» en vivo', async () => {
     const usuario = userEvent.setup();
@@ -318,6 +405,40 @@ describe('Ranking del universo', () => {
     expect(screen.queryByText('No se pudo calcular el ranking')).not.toBeInTheDocument();
   });
 
+  describe('historial común corto: solo ofrece quitar la serie que de verdad lo acorta (H66)', () => {
+    async function conError(details: Record<string, unknown>) {
+      const usuario = userEvent.setup();
+      vi.spyOn(api, 'rankingUniverso').mockResolvedValue(ACEPTADO);
+      vi.spyOn(api, 'trabajo').mockResolvedValue({
+        ...trabajo({ status: 'error', progress: 0.05 }),
+        error: { code: 'UNIVERSO_SIN_HISTORIAL_COMUN', message: 'Sin historial común.', details },
+      });
+      render(<Ranking />);
+      await anadirUniversoSintetico(usuario);
+      await usuario.click(screen.getByTestId('calcular-ranking'));
+      expect(await screen.findByText('Sin historial común.')).toBeInTheDocument();
+    }
+
+    it('todas las series con las mismas fechas: ningún botón «Quitar»', async () => {
+      // Antes se ofrecía «Quitar <serie_mas_tardia>», que no arreglaba nada.
+      await conError({
+        serie_mas_tardia: 'SINT-UNI-02',
+        serie_mas_corta: 'SINT-UNI-02',
+        serie_que_acorta: null,
+        todas_las_mismas_fechas: true,
+        formacion_minima: 0.334,
+      });
+      expect(screen.queryByTestId('quitar-serie-tardia')).not.toBeInTheDocument();
+    });
+
+    it('una serie que acorta la historia: ofrece quitar esa', async () => {
+      await conError({ serie_mas_tardia: 'SINT-UNI-01', serie_que_acorta: 'SINT-UNI-02' });
+      expect(screen.getByTestId('quitar-serie-tardia')).toHaveTextContent(
+        'Quitar SINT-UNI-02 del universo',
+      );
+    });
+  });
+
   it('otro error al lanzar sigue siendo un error (sin seguir ningún trabajo)', async () => {
     const usuario = userEvent.setup();
     vi.spyOn(api, 'rankingUniverso').mockRejectedValue(
@@ -330,6 +451,35 @@ describe('Ranking del universo', () => {
     expect(await screen.findByText('Los pesos deben sumar 1.')).toBeInTheDocument();
     expect(consulta).not.toHaveBeenCalled();
     expect(screen.queryByTestId('ranking-ajeno')).not.toBeInTheDocument();
+  });
+
+  it('con β recalibrado, cada fila dice cuántos tramos fueron válidos (H67)', async () => {
+    const usuario = userEvent.setup();
+    const sinTramos = variante('SINT-UNI-01', 'SINT-UNI-08', { validacion: 0 });
+    sinTramos.validation = {
+      ...sinTramos.validation!,
+      sharpe: null,
+      n_trades: 0,
+      recalibration_valid: 0,
+      recalibration_segments: 15,
+    };
+    const conTramos = structuredClone(RESULTADO.rows[0]!);
+    conTramos.validation = {
+      ...conTramos.validation!,
+      recalibration_valid: 12,
+      recalibration_segments: 15,
+    };
+    render(<Ranking />);
+    await calcularRanking(usuario, { ...RESULTADO, rows: [conTramos, sinTramos] });
+    const textos = screen.getAllByTestId('tramos-validos').map((e) => e.textContent);
+    expect(textos).toEqual(['tramos de β válidos: 12 de 15', 'sin tramos de β válidos (0 de 15)']);
+  });
+
+  it('con β fijo no hay recuento de tramos', async () => {
+    const usuario = userEvent.setup();
+    render(<Ranking />);
+    await calcularRanking(usuario);
+    expect(screen.queryByTestId('tramos-validos')).not.toBeInTheDocument();
   });
 
   it('tabla en el orden del puntaje; ninguna columna de PnL, validación ni prueba se ordena', async () => {
@@ -401,7 +551,7 @@ describe('Ranking del universo', () => {
     expect(iOriginal).toBeGreaterThanOrEqual(0);
     expect(iAjustado).toBe(iOriginal + 1);
     expect(cabeceras[iOriginal]).toHaveTextContent('p original');
-    expect(cabeceras[iAjustado]).toHaveTextContent('p ajustado (universo, m = 2K = 18)');
+    expect(cabeceras[iAjustado]).toHaveTextContent('p ajustado (universo, m = 2N = 18)');
     // La ayuda de la familia en las dos cabeceras.
     expect(
       within(cabeceras[iOriginal] as HTMLElement).getByRole('button', { name: /Ayuda/ }),
@@ -643,9 +793,12 @@ describe('Ranking del universo', () => {
     await usuario.click(
       screen.getByRole('button', { name: 'Crear estudio: SINT-UNI-02 / SINT-UNI-06' }),
     );
-    expect(screen.getByTestId('estudio-previo')).toHaveTextContent(
-      'El estudio «Estudio anterior» (pendiente en el estudio «Estudio anterior» (reservada)) usa el mismo periodo de prueba',
+    const aviso = screen.getByTestId('estudio-previo');
+    expect(aviso).toHaveTextContent(
+      'El estudio «Estudio anterior» usa el mismo periodo de prueba y su prueba está pendiente (reservada). La prueba de un par y periodo se evalúa una sola vez',
     );
+    // El nombre del estudio aparece una sola vez (antes se repetía con la nota de la columna).
+    expect(aviso.textContent?.split('«Estudio anterior»')).toHaveLength(2);
   });
 
   it('cancelar el diálogo no toca el par actual', async () => {
@@ -864,7 +1017,11 @@ describe('Ranking del universo', () => {
     render(<Ranking />);
     await calcularRanking(usuario);
     const verdad = screen.getByTestId('verdad-generador');
-    expect(verdad).toHaveTextContent('El generador construyó 1 pares cointegrados');
+    // B8: con un solo par, en singular.
+    expect(verdad).toHaveTextContent('El generador construyó 1 par cointegrado; de él, 1 sale ✅');
+    expect(verdad).toHaveTextContent(
+      'Hay 1 par ✅ que no está cointegrado por construcción (un descubrimiento falso',
+    );
     expect(verdad).toHaveTextContent('✅ puesto 1');
   });
 });

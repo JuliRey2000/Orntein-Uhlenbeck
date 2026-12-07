@@ -2,6 +2,7 @@ import {
   enumerar,
   esNumero,
   formatCobertura,
+  formatConteo,
   formatDecimal,
   formatDias,
   formatEntero,
@@ -266,5 +267,13 @@ describe('enumerar', () => {
     [['A', 'B', 'el ejecutable de A'], 'A, B y el ejecutable de A'],
   ])('%j → «%s» (comas y una sola «y»)', (partes, texto) => {
     expect(enumerar(partes)).toBe(texto);
+  });
+});
+
+describe('formatConteo (B8)', () => {
+  it('concuerda en número', () => {
+    expect(formatConteo(1, 'par', 'pares')).toBe('1 par');
+    expect(formatConteo(0, 'par', 'pares')).toBe('0 pares');
+    expect(formatConteo(1500, 'observación', 'observaciones')).toBe('1.500 observaciones');
   });
 });

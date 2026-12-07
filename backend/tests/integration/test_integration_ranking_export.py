@@ -26,6 +26,8 @@ from ranking_support import START, MemoryData, no_report, small_universe, univer
 
 from mrlab.analysis.pair_pipeline import PairStatus
 from mrlab.analysis.ranking import (
+    COMPONENT_KEYS,
+    COMPONENT_LABELS,
     RANKING_ORDER_NOTE,
     REPLAY_OTHER_VERSION_NOTE,
     RESERVED_DURING_NOTE,
@@ -484,6 +486,28 @@ def test_sintetico_prefijo_y_leeme(sint):
         assert all(line.startswith("SINTETICO,") for line in lines[1:])
     config = load_ranking_config(files[f"SINTETICO_{CONFIG_FILE}"])
     assert config.data_origin == DataOrigin.SYNTHETIC
+
+
+def test_leeme_numeros_con_coma_y_alfa_como_nivel_de_decision(base_zip):
+    """B10/A10: el LEEME es texto para leer: α y los pesos con coma decimal (0,05; 0,25), y el
+    nivel que decide es α (que hace de q); no presenta fdr_q como un «q de la FDR» aparte."""
+    readme = _zip_entries(base_zip)[README_FILE].decode("utf-8")
+    assert "Nivel de decisión: α = 0,05." in readme
+    assert "p ajustado del universo es ≤ 0,05" in readme
+    assert "α hace de q de la FDR" in readme
+    assert "(informativo)" not in readme
+    assert "q de la FDR:" not in readme
+    pesos = [
+        line
+        for line in readme.splitlines()
+        if any(line.startswith(f"  - {COMPONENT_LABELS[k]} ({k}): ") for k in COMPONENT_KEYS)
+    ]
+    assert len(pesos) == 6
+    assert all(re.search(r": \d+(,\d+)?$", line) for line in pesos), pesos
+    assert not re.search(r"\b0\.\d", readme), "decimal con punto en el LEEME"
+    # A8: el LEEME no remite a una sección «§» que el alumno no tiene.
+    assert not re.search(r"\(§\d+\)", readme)
+    assert "la prueba deja de ser una medida honesta" in readme
 
 
 def test_csv_neutralizado_y_formato_excel(universe):

@@ -358,7 +358,9 @@ def test_paseos_independientes_tambien_dan_tramos_validos():
     assert not an.strategy_allowed  # sin permiso para operar: run_pair no recalibra
     path = analysis_recalibration(an, DEFAULT, end=an.split.test_end)  # solo para documentarlo
     assert path.n_valid / len(path.segments) >= 0.9
-    assert "un tramo válido no prueba que la relación siga viva" in RECALIBRATION_POWER_NOTE
+    assert "un tramo de recalibración válido no prueba que la relación siga viva" in (
+        RECALIBRATION_POWER_NOTE
+    )
 
 
 def test_sin_permiso_para_operar_no_hay_backtests():
@@ -459,7 +461,7 @@ def test_zip_con_recalibracion_anade_archivos_y_textos(rup_result):
     html = report_html(rup_result)
     assert '<section id="recalibracion">' in html
     assert "no es un único proceso OU de parámetros constantes" in html
-    assert "un tramo válido no prueba que la relación siga viva" in html
+    assert "un tramo de recalibración válido no prueba que la relación siga viva" in html
     assert "z por tramos usado por el backtest" in html
 
 

@@ -142,6 +142,11 @@ def format_int(n: int) -> str:
     return f"{n:,}".replace(",", ".")
 
 
+def format_count(n: int, singular: str, plural: str) -> str:
+    """Recuento con la palabra que concuerda: «1 par», «2 pares», «1.500 observaciones»."""
+    return f"{format_int(n)} {singular if n == 1 else plural}"
+
+
 def format_decimal(x: float, digits: int = 1) -> str:
     """Decimal con coma: 3.36 → «3,4»."""
     return f"{x:.{digits}f}".replace(".", ",")

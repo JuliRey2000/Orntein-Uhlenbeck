@@ -4,7 +4,7 @@
  * - Orden: el del puntaje (Σ wᵢ·sᵢ con los pesos aplicados). Solo se puede reordenar la VISTA
  *   por el puntaje, el p ajustado del universo o el par; el puesto sigue siendo el del puntaje.
  *   Ninguna columna de PnL, de validación ni de prueba se puede ordenar.
- * - «p original» y «p ajustado (universo, m = 2K)» van siempre visibles y contiguas, con la
+ * - «p original» y «p ajustado (universo, m = 2N)» van siempre visibles y contiguas, con la
  *   ayuda de la familia en las dos cabeceras (§4.3). El p del par aislado (m = 2) solo aparece
  *   en el «Detalle» de la fila, junto al desglose del puntaje.
  * - «Prueba (solo estudio)» dice si la prueba se usó en un estudio, nunca su resultado.
@@ -25,6 +25,7 @@ import { ETIQUETAS_DIRECCION } from '@/lib/estados';
 import { formatDias, formatEntero, formatNumber, formatPValue, SIN_DATO } from '@/lib/format';
 
 import type { EstudioDeFila } from './columnaPrueba';
+import { textoEntrada } from './entradasPuntaje';
 import {
   CLAVES_COMPONENTES,
   SENTIDO_INICIAL,
@@ -40,7 +41,7 @@ import { AYUDAS_RANKING, COMPONENTES_PUNTAJE, ESTADOS_PRUEBA } from './textos';
 export const MAX_FILAS_RANKING = 25;
 
 const CELDA = 'px-2 py-1.5';
-// Las cabeceras largas («p ajustado (universo, m = 2K = 182)») pueden partirse en líneas: con
+// Las cabeceras largas («p ajustado (universo, m = 2N = 182)») pueden partirse en líneas: con
 // whitespace-nowrap la tabla medía 1.750 px y a 1280 px escondía las acciones (H59).
 const CABECERA = 'border-b border-borde text-xs font-semibold text-tinta-suave align-bottom';
 /**
@@ -79,13 +80,6 @@ interface FilaComponente {
   nota: string;
 }
 
-function textoEntrada(v: number | boolean | string | null): string {
-  if (v === null) return SIN_DATO;
-  if (typeof v === 'boolean') return v ? 'sí' : 'no';
-  if (typeof v === 'number') return formatNumber(v, { decimales: 6, minDecimales: 0 });
-  return v;
-}
-
 function componentesDe(fila: RankingRow, pesos: Pesos): FilaComponente[] {
   return CLAVES_COMPONENTES.map((clave) => {
     const c = fila.components[clave];
@@ -98,7 +92,7 @@ function componentesDe(fila: RankingRow, pesos: Pesos): FilaComponente[] {
       peso: pesos[clave],
       entradas: c
         ? Object.entries(c.inputs)
-            .map(([k, v]) => `${k.replace(/_/g, ' ')} = ${textoEntrada(v)}`)
+            .map(([k, v]) => textoEntrada(k, v))
             .join('; ')
         : SIN_DATO,
       nota: c?.note ?? '',
@@ -304,7 +298,7 @@ export function TablaRanking({
     },
     {
       clave: 'p-ajustado',
-      titulo: `p ajustado (universo, m = 2K = ${formatEntero(m)})`,
+      titulo: `p ajustado (universo, m = 2N = ${formatEntero(m)})`,
       ayuda: AYUDAS_RANKING.familia,
       orden: 'p_ajustado',
       numerica: true,
@@ -341,11 +335,25 @@ export function TablaRanking({
         const v = f.fila.validation;
         if (!v) return SIN_DATO;
         const insuficiente = v.insufficient_sample || v.n_trades < 10;
+        // Con β recalibrado (H67): cuántos tramos de la recalibración fueron válidos; con
+        // ninguno, el par no pudo operar (no es que no se alcanzaran los umbrales).
+        const tramos = v.recalibration_segments ?? null;
+        const validos = v.recalibration_valid ?? 0;
         return (
           <span>
             {formatEntero(v.n_trades)}
             {insuficiente && (
               <span className="block text-xs text-advertencia">muestra insuficiente</span>
+            )}
+            {tramos !== null && (
+              <span
+                className={`block text-xs ${validos === 0 ? 'text-bloqueo' : 'text-tinta-suave'}`}
+                data-testid="tramos-validos"
+              >
+                {validos === 0
+                  ? `sin tramos de β válidos (0 de ${formatEntero(tramos)})`
+                  : `tramos de β válidos: ${formatEntero(validos)} de ${formatEntero(tramos)}`}
+              </span>
             )}
           </span>
         );

@@ -69,17 +69,25 @@ RECALIBRATION_EXPLANATION = (
 )
 #: Texto obligatorio de potencia (sección C.5, análogo a B.5).
 RECALIBRATION_POWER_NOTE = (
-    "Potencia. Cada tramo se estima con {window} observaciones. Con tan pocas, la prueba ADF "
-    "tiene poca potencia: con un OU verdadero de vida media de 14 días, rechaza la raíz unitaria "
-    "solo en un tercio de las ventanas de 252. Por eso un tramo solo exige 0 < b̂ < 1 y el ADF del "
-    "tramo se muestra sin decidir. La otra cara: un tramo válido no prueba que la relación siga "
-    "viva. Con una relación rota, casi todos los tramos siguen teniendo 0 < b̂ < 1. La evidencia "
-    "de cointegración del par es la de la formación; la recalibración no la renueva."
+    "Potencia. Cada β de la recalibración se estima con las {window} observaciones anteriores a "
+    "su tramo de recalibración. Con tan pocas, la prueba ADF tiene poca potencia: con un OU "
+    "verdadero de vida media de 14 días, rechaza la raíz unitaria solo en un tercio de las "
+    "ventanas de 252. Por eso un tramo de recalibración solo exige 0 < b̂ < 1 y el ADF de su "
+    "ventana se muestra sin decidir. La otra cara: un tramo de recalibración válido no prueba que "
+    "la relación siga viva. Con una relación rota, casi todos los tramos de recalibración siguen "
+    "teniendo 0 < b̂ < 1. La evidencia de cointegración del par es la de la formación; la "
+    "recalibración no la renueva."
 )
 #: Resumen de los tramos (sección C.2): la validez y, aparte, el ADF informativo.
 SEGMENTS_SUMMARY = (
     "tramos válidos: {n_valid} de {n}; tramos en los que el ADF rechaza (informativo, baja "
     "potencia con {window} observaciones): {n_rejects} de {n}"
+)
+#: Resumen cuando ningún tramo llegó a estimar b̂ (todos con datos insuficientes): no hubo
+#: ningún ADF con {window} observaciones del que hablar.
+SEGMENTS_SUMMARY_NO_DATA = (
+    "tramos válidos: {n_valid} de {n}; ningún tramo tuvo datos suficientes para estimar b̂ ni el "
+    "ADF (motivo de cada uno en la tabla de tramos)"
 )
 
 #: Motivos de un tramo no válido (columna ``reason`` de la tabla de tramos).
@@ -115,7 +123,11 @@ def segments_summary(segments: Sequence[RecalibrationSegment], window: int | Non
     """«tramos válidos: K_v de K; tramos en los que el ADF rechaza (informativo, …): K_r de K».
 
     K_r cuenta los tramos con ``adf_rejects`` verdadero (un ADF no calculable no rechaza).
-    ``window`` None (desconocida) se escribe «—»."""
+    ``window`` None (desconocida) se escribe «—». Si ningún tramo estimó b̂ (todos con datos
+    insuficientes), ``SEGMENTS_SUMMARY_NO_DATA``: no se habla de la potencia de un ADF que no se
+    calculó."""
+    if segments and all(s.b_hat is None for s in segments):
+        return SEGMENTS_SUMMARY_NO_DATA.format(n_valid=0, n=len(segments))
     return SEGMENTS_SUMMARY.format(
         n_valid=sum(1 for s in segments if s.valid),
         n=len(segments),

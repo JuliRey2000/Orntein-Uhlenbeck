@@ -507,9 +507,19 @@ function Rebalanceos({
           />
         )}
         <p className="text-sm" data-testid="resumen-tramos">
-          Tramos válidos: {formatEntero(tramos.validos)} de {formatEntero(tramos.total)}; tramos en
-          los que el ADF rechaza (informativo, baja potencia con {formatEntero(ventana)}{' '}
-          observaciones): {formatEntero(tramos.adfRechaza)} de {formatEntero(tramos.total)}.
+          Tramos válidos: {formatEntero(tramos.validos)} de {formatEntero(tramos.total)};{' '}
+          {tramos.total > 0 && tramos.conEstimacion === 0 ? (
+            <>
+              ningún tramo tuvo datos suficientes para estimar b̂ ni el ADF (motivo de cada uno en la
+              tabla de tramos).
+            </>
+          ) : (
+            <>
+              tramos en los que el ADF rechaza (informativo, baja potencia con{' '}
+              {formatEntero(ventana)} observaciones): {formatEntero(tramos.adfRechaza)} de{' '}
+              {formatEntero(tramos.total)}.
+            </>
+          )}
         </p>
         <p className="text-xs text-tinta-suave">{AYUDAS_COMPARACION_BETA.tramos}</p>
         <TablaDatos

@@ -130,6 +130,30 @@ POWER_NOTE = (
     "esa misma prueba) tiene menos potencia. Más ventanas de un par cointegrado de verdad "
     "saldrán «sin operar», y esto no prueba que la relación se haya roto."
 )
+#: Variante de la nota de potencia cuando la formación completa no tiene más observaciones que
+#: la ventana (revisión de la fase 4, ronda 2, H68): entonces la ventana no pierde potencia
+#: frente a ella, pero 504 observaciones siguen sin garantizar que se detecte la relación.
+POWER_NOTE_NOT_SMALLER = (
+    "Cada ventana estima con {e} observaciones, {cmp} las {n_train} de la formación completa: "
+    "frente a ella no pierde potencia. Aun así, con {e} observaciones la prueba de "
+    "Engle–Granger (y la regla de validez del OU, 0 < b < 1 y la ADF rechaza, que usa esa misma "
+    "prueba) puede no detectar una relación real: una ventana «sin operar» no prueba que la "
+    "relación se haya roto."
+)
+
+
+def power_note(n_train: int, e: int = WF_ESTIMATION_OBS) -> str:
+    """Nota obligatoria de potencia (B.5): «menos potencia» solo si la formación completa tiene
+    más observaciones que la ventana de estimación; si no, ``POWER_NOTE_NOT_SMALLER``."""
+    if n_train > e:
+        return POWER_NOTE.format(e=format_int(e), n_train=format_int(n_train))
+    return POWER_NOTE_NOT_SMALLER.format(
+        e=format_int(e),
+        n_train=format_int(n_train),
+        cmp="tantas como" if n_train == e else "más que",
+    )
+
+
 SELECTION_REUSE_NOTE = (
     "Si elegiste este par (o sus umbrales) mirando estos mismos datos, el avance no lo corrige: "
     "evalúa la re-estimación de α, β y el OU con reglas fijas, no el proceso completo de "
@@ -138,6 +162,11 @@ SELECTION_REUSE_NOTE = (
 UNUSED_NOTE = (
     "Las {r} observaciones más antiguas del rango ({start} a {end}) no se usan: las ventanas se "
     "anclan al final del rango para cubrir las fechas más recientes."
+)
+#: La misma nota con una sola observación sin usar.
+UNUSED_NOTE_ONE = (
+    "La observación más antigua del rango ({start}) no se usa: las ventanas se anclan al final "
+    "del rango para cubrir las fechas más recientes."
 )
 #: Aviso del z móvil en los tramos (sin «formación»: el tramo no es la formación, H34).
 ROLLING_Z_TRAMO_NOTE = (
@@ -231,7 +260,7 @@ def window_plan(
     *,
     period: str = "en formación + validación",
 ) -> WindowPlan:
-    """Ventanas ancladas al final: K = ⌊(n − E)/V⌋, r = (n − E) mod V; la ventana k estima con
+    """Ventanas ancladas al final: n_ventanas = ⌊(n − E)/V⌋, r = (n − E) mod V; la ventana k estima con
     [r + (k−1)V, r + (k−1)V + E) y evalúa [r + (k−1)V + E, r + kV + E). n < E + V →
     ``ConfigError`` ``VENTANAS_INSUFICIENTES``."""
     if E < 1 or V < 1:
@@ -773,6 +802,7 @@ def _run_window(
         exec_a=window_series.get("exec_a"),
         exec_b=window_series.get("exec_b"),
         cut_dates=CutDates(train_end=est_end, validation_end=est_end),
+        sample="ventana",
     )
     direction = _window_direction(aw, analysis_config)
     dependent, independent = _symbols(aw, direction)
@@ -1006,13 +1036,15 @@ def _notes(
 ) -> list[str]:
     notes = [
         RANGE_NOTE if has_test else RANGE_NOTE_NO_TEST,
-        POWER_NOTE.format(e=WF_ESTIMATION_OBS, n_train=format_int(split.n_train)),
+        power_note(split.n_train),
         SELECTION_REUSE_NOTE,
     ]
     if rng.n_unused_start > 0:
         assert rng.unused_start is not None and rng.unused_end is not None
         notes.append(
-            UNUSED_NOTE.format(
+            UNUSED_NOTE_ONE.format(start=rng.unused_start.isoformat())
+            if rng.n_unused_start == 1
+            else UNUSED_NOTE.format(
                 r=format_int(rng.n_unused_start),
                 start=rng.unused_start.isoformat(),
                 end=rng.unused_end.isoformat(),

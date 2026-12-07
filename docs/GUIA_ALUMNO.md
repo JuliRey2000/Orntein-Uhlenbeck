@@ -350,11 +350,15 @@ página mientras calcula, al volver la sección sigue ese mismo ranking, con su 
 - Que el puesto 1 es «el par para operar». El orden **no es una recomendación**: ordena
   evidencia estadística y calidad del modelo con unos pesos que puedes cambiar, y con
   otros pesos el orden cambia.
-- Que Benjamini–Hochberg impide que haya ✅ falsos. Aquí no hay ninguno, pero BH
-  por sí solo no lo asegura cuando los pares comparten series (SINT-UNI-02, 06 y 08
-  aparecen en tres pares). El ranking solo clasifica ✅ los pares que además superan la
-  estabilidad por ventanas y las comprobaciones de I(1), y Benjamini–Yekutieli es la
-  opción conservadora.
+- Que Benjamini–Hochberg impide que haya ✅ falsos. Ningún método lo impide. BH
+  controla la proporción **esperada** de falsos descubrimientos (la FDR: un promedio
+  sobre muchos rankings), no la proporción de falsos de una tabla concreta, que puede
+  ser mayor; y esa garantía exige pruebas independientes o con dependencia positiva.
+  Con pares que comparten series (SINT-UNI-02, 06 y 08 aparecen en tres pares) ni
+  siquiera la FDR está asegurada. Aquí no hay ninguno, pero en otro universo puede
+  haberlos: el ranking solo clasifica ✅ los pares que además superan la estabilidad
+  por ventanas y las comprobaciones de I(1), y Benjamini–Yekutieli es la opción
+  conservadora.
 - Que un par sin ✅ no está relacionado: con poca potencia (reversión lenta, ventanas
   cortas) la prueba no detecta relaciones que existen.
 
@@ -414,6 +418,10 @@ pulsa **Calcular el avance por ventanas**.
   La dirección cambia de una ventana a otra: cada ventana elige la de menor p-value, y
   aquí las dos son muy pequeñas. β ≈ 0,47 en una dirección y ≈ 2 en la otra describen
   casi la misma relación (1 / 0,48 ≈ 2,1).
+- **La ventana 5** sale «⚠️ Supuestos dudosos»: en su ventana de estimación (2020-03-09
+  a 2022-02-10, que ya entra en la validación) SINT-UNI-02 parece estacionaria, no I(1).
+  Opera, pero su resultado es **ilustrativo**, y su PnL (224,72) entra en el agregado.
+  Las causas de cada ventana hablan de «la ventana de estimación», no de la formación.
 - **El agregado**, con capital fijo: 14 operaciones, PnL neto 729,28 y Sharpe 1,18.
 - **Las notas:** con 504 observaciones en lugar de las 900 de la formación, la prueba
   tiene menos potencia, y cada ventana usa la familia propia del par (m = 2), no la del
@@ -445,8 +453,10 @@ salidas con el stop en 3,5: K = 20 celdas.
   tenga ventaja real: 1,87 × 0,92 ≈ 1,7. El 1,70 de la rejilla no se distingue de lo
   que daría el azar.
 - **Usar estos umbrales…** Ábrelo solo para leer el diálogo: registraría su procedencia
-  y cualquier backtest con ellos mostraría el aviso de validación optimista, también si
-  después los editas a mano. Pulsa **Cancelar**.
+  y cualquier backtest de este par con ellos mostraría el aviso de validación optimista,
+  también si después los editas a mano; en otro par, el aviso diría que se eligieron con
+  la validación de SINT-UNI-02 / SINT-UNI-06 y que no son los de partida. Pulsa
+  **Cancelar**.
 
 **No concluyas:** que (1,5; 0,25; 3,5) son «los umbrales buenos». Elegirlos con la
 validación vuelve optimista esa misma validación, y este par ya se había elegido por

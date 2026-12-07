@@ -107,7 +107,7 @@ export function TablaDescartes({
                   className={cx(CELDA, CABECERA, 'text-right')}
                 >
                   <span className="inline-flex items-center gap-1">
-                    p ajustado (universo, m = 2K = {formatEntero(m)})
+                    p ajustado (universo, m = 2N = {formatEntero(m)})
                     <InfoTooltip
                       texto={AYUDAS_RANKING.familia}
                       etiqueta="Ayuda: p ajustado del universo"

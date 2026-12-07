@@ -108,7 +108,9 @@ RANK_JOB_CODES: dict[str, str] = {
     "UNIVERSO_INSUFICIENTE": "se cargaron menos de 2 series; los errores de carga van en details",
     "UNIVERSO_SIN_HISTORIAL_COMUN": (
         "las fechas comunes de todas las series y sus ejecutables no llegan al mínimo de "
-        "formación; nombra la serie que empieza más tarde y la que tiene menos fechas"
+        "formación; nombra la serie cuya retirada alarga la historia común "
+        "(details.serie_que_acorta) o, si todas tienen las mismas fechas, la formación mínima "
+        "que bastaría (details.formacion_minima)"
     ),
     "CONFIGURACION_ANALISIS_INVALIDA": "la validación común queda vacía",
     "ERROR_INTERNO": "error inesperado del servidor, sin trazas",

@@ -14,7 +14,8 @@ CONTRATO ``walkforward_zip_bytes(run, excel_es=False)``:
 
 Precisiones de la implementación:
 - ``avance_config.json`` lleva la clave ``avance_por_ventanas`` fuera del ``RunConfig``: al
-  cargarlo como ``run_config.json`` esa clave se ignora y el hash se verifica igual.
+  cargarlo como ``run_config.json`` esa clave se ignora y el hash se verifica igual, y
+  POST /walkforward lo admite tal cual como ``config`` (la clave con 504/126/126, H70).
 - λ, μ, σ_eq y la vida media de una ventana solo se escriben si su OU es válido (§17).
 - Los ZIP de un par (``export.py``) no cambian.
 """
@@ -120,19 +121,56 @@ WF_DAILY_COLUMNS = [
     *DAILY_HEADERS.values(),
 ]
 
-#: Métricas del agregado que resume el LEEME (clave → etiqueta).
-_README_METRICS = {
-    "net_pnl": "PnL neto",
-    "gross_pnl": "PnL bruto",
-    "total_costs": "Costes totales",
-    "total_return": "Retorno total (Σ neto / capital inicial)",
-    "annualized_return": "Retorno anualizado aritmético",
-    "volatility": "Volatilidad anualizada",
-    "sharpe": "Sharpe",
-    "max_drawdown_amount": "Máximo drawdown (moneda)",
-    "max_drawdown_capital": "Máximo drawdown (fracción del capital inicial)",
-    "n_trades": "Operaciones cerradas",
+#: Métricas del agregado en el LEEME: campo → (etiqueta, formato). Formato de la interfaz
+#: (pestaña 6), no el de máquina: moneda y Sharpe con 2 decimales, retornos y drawdown en %,
+#: coma decimal y punto de miles (A11).
+_README_METRICS: dict[str, tuple[str, str]] = {
+    "net_pnl": ("PnL neto", "moneda_signo"),
+    "gross_pnl": ("PnL bruto", "moneda_signo"),
+    "total_costs": ("Costes totales", "moneda"),
+    "total_return": ("Retorno total (Σ neto / capital inicial)", "pct_signo"),
+    "annualized_return": ("Retorno anualizado aritmético", "pct_signo"),
+    "volatility": ("Volatilidad anualizada", "pct"),
+    "sharpe": ("Sharpe", "decimal"),
+    "max_drawdown_amount": ("Máximo drawdown (moneda)", "moneda"),
+    "max_drawdown_capital": ("Máximo drawdown (% del capital inicial)", "pct"),
+    "n_trades": ("Operaciones cerradas", "entero"),
 }
+#: Nota del LEEME sobre el redondeo del agregado.
+README_METRICS_ROUNDING = (
+    "- Redondeado como en la pestaña 6 (2 decimales; retornos y drawdown en %). Los valores "
+    "completos se recalculan desde {daily} (PnL y capital agregado de cada día)."
+)
+
+
+def _es_number(x: float, decimals: int, sign: bool = False) -> str:
+    """Número del LEEME con coma decimal y punto de miles (729,28; 1.111,48), sin «-0,00»."""
+    text = f"{x:,.{decimals}f}".replace(",", "_").replace(".", ",").replace("_", ".")
+    if text.lstrip("-").strip("0,") == "":
+        return text.lstrip("-")
+    return f"+{text}" if sign and x > 0 else text
+
+
+def _readme_metric(value: float | int | None, kind: str, currency: str | None) -> str:
+    if value is None:
+        return "no definido"
+    if kind == "entero":
+        return _es_number(value, 0)
+    if kind.startswith("moneda"):
+        money = _es_number(value, 2, sign=kind.endswith("_signo"))
+        return f"{money} {currency}" if currency else money
+    if kind.startswith("pct"):
+        return f"{_es_number(value * 100, 2, sign=kind.endswith('_signo'))} %"
+    return _es_number(value, 2)
+
+
+def _currency(run: WalkForwardRun) -> str | None:
+    """Moneda que muestra la interfaz: la de la serie A o, si no, la de B."""
+    for role in ("a", "b"):
+        series = run.series.get(role)
+        if series is not None and series.meta.asset.currency:
+            return series.meta.asset.currency
+    return None
 
 
 def data_type(run: WalkForwardRun) -> str:
@@ -401,10 +439,11 @@ def readme_txt(run: WalkForwardRun, excel_es: bool = False) -> str:
         "",
         "RESULTADO DEL AGREGADO",
         *[
-            f"- {label}: {_cell(getattr(agg.metrics, key), False) or 'no definido'}"
-            for key, label in _README_METRICS.items()
+            f"- {label}: {_readme_metric(getattr(agg.metrics, key), kind, _currency(run))}"
+            for key, (label, kind) in _README_METRICS.items()
         ],
         f"- Convención del Sharpe: {agg.metrics.sharpe_convention}.",
+        README_METRICS_ROUNDING.format(daily=names[DAILY_FILE]),
         "",
         "CONVENCIÓN DE EJECUCIÓN",
         EXECUTION_CONVENTION,
@@ -434,7 +473,8 @@ def readme_txt(run: WalkForwardRun, excel_es: bool = False) -> str:
         ),
         "- Números con hasta 12 cifras significativas; una celda vacía significa «sin valor».",
         f"- Cada fila lleva la columna {DATA_TYPE_COLUMN} (HISTORICO o SINTETICO).",
-        "- Retornos, drawdown y % de aciertos se expresan como fracción (0.25 = 25 %).",
+        "- En los CSV, retornos, drawdown y % de aciertos se expresan como fracción "
+        f"({'0,25' if excel_es else '0.25'} = 25 %).",
         "- Sin marcas de tiempo de generación: la misma configuración con los mismos datos "
         "produce exactamente los mismos archivos.",
     ]

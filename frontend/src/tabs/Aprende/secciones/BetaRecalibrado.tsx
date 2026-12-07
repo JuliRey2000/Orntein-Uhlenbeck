@@ -20,18 +20,20 @@ const TEXTO_NO_ES_UN_OU =
   'se refieren al spread con β fijo de formación. Recalibrar adapta β a lo que pase, también a una ' +
   'relación que se está rompiendo, y cada ajuste paga costes de rebalanceo.';
 
-/** Texto obligatorio de potencia de un tramo (C.5; MATEMATICAS §10.2). */
+/** Texto obligatorio de potencia de la ventana de cada recalibración (C.5; MATEMATICAS §10.2). */
 const TEXTO_POTENCIA =
-  `Potencia. Cada tramo se estima con ${formatEntero(VENTANA)} observaciones. Con tan pocas, la ` +
-  'prueba ADF tiene poca potencia: con un OU verdadero de vida media de 14 días, rechaza la raíz ' +
-  'unitaria solo en un tercio de las ventanas de 252. Por eso un tramo solo exige 0 < b̂ < 1 y el ' +
-  'ADF del tramo se muestra sin decidir. La otra cara: un tramo válido no prueba que la relación ' +
-  'siga viva. Con una relación rota, casi todos los tramos siguen teniendo 0 < b̂ < 1. La evidencia ' +
-  'de cointegración del par es la de la formación; la recalibración no la renueva.';
+  `Potencia. Cada β de la recalibración se estima con las ${formatEntero(VENTANA)} observaciones ` +
+  'anteriores a su tramo de recalibración. Con tan pocas, la prueba ADF tiene poca potencia: con ' +
+  'un OU verdadero de vida media de 14 días, rechaza la raíz unitaria solo en un tercio de las ' +
+  'ventanas de 252. Por eso un tramo de recalibración solo exige 0 < b̂ < 1 y el ADF de su ' +
+  'ventana se muestra sin decidir. La otra cara: un tramo de recalibración válido no prueba que ' +
+  'la relación siga viva. Con una relación rota, casi todos los tramos de recalibración siguen ' +
+  'teniendo 0 < b̂ < 1. La evidencia de cointegración del par es la de la formación; la ' +
+  'recalibración no la renueva.';
 
 const f2 = (x: number) => formatNumber(x, 2);
 
-/** «9. Aprende»: recalibración móvil de β, rebalanceos y potencia de un tramo. */
+/** «9. Aprende»: recalibración móvil de β, rebalanceos y potencia de la ventana de cada recalibración. */
 export function BetaRecalibrado() {
   const se = sigmaEq(0.1, 0.004);
   const diez = derivaBetaFijo(0.4, 0.1, se);
@@ -142,7 +144,7 @@ export function BetaRecalibrado() {
         </Cuidado>
       </Tema>
 
-      <Tema titulo="Potencia de un tramo de 252 observaciones">
+      <Tema titulo="Potencia de la ventana de 252 observaciones de cada recalibración">
         <Intuicion>
           <p>
             Un OU verdadero con vida media de 14 días, observado durante 252 días, no siempre parece
@@ -233,8 +235,8 @@ export function BetaRecalibrado() {
         </Ejemplo>
         <Cuidado>
           <p>
-            Un tramo válido no prueba que la relación siga viva. La evidencia de cointegración del
-            par es la de la formación; la recalibración no la renueva.
+            Un tramo de recalibración válido no prueba que la relación siga viva. La evidencia de
+            cointegración del par es la de la formación; la recalibración no la renueva.
           </p>
         </Cuidado>
       </Tema>

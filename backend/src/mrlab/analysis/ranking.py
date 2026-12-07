@@ -10,8 +10,9 @@ CONTRATO ``rank_universe(req, data, studies, report, *, cut_dates=None) -> Ranki
  1. División común (H3) y corte (H27): ``universe_index`` = intersección de las FECHAS de todas
     las series de análisis y de todos sus ejecutables, limpiadas con ``clean_series`` (nunca se
     rellena). Las fechas de corte son las de ``compute_split(universe_index, analysis.split)``.
-    Si ``floor(n·train) < min_train_obs`` → DataError ``UNIVERSO_SIN_HISTORIAL_COMUN``, que nombra
-    la serie (o el ejecutable) que empieza más tarde y la que tiene menos fechas. Para el
+    Si ``floor(n·train) < min_train_obs`` → DataError ``UNIVERSO_SIN_HISTORIAL_COMUN`` con la
+    causa real (H66): la serie del universo cuya retirada alarga de verdad la intersección, o,
+    si todas cubren las mismas fechas, la fracción de formación mínima. Para el
     análisis, cada serie y cada ejecutable se recorta a [inicio del universo, final de la
     validación]: ningún precio posterior llega a ``analyze_pair`` (ni a la validación de datos ni
     a los descartes). Las fechas posteriores solo se usan para la división completa de la fila
@@ -139,7 +140,6 @@ from mrlab.analysis.runner import (
 )
 from mrlab.backtest.costs import BPS, slippage_bps
 from mrlab.backtest.engine import BacktestResult, run_backtest
-from mrlab.backtest.metrics import Metrics
 from mrlab.backtest.split import (
     CutDates,
     SampleSplit,
@@ -148,7 +148,7 @@ from mrlab.backtest.split import (
     split_from_cut_dates,
 )
 from mrlab.data.service import DataService, FailFastDataService, trim_series
-from mrlab.data.validation import clean_series
+from mrlab.data.validation import clean_series, format_count
 from mrlab.domain.errors import ConfigError, DataError, LabError
 from mrlab.domain.models import DataOrigin, PriceSeries, Segment, SeriesMeta, SpreadType
 from mrlab.model.ou import rolling_zscore
@@ -294,6 +294,23 @@ NUMERIC_FAILURE_TEXT = "el cálculo numérico falló en este par (detalle en el 
 #: Nota de s_validación cuando la simulación no fue posible (H35).
 VALIDATION_NOT_SIMULATED = "la validación no se pudo simular: {message}"
 VALIDATION_NO_TRADES = "sin operaciones en validación"
+#: s₆ con β recalibrado y ningún tramo válido en la validación (H67): no pudo operar.
+VALIDATION_NO_VALID_SEGMENTS = (
+    "ningún tramo de la recalibración de β fue válido en validación ({valid} de {total}): el par "
+    "no pudo operar"
+)
+#: Nota del ranking con β recalibrado (H67).
+RECALIBRATION_RANKING_NOTE = (
+    "La validación de cada par usa β recalibrado por tramos (ventana de {window} observaciones, "
+    "cada {every}): el Sharpe de validación y su componente s₆ son los de esa simulación. Los "
+    "demás componentes, la vida media y las bandas son los de la formación, con β fijo."
+)
+RECALIBRATION_NO_VALID_NOTE = (
+    "En {count} ningún tramo de la recalibración fue válido en la validación (datos insuficientes "
+    "o sin reversión; por ejemplo, una ventana de {window} observaciones que empieza antes del "
+    "primer dato): no pudieron operar, y su s₆ vale 0 por eso, no porque los umbrales no se "
+    "alcanzaran."
+)
 VALIDATION_FLAT = "sin variación del capital en validación"
 STABILITY_NO_WINDOWS = "sin ventanas evaluables"
 
@@ -324,7 +341,10 @@ RESERVED_AFTER_MANY = (
     "m incluye {n} pares que se reservaron durante el cálculo; sus filas no se muestran."
 )
 #: Columna «Prueba» (H7): solo el registro de estudios, sin métricas.
-TEST_COLUMN_WARNING = "Elegir pares mirando la prueba es optimizar sobre la prueba (§17)."
+TEST_COLUMN_WARNING = (
+    "Elegir pares mirando la prueba es optimizar sobre la prueba: la prueba deja de ser una "
+    "medida honesta de lo que pasaría con datos nuevos."
+)
 TEST_COLUMN_NONE = "sin estudio: la prueba sigue sin usar (se ejecuta en un estudio)"
 TEST_COLUMN_NO_STORE = "sin registro de estudios: la prueba sigue sin usar en este ranking"
 TEST_COLUMN_NO_COMMON_TEST = (
@@ -370,11 +390,30 @@ def _p(p: float) -> str:
 
 
 def _pct(fraction: float) -> str:
-    return format(100 * fraction, ".10g").replace(".", ",") + " %"
+    """Porcentaje con a lo sumo un decimal y coma decimal: 0,6 → «60 %», 0,2727… → «27,3 %»."""
+    text = f"{100 * fraction:.1f}".rstrip("0").rstrip(".")
+    return ("0" if text in ("", "-0") else text).replace(".", ",") + " %"
+
+
+def min_train_fraction(min_train_obs: int, n: int) -> float | None:
+    """Menor fracción de formación, redondeada hacia arriba a 0,1 %, con la que ``n`` fechas
+    dejan ``min_train_obs`` en formación (con 500 y 1.500: 0,334). None si ni con una fracción
+    < 1 alcanzan (la validación necesita al menos una fecha)."""
+    if n <= 0:
+        return None
+    fraction = math.ceil(1000 * min_train_obs / n) / 1000
+    while math.floor(n * fraction) < min_train_obs:
+        fraction = round(fraction + 0.001, 3)
+    return fraction if fraction < 1 and n - math.floor(n * fraction) >= 1 else None
 
 
 def _int(n: int) -> str:
     return f"{n:,}".replace(",", ".")
+
+
+def _plural(n: int, singular: str, plural: str) -> str:
+    """«1 par», «2 pares»: el número (con punto de miles) y la palabra que concuerda."""
+    return format_count(n, singular, plural)
 
 
 def _finite(x: float | None) -> float | None:
@@ -766,6 +805,17 @@ class ValidationSummary(BaseModel):
     net_pnl: float = Field(description="PnL neto de validación (informativo; no ordena)")
     total_costs: float = Field(description="Costes totales de validación")
     insufficient_sample: bool = Field(description="True si hay menos de 10 operaciones")
+    recalibration_valid: int | None = Field(
+        None,
+        description=(
+            "Con β recalibrado: tramos de la recalibración válidos en la validación (H67); null "
+            "con β fijo"
+        ),
+    )
+    recalibration_segments: int | None = Field(
+        None,
+        description="Con β recalibrado: tramos de la recalibración en la validación; null con β fijo",
+    )
 
 
 TestColumnState = Literal["sin_estudio", "pendiente", "ejecutada", "contaminada"]
@@ -819,7 +869,7 @@ class ReservedAfter(BaseModel):
 
 
 class FamilyTest(BaseModel):
-    """Una de las 2K pruebas de la familia, en orden canónico."""
+    """Una de las 2N pruebas de la familia (N pares), en orden canónico."""
 
     a: str = Field(description="Símbolo de la serie A")
     b: str = Field(description="Símbolo de la serie B")
@@ -828,7 +878,7 @@ class FamilyTest(BaseModel):
     dependent: str = Field(description="Serie dependiente de la regresión")
     independent: str = Field(description="Serie independiente de la regresión")
     p_raw: float = Field(description="p-value original (Engle–Granger, MacKinnon)")
-    p_adjusted: float = Field(description="p-value ajustado con toda la familia (m = 2K)")
+    p_adjusted: float = Field(description="p-value ajustado con toda la familia (m = 2N, N pares)")
     rejected: bool = Field(description="True si el p ajustado es ≤ alpha_level")
 
 
@@ -837,7 +887,12 @@ class FamilyBlock(BaseModel):
 
     method: str = Field(description="bh (Benjamini–Hochberg) o by (Benjamini–Yekutieli)")
     method_label: str = Field(description="Nombre del método")
-    q: float = Field(description="q de la FDR (informativo: no decide, A8)")
+    q: float = Field(
+        description=(
+            "fdr_q de la configuración: no cambia ningún p ajustado ni decide nada (A8). Decide "
+            "alpha_level, que hace de q: p ajustado ≤ α equivale a la corrección con q = α"
+        )
+    )
     alpha_level: float = Field(description="Umbral del p ajustado que decide la evidencia")
     m: int = Field(description="Número de pruebas de la familia (2 × pares)")
     n_pairs: int = Field(description="Pares en la familia (K)")
@@ -1124,16 +1179,25 @@ def score_costes(
 
 
 def score_validacion(
-    sharpe: float | None, n_trades: int | None, *, failure: str | None = None
+    sharpe: float | None,
+    n_trades: int | None,
+    *,
+    failure: str | None = None,
+    recalibration: tuple[int, int] | None = None,
 ) -> ScoreComponent:
     """s₆ = clip(Sharpe_val/2), ×½ con menos de 10 operaciones. Sharpe None con la simulación
-    hecha: 0 («sin operaciones en validación» o «sin variación del capital»). Simulación
-    imposible (``failure``): 0 con «la validación no se pudo simular: …» (H35)."""
+    hecha: 0 («sin operaciones en validación» o «sin variación del capital»; con β recalibrado
+    y ningún tramo válido, H67, «ningún tramo de la recalibración de β fue válido…»).
+    Simulación imposible (``failure``): 0 con «la validación no se pudo simular: …» (H35).
+    ``recalibration`` = (tramos válidos, tramos) de la validación con β recalibrado."""
     inputs: dict[str, Any] = {
         "sharpe": _finite(sharpe),
         "operaciones": n_trades,
         "minimo_operaciones": MIN_VALIDATION_TRADES,
     }
+    if recalibration is not None:
+        inputs["tramos_validos"] = recalibration[0]
+        inputs["tramos"] = recalibration[1]
     if failure is not None:
         return ScoreComponent(
             value=0.0, inputs=inputs, note=VALIDATION_NOT_SIMULATED.format(message=failure)
@@ -1141,7 +1205,12 @@ def score_validacion(
     trades = int(n_trades or 0)
     s = _finite(sharpe)
     if s is None:
-        note = VALIDATION_NO_TRADES if trades == 0 else VALIDATION_FLAT
+        if recalibration is not None and recalibration[0] == 0:
+            note = VALIDATION_NO_VALID_SEGMENTS.format(
+                valid=_int(recalibration[0]), total=_int(recalibration[1])
+            )
+        else:
+            note = VALIDATION_NO_TRADES if trades == 0 else VALIDATION_FLAT
         return ScoreComponent(value=0.0, inputs=inputs, note=f"{note}: s = 0.")
     value = clip01(s / SHARPE_REF)
     text = f"Sharpe de validación {_num(s, 2)}: clip(Sharpe/2) = {_num(value, 3)}"
@@ -1304,15 +1373,19 @@ def universe_cut_dates(
     min_train_obs: int,
     *,
     frozen: UniverseCutDates | None = None,
+    owners: Sequence[str] | None = None,
 ) -> UniverseCut:
     """Paso 1 (H3): intersección de las fechas de todas las series de análisis y de todos sus
-    ejecutables (``dated`` = [(nombre, índice limpio)]) y fechas de corte comunes.
+    ejecutables (``dated`` = [(nombre, índice limpio)]) y fechas de corte comunes. ``owners``
+    dice a qué serie del universo pertenece cada entrada de ``dated`` (un ejecutable, a la de
+    su serie); por defecto, cada entrada es su propia serie.
 
     Sin ``frozen``: ``compute_split`` sobre la intersección; si la formación común no llega a
-    ``min_train_obs`` → DataError ``UNIVERSO_SIN_HISTORIAL_COMUN`` (nombra la serie que empieza
-    más tarde y la que tiene menos fechas); si la validación común queda vacía → ConfigError
-    ``CONFIGURACION_ANALISIS_INVALIDA``. Con ``frozen`` (reproducción, H29) las fechas se usan
-    congeladas tras comprobar que coinciden con la intersección (si no, ``DIVISION_INCOHERENTE``)."""
+    ``min_train_obs`` → DataError ``UNIVERSO_SIN_HISTORIAL_COMUN`` con la causa real (H66: la
+    serie cuya retirada alarga de verdad la intersección, o la fracción de formación); si la
+    validación común queda vacía → ConfigError ``CONFIGURACION_ANALISIS_INVALIDA``. Con
+    ``frozen`` (reproducción, H29) las fechas se usan congeladas tras comprobar que coinciden con
+    la intersección (si no, ``DIVISION_INCOHERENTE``)."""
     if not dated:
         raise DataError(
             "El universo no tiene series cargadas.", code="UNIVERSO_INSUFICIENTE", details={}
@@ -1326,42 +1399,7 @@ def universe_cut_dates(
         return _frozen_cut(index, frozen, min_train_obs)
     n_train = math.floor(n * split_cfg.train)
     if n_train < min_train_obs:
-        latest = max(
-            ((name, idx[0]) for name, idx in dated if len(idx)),
-            key=lambda item: item[1],
-            default=None,
-        )
-        shortest = min(dated, key=lambda item: len(item[1]))
-        needed = min_universe_dates(min_train_obs, split_cfg.train)
-        parts = [
-            f"El universo no tiene historial común suficiente: la intersección de las fechas de "
-            f"todas las series y de sus instrumentos ejecutables tiene {_int(n)} fechas, con "
-            f"{_int(n_train)} en formación ({_pct(split_cfg.train)}); se necesitan al menos "
-            f"{_int(needed)} fechas comunes para llegar a {_int(min_train_obs)} en formación."
-        ]
-        if latest is not None:
-            parts.append(
-                f"La serie que empieza más tarde es «{latest[0]}» ({latest[1].date().isoformat()})"
-            )
-        parts.append(
-            f"la que tiene menos fechas es «{shortest[0]}» ({_int(len(shortest[1]))}). Quita esa "
-            "serie del universo o elige series con más historia en común."
-        )
-        message = parts[0] + " " + "; ".join(parts[1:])
-        raise DataError(
-            message,
-            code="UNIVERSO_SIN_HISTORIAL_COMUN",
-            details={
-                "n_comunes": n,
-                "n_formacion": n_train,
-                "minimo_formacion": min_train_obs,
-                "minimo_fechas": needed,
-                "serie_mas_tardia": latest[0] if latest else None,
-                "inicio_mas_tardio": latest[1].date().isoformat() if latest else None,
-                "serie_mas_corta": shortest[0],
-                "n_mas_corta": len(shortest[1]),
-            },
-        )
+        raise _short_history_error(dated, index, split_cfg, min_train_obs, owners)
     split = compute_split(index, split_cfg)
     if split.n_validation == 0 or split.validation_end is None:
         raise ConfigError(
@@ -1379,6 +1417,107 @@ def universe_cut_dates(
         universe_end=index[-1].date(),
     )
     return UniverseCut(index=index, cut_dates=cut, split=split)
+
+
+def _short_history_error(
+    dated: Sequence[tuple[str, pd.DatetimeIndex]],
+    index: pd.DatetimeIndex,
+    split_cfg: SplitConfig,
+    min_train_obs: int,
+    owners: Sequence[str] | None,
+) -> DataError:
+    """``UNIVERSO_SIN_HISTORIAL_COMUN`` con la causa real (revisión de la fase 4, H66).
+
+    Solo nombra una serie para quitarla (``serie_que_acorta``) si su historia acorta de verdad la
+    intersección: la que, quitada sola, más fechas comunes añade. Si todas las series cubren las
+    mismas fechas, quitar una no sirve y el mensaje lo dice; si una fracción de formación mayor
+    basta con las fechas comunes, la propone (``formacion_minima``)."""
+    n = len(index)
+    n_train = math.floor(n * split_cfg.train)
+    needed = min_universe_dates(min_train_obs, split_cfg.train)
+    latest = max(
+        ((name, idx[0]) for name, idx in dated if len(idx)),
+        key=lambda item: item[1],
+        default=None,
+    )
+    shortest = min(dated, key=lambda item: len(item[1]))
+    # La serie del universo (con su ejecutable) cuya retirada más alarga la intersección; solo
+    # si quedan al menos 2 series (el mínimo del universo). Empate: la primera en el orden.
+    owner_of = list(owners) if owners is not None else [name for name, _ in dated]
+    candidates = list(dict.fromkeys(owner_of))
+    best: tuple[str, int] | None = None
+    if len(candidates) > 2:
+        for candidate in candidates:
+            kept = [
+                idx for (_, idx), owner in zip(dated, owner_of, strict=True) if owner != candidate
+            ]
+            rest = pd.DatetimeIndex(kept[0])
+            for other in kept[1:]:
+                rest = rest.intersection(pd.DatetimeIndex(other))
+            if len(rest) > n and (best is None or len(rest) > best[1]):
+                best = (candidate, len(rest))
+    same_dates = all(len(idx) == n for _, idx in dated)
+    fraction = min_train_fraction(min_train_obs, n)
+    sentences = [
+        f"El universo no tiene historial común suficiente: la intersección de las fechas de "
+        f"todas las series y de sus instrumentos ejecutables tiene {_int(n)} fechas, con "
+        f"{_int(n_train)} en formación ({_pct(split_cfg.train)}); se necesitan al menos "
+        f"{_int(needed)} fechas comunes para llegar a {_int(min_train_obs)} en formación."
+    ]
+    if same_dates:
+        sentences.append(
+            f"Todas las series tienen las mismas {_int(n)} fechas: quitar una serie no alarga la "
+            "historia común."
+        )
+    elif best is not None:
+        enough = math.floor(best[1] * split_cfg.train) >= min_train_obs
+        extra = [
+            name
+            for (name, _), owner in zip(dated, owner_of, strict=True)
+            if owner == best[0] and name != best[0]
+        ]
+        with_exec = "".join(f" (con «{name}»)" for name in extra)
+        sentences.append(
+            f"La serie que más la acorta es «{best[0]}»{with_exec}: sin ella habría "
+            f"{_int(best[1])} fechas comunes"
+            + (
+                ", suficientes. Quita esa serie del universo o elige series con más historia en "
+                "común."
+                if enough
+                else ", aún no suficientes. Elige series con más historia en común."
+            )
+        )
+    elif latest is not None:
+        sentences.append(
+            f"Quitar una sola serie no alarga la historia común: varias la acortan a la vez (la "
+            f"que empieza más tarde es «{latest[0]}», el {latest[1].date().isoformat()}). Elige "
+            "series con más historia en común."
+        )
+    if fraction is not None and fraction > split_cfg.train:
+        sentences.append(
+            f"Con estas {_int(n)} fechas basta una formación de al menos {_pct(fraction)} "
+            f"(ahora {_pct(split_cfg.train)}): súbela en la división."
+        )
+    elif same_dates:
+        sentences.append("Elige series con más historia.")
+    return DataError(
+        " ".join(sentences),
+        code="UNIVERSO_SIN_HISTORIAL_COMUN",
+        details={
+            "n_comunes": n,
+            "n_formacion": n_train,
+            "minimo_formacion": min_train_obs,
+            "minimo_fechas": needed,
+            "serie_mas_tardia": latest[0] if latest else None,
+            "inicio_mas_tardio": latest[1].date().isoformat() if latest else None,
+            "serie_mas_corta": shortest[0],
+            "n_mas_corta": len(shortest[1]),
+            "todas_las_mismas_fechas": same_dates,
+            "serie_que_acorta": best[0] if best else None,
+            "n_comunes_sin_ella": best[1] if best else None,
+            "formacion_minima": fraction,
+        },
+    )
 
 
 def _frozen_cut(
@@ -1563,6 +1702,16 @@ def _dated(loaded: list[_Loaded]) -> list[tuple[str, pd.DatetimeIndex]]:
         if item.exec_index is not None and item.spec.exec is not None:
             name = f"{item.spec.exec.symbol.strip()} (ejecutable de {item.symbol})"
             out.append((name, item.exec_index))
+    return out
+
+
+def _dated_owners(loaded: list[_Loaded]) -> list[str]:
+    """Serie del universo de cada entrada de ``_dated`` (un ejecutable va con la suya)."""
+    out: list[str] = []
+    for item in loaded:
+        out.append(item.symbol)
+        if item.exec_index is not None and item.spec.exec is not None:
+            out.append(item.symbol)
     return out
 
 
@@ -1762,17 +1911,31 @@ def _components(
             None, None, failure=pair.validation_error or "sin backtest de validación"
         )
     else:
-        comps["validacion"] = score_validacion(bt.metrics.sharpe, bt.metrics.n_trades)
+        comps["validacion"] = score_validacion(
+            bt.metrics.sharpe, bt.metrics.n_trades, recalibration=_recalibration_counts(bt)
+        )
     return comps, ratio
 
 
-def _validation_summary(metrics: Metrics) -> ValidationSummary:
+def _recalibration_counts(bt: BacktestResult) -> tuple[int, int] | None:
+    """(tramos válidos, tramos) de la recalibración de β de una validación; None con β fijo."""
+    summary = bt.rebalancing
+    if summary is None:
+        return None
+    return sum(1 for s in summary.segments if s.valid), len(summary.segments)
+
+
+def _validation_summary(bt: BacktestResult) -> ValidationSummary:
+    metrics = bt.metrics
+    counts = _recalibration_counts(bt)
     return ValidationSummary(
         sharpe=_finite(metrics.sharpe),
         n_trades=int(metrics.n_trades),
         net_pnl=float(metrics.net_pnl),
         total_costs=float(metrics.total_costs),
         insufficient_sample=metrics.n_trades < MIN_VALIDATION_TRADES,
+        recalibration_valid=counts[0] if counts is not None else None,
+        recalibration_segments=counts[1] if counts is not None else None,
     )
 
 
@@ -1795,8 +1958,8 @@ def _family_summary(
 ) -> str:
     method = FDR_METHOD_LABELS.get(cfg.fdr_method, cfg.fdr_method)
     head = (
-        f"{method}, m = 2 × {_int(k)} = {_int(2 * k)} pruebas ({_int(k)} pares con Engle–Granger "
-        "en las dos direcciones)."
+        f"{method}, m = 2 × {_int(k)} = {_plural(2 * k, 'prueba', 'pruebas')} "
+        f"({_plural(k, 'par', 'pares')} con Engle–Granger en las dos direcciones)."
     )
     if excluded:
         counts: dict[str, int] = {}
@@ -1806,14 +1969,21 @@ def _family_summary(
             f"{count} {EXCLUSION_LABELS.get(code, (code, code))[0 if count == 1 else 1]}"
             for code, count in counts.items()
         )
-        out = (
-            f" Fuera de la familia: {_int(len(excluded))} de los {_int(n_pairs)} pares ({detail})."
-        )
+        if n_pairs == 1:
+            out = f" Fuera de la familia: el único par ({detail})."
+        else:
+            out = (
+                f" Fuera de la familia: {_int(len(excluded))} de los {_int(n_pairs)} pares "
+                f"({detail})."
+            )
+    elif n_pairs == 1:
+        out = " Fuera de la familia: ninguno."
     else:
         out = f" Fuera de la familia: ninguno de los {_int(n_pairs)} pares."
     tail = (
-        f" Rechazos con p ajustado ≤ {_pct(cfg.alpha_level)}: {_int(n_rejected)} pruebas "
-        f"({_int(n_pairs_rejected)} pares)."
+        f" Rechazos con p ajustado ≤ {_pct(cfg.alpha_level)}: "
+        f"{_plural(n_rejected, 'prueba', 'pruebas')} "
+        f"({_plural(n_pairs_rejected, 'par', 'pares')})."
     )
     return head + out + tail
 
@@ -2221,7 +2391,11 @@ def rank_universe(
     # Paso 1. División común y corte en el final de la validación (H3, H27).
     analysis_cfg = req.analysis
     universe = universe_cut_dates(
-        _dated(loaded), analysis_cfg.split, analysis_cfg.min_train_obs, frozen=cut_dates
+        _dated(loaded),
+        analysis_cfg.split,
+        analysis_cfg.min_train_obs,
+        frozen=cut_dates,
+        owners=_dated_owners(loaded),
     )
     cut_info = universe.cut_dates
     cut = cut_info.cut()
@@ -2458,7 +2632,7 @@ def rank_universe(
                 time_unit=an.ou.time_unit,
                 sigma_eq=_finite(an.ou.sigma_eq),
                 cost_ratio=_finite(ratio),
-                validation=_validation_summary(bt.metrics) if bt is not None else None,
+                validation=_validation_summary(bt) if bt is not None else None,
                 validation_error=pair.validation_error,
                 illustrative_only=an.illustrative_only,
                 illustrative_reasons=list(an.illustrative_reasons),
@@ -2624,6 +2798,21 @@ def _notes(
     failed = sum(p.failure is not None for p in analyzed)
     if analyzed and failed / len(analyzed) > FAILED_PAIRS_ALERT_FRACTION:
         notes.append(INCOMPLETE_NOTE_ONE if failed == 1 else INCOMPLETE_NOTE.format(n=_int(failed)))
+    recal = strategy.beta_recalibration
+    if recal is not None:
+        notes.append(
+            RECALIBRATION_RANKING_NOTE.format(window=_int(recal.window), every=_int(recal.every))
+        )
+        simulated = [p.validation for p in analyzed if p.validation is not None]
+        counts = [_recalibration_counts(bt) for bt in simulated]
+        none_valid = sum(1 for c in counts if c is not None and c[1] > 0 and c[0] == 0)
+        if none_valid:
+            of = _plural(len(simulated), "par simulado", "pares simulados")
+            notes.append(
+                RECALIBRATION_NO_VALID_NOTE.format(
+                    count=f"{_int(none_valid)} de {of}", window=_int(recal.window)
+                )
+            )
     if req.threshold_tuning is not None:
         notes.append(_tuning_note(req.threshold_tuning, strategy))
     if synthetic:

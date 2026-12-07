@@ -5,7 +5,7 @@
  * 2. Calcula el ranking: estimación de la duración (confirmación por encima de 120 s), trabajo en
  *    segundo plano con progreso y cancelación (`useTrabajo`), o reproducción desde
  *    ranking_config.json.
- * 3. Resultado: familia del universo (m = 2K), pesos editables, tabla en el orden del puntaje
+ * 3. Resultado: familia del universo (m = 2N, N pares), pesos editables, tabla en el orden del puntaje
  *    (nunca por PnL ni por la prueba), descartes con sus causas, no evaluados y exportación ZIP.
  *    «Analizar este par» abre la fila en esta pestaña con su configuración (`configDeFila`).
  *
@@ -44,7 +44,13 @@ import {
 import { desplazarASeccion } from '@/lib/desplazar';
 import { formatDuracion } from '@/lib/duracion';
 import { tituloCausa } from '@/lib/estados';
-import { formatDias, formatEntero, formatFechaHora, formatRangoFechas } from '@/lib/format';
+import {
+  formatConteo,
+  formatDias,
+  formatEntero,
+  formatFechaHora,
+  formatRangoFechas,
+} from '@/lib/format';
 import { useAccion } from '@/lib/useAccion';
 import {
   analisisEfectivo,
@@ -56,7 +62,7 @@ import {
 } from '@/store';
 
 import { CabeceraFamilia } from './CabeceraFamilia';
-import { columnaPruebaVigente, type EstudioDeFila } from './columnaPrueba';
+import { columnaPruebaVigente, type EstadoPrueba, type EstudioDeFila } from './columnaPrueba';
 import { EditorPesos } from './EditorPesos';
 import { ElegirUniverso } from './ElegirUniverso';
 import {
@@ -148,11 +154,15 @@ function VerdadGenerador({
       </summary>
       <div className="mt-2 space-y-2">
         <p>
-          El generador construyó {formatEntero(universo.true_pairs.length)} pares cointegrados; de
-          ellos, {formatEntero(aciertos.length)} salen ✅ en este ranking. Hay{' '}
-          {formatEntero(falsos.length)} pares ✅ que no están cointegrados por construcción
-          (descubrimientos falsos en esta muestra). Solo con datos SINTÉTICOS se puede hacer esta
-          comparación: con precios reales la verdad no se conoce.
+          El generador construyó{' '}
+          {formatConteo(universo.true_pairs.length, 'par cointegrado', 'pares cointegrados')};{' '}
+          {universo.true_pairs.length === 1 ? 'de él' : 'de ellos'},{' '}
+          {formatConteo(aciertos.length, 'sale', 'salen')} ✅ en este ranking.{' '}
+          {falsos.length === 1
+            ? 'Hay 1 par ✅ que no está cointegrado por construcción (un descubrimiento falso en esta muestra).'
+            : `Hay ${formatEntero(falsos.length)} pares ✅ que no están cointegrados por construcción (descubrimientos falsos en esta muestra).`}{' '}
+          Solo con datos SINTÉTICOS se puede hacer esta comparación: con precios reales la verdad no
+          se conoce.
         </p>
         <TablaDatos
           titulo="Pares cointegrados por construcción"
@@ -397,10 +407,12 @@ export function Ranking() {
   };
 
   const errorTrabajo = ranking.error;
+  // Solo se ofrece quitar la serie cuya retirada alarga de verdad la historia común (H66): si
+  // todas las series cubren las mismas fechas, el problema es la fracción de formación.
   const serieTardia =
     errorTrabajo?.code === 'UNIVERSO_SIN_HISTORIAL_COMUN' &&
-    typeof errorTrabajo.details['serie_mas_tardia'] === 'string'
-      ? errorTrabajo.details['serie_mas_tardia']
+    typeof errorTrabajo.details['serie_que_acorta'] === 'string'
+      ? errorTrabajo.details['serie_que_acorta']
       : null;
   const serieTardiaMarcada =
     serieTardia !== null &&
@@ -584,7 +596,7 @@ export function Ranking() {
           <h4 ref={refResultado} tabIndex={-1} className="text-base font-bold">
             3. Resultado: {formatEntero(resultado.rows.length)}{' '}
             {resultado.rows.length === 1 ? 'par clasificado' : 'pares clasificados'} (✅) de{' '}
-            {formatEntero(resultado.n_pairs)} evaluados
+            {formatConteo(resultado.n_pairs, 'evaluado', 'evaluados')}
           </h4>
           {cambioUniverso && (
             <Aviso tono="advertencia" titulo="Resultado de otro universo">
@@ -631,8 +643,7 @@ export function Ranking() {
             />
           ) : (
             <p className="text-sm" data-testid="ranking-sin-clasificados">
-              Ningún par del universo es ✅ con OU válido: no hay puestos. Mira los descartes y sus
-              causas.
+              {textoSinClasificados(resultado)}
             </p>
           )}
           <TablaDescartes resultado={resultado} onAnalizar={pedirAnalizar} />
@@ -808,9 +819,10 @@ export function Ranking() {
             return previa && previa.state !== 'sin_estudio' && previa.study_name ? (
               <Aviso tono="advertencia" titulo="Este par ya tiene un estudio con esta prueba">
                 <p data-testid="estudio-previo">
-                  El estudio «{previa.study_name}» ({previa.note}) usa el mismo periodo de prueba.
-                  La prueba de un par y periodo se evalúa una sola vez: si otro estudio del par la
-                  ejecuta antes con otra configuración, la de este quedará marcada como contaminada.
+                  El estudio «{previa.study_name}» usa el mismo periodo de prueba
+                  {ESTADO_ESTUDIO_PREVIO[previa.state]}. La prueba de un par y periodo se evalúa una
+                  sola vez: si otro estudio del par la ejecuta antes con otra configuración, la de
+                  este quedará marcada como contaminada.
                 </p>
               </Aviso>
             ) : null;
@@ -826,6 +838,36 @@ export function Ranking() {
     </Seccion>
   );
 }
+
+/**
+ * Texto de la tabla vacía (sin puestos). Neutro: un par se clasifica si es ✅, su OU es válido y
+ * se puede simular; si todos los descartes son solo por falta de un ejecutable (proxy), lo dice
+ * (hallazgo B5 de la ronda 2: antes decía «ningún par es ✅ con OU válido» aunque lo fueran).
+ */
+function textoSinClasificados(resultado: Pick<RankingResult, 'discarded'>): string {
+  const descartes = resultado.discarded;
+  const soloProxy =
+    descartes.length > 0 &&
+    descartes.every(
+      (d) =>
+        d.discard_reasons.length > 0 &&
+        d.discard_reasons.every((c) => c.code === 'PROXY_REQUERIDO'),
+    );
+  if (soloProxy) {
+    return 'Ningún par se puede clasificar: todos los descartes son solo por falta de un instrumento ejecutable (proxy) para una serie que no se opera directamente, como un índice. Elige con qué operar cada una en el universo («Operar con») y vuelve a calcular el ranking; el laboratorio nunca sustituye una serie en silencio.';
+  }
+  return 'Ningún par cumple las condiciones para clasificarse (✅, OU válido y simulación posible): no hay puestos. Mira los descartes y sus causas.';
+}
+
+/**
+ * Estado de la prueba del estudio previo en el aviso del diálogo «Crear estudio». No se usa la
+ * nota de la columna: ya nombra el estudio y el aviso lo repetiría (conocido de la fase 4).
+ */
+const ESTADO_ESTUDIO_PREVIO: Record<Exclude<EstadoPrueba, 'sin_estudio'>, string> = {
+  pendiente: ' y su prueba está pendiente (reservada)',
+  ejecutada: ' y ya ejecutó su prueba (limpia)',
+  contaminada: ' y ya ejecutó su prueba, que quedó contaminada',
+};
 
 /** Desplaza hasta una sección y pone el foco en su encabezado (tabindex −1 si no lo tenía). */
 function desplazarYEnfocar(id: string): void {

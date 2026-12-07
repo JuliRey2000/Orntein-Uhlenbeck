@@ -523,6 +523,13 @@ class _Simulator:
         self.c = costs
         self.index, self.py, self.px, self.z = _validate_input(inp)
         self.recal = _validate_recalibration(inp)
+        # Motivo de cada tramo no válido (tabla C.2): solo para los textos cuando b̂ no se pudo
+        # estimar (datos insuficientes); no interviene en ninguna decisión.
+        self.recal_reasons = {
+            s.k: s.reason
+            for s in (inp.recalibration.segments if inp.recalibration is not None else ())
+            if not s.valid and s.reason
+        }
         self.n = len(self.py)
         self.max_bars = params.max_holding_bars(inp.half_life)
         self.capital0 = params.initial_capital
@@ -1044,10 +1051,20 @@ class _Simulator:
         b_hat = self.recal.b_hat[i]
         return f"b̂ = {_fmt(b_hat, 4)}" if b_hat is not None else "b̂ no estimable"
 
+    def _missing_b_hat_reason(self, i: int) -> str:
+        """Por qué no hay b̂ en el tramo de la fila i: su motivo de la tabla C.2 (p. ej. «datos
+        insuficientes: …») o, sin tabla, «b̂ no estimable». Nunca «sin reversión»: sin b̂ no se
+        sabe si el spread revierte."""
+        assert self.recal is not None
+        return self.recal_reasons.get(self.recal.tramo[i]) or "b̂ no estimable"
+
     def _no_reversion_detail(self, i: int) -> str:
-        """Detalle de la salida «recalibracion» por un tramo no válido (C.3)."""
+        """Detalle de la salida «recalibracion» por un tramo no válido (C.3): sin reversión si
+        b̂ se estimó; si no, el motivo del tramo (datos insuficientes)."""
         assert self.recal is not None
         k = self.recal.tramo[i]
+        if self.recal.b_hat[i] is None:
+            return f"la recalibración {k} no es válida ({self._missing_b_hat_reason(i)})"
         return f"sin reversión estimable en la recalibración {k} ({self._b_hat_text(i)})"
 
     def _new_tramo_note(self, i: int) -> str:
@@ -1055,10 +1072,12 @@ class _Simulator:
         assert rec is not None
         if rec.valid[i]:
             return f"Recalibración {rec.tramo[i]}: β = {_fmt(rec.beta[i], 4)}"
-        return (
-            f"Recalibración {rec.tramo[i]} no válida: sin reversión estimable "
-            f"({self._b_hat_text(i)}); sin entradas en este tramo"
+        why = (
+            f"sin reversión estimable ({self._b_hat_text(i)})"
+            if rec.b_hat[i] is not None
+            else self._missing_b_hat_reason(i)
         )
+        return f"Recalibración {rec.tramo[i]} no válida: {why}; sin entradas en este tramo"
 
     def _beta_at(self, i: int) -> float:
         """β vigente en la fila i: el del tramo con recalibración, el fijo sin ella."""

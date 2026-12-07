@@ -60,6 +60,15 @@ def test_estabilidad_casos_limite() -> None:
     assert sin_ventanas.value == 0.0 and "sin ventanas evaluables" in sin_ventanas.note
 
 
+def test_estabilidad_porcentaje_con_un_decimal() -> None:
+    """B7 (revisión de la fase 4, ronda 2): «27,27272727 %» → «27,3 %»."""
+    assert score_estabilidad(3 / 11, False).note == (
+        "27,3 % de ventanas fallidas: 1 − 0,273 = 0,727."
+    )
+    assert score_estabilidad(0.25, False).note.startswith("25 % de ventanas fallidas")
+    assert score_estabilidad(0.0, False).note.startswith("0 % de ventanas fallidas")
+
+
 @pytest.mark.parametrize(
     ("h", "expected"),
     [

@@ -18,11 +18,16 @@ import numpy as np
 import pandas as pd
 import pytest
 from api_support import FakeYahoo
-from conftest import cointegrated_log_prices
+from conftest import cointegrated_log_prices, make_series
 from integration_helpers import StubData, series_pair, stub_config, synthetic_preset
 
 import mrlab.analysis.walkforward as wf
-from mrlab.analysis.pair_pipeline import AnalysisConfig, PairStatus, pair_final_index
+from mrlab.analysis.pair_pipeline import (
+    AnalysisConfig,
+    PairStatus,
+    analyze_pair,
+    pair_final_index,
+)
 from mrlab.analysis.runner import run_pair
 from mrlab.analysis.walkforward import (
     POWER_NOTE,
@@ -31,6 +36,7 @@ from mrlab.analysis.walkforward import (
     SELECTION_REUSE_NOTE,
     WalkForwardRun,
     out_of_sample_zscore,
+    power_note,
     run_walkforward,
 )
 from mrlab.backtest.split import SplitConfig
@@ -239,6 +245,47 @@ def test_division_sin_prueba_recorre_todos_los_datos():
     with pytest.raises(ConfigError) as info:
         _run(a, b, analysis=AnalysisConfig(split=SplitConfig(train=0.6, validation=0.4, test=0)))
     assert info.value.code == "VENTANAS_INSUFICIENTES"
+
+
+def test_una_sola_observacion_sin_usar_va_en_singular():
+    """B8 (revisión de la fase 4, ronda 2): «Las 1 observaciones más antiguas del rango
+    (2018-01-01 a 2018-01-01)» → «La observación más antigua del rango (…) no se usa»."""
+    a, b = series_pair(*cointegrated_log_prices(631, seed=1))
+    run = _run(a, b, analysis=AnalysisConfig(split=SplitConfig(train=0.6, validation=0.4, test=0)))
+    assert run.range.n_unused_start == 1
+    first = a.data.index[0].date().isoformat()
+    assert (
+        f"La observación más antigua del rango ({first}) no se usa: las ventanas se anclan al "
+        "final del rango para cubrir las fechas más recientes."
+    ) in run.notes
+    assert not any("Las 1 observaciones" in n for n in run.notes)
+
+
+@pytest.mark.parametrize(
+    ("split", "n_train", "comparacion"),
+    [
+        (SplitConfig(train=0.8, validation=0.2, test=0), 504, "tantas como las 504"),
+        (SplitConfig(train=0.6, validation=0.4, test=0), 378, "más que las 378"),
+    ],
+)
+def test_nota_de_potencia_sin_menos_potencia_si_la_formacion_no_es_mayor(
+    split, n_train, comparacion
+):
+    """Revisión de la fase 4, ronda 2 (H68): con una formación de 504 observaciones o menos la
+    nota decía «frente a 504 de la formación completa: … tiene menos potencia», que es falso."""
+    a, b = series_pair(*cointegrated_log_prices(630, seed=1))
+    run = _run(a, b, analysis=AnalysisConfig(split=split))
+    assert run.split.n_train == n_train
+    note = next(n for n in run.notes if n.startswith("Cada ventana estima con 504"))
+    assert "menos potencia" not in note
+    assert comparacion in note and "frente a ella no pierde potencia" in note
+    assert note == power_note(n_train)
+
+
+def test_nota_de_potencia_con_formacion_mayor():
+    assert power_note(900) == POWER_NOTE.format(e="504", n_train="900")
+    assert power_note(1500) == POWER_NOTE.format(e="504", n_train="1.500")
+    assert "menos potencia" in power_note(505)
 
 
 def test_progreso_por_ventana(pair):
@@ -645,6 +692,34 @@ def test_avisos_de_los_tramos_sin_formacion_ni_prueba(base, pair, variant):
             assert "prueba" not in text.lower()
 
 
+def test_causas_de_las_ventanas_nombran_la_ventana_de_estimacion(base):
+    """Revisión de la fase 4, ronda 2 (H69): las causas de cada ventana decían «en formación» y
+    «en la ventana evaluada (formación)» aunque la ventana estime con datos de la validación."""
+    texts = [c.message for w in base.windows for c in [*w.causes, *w.discard_reasons]]
+    assert texts
+    assert any("cointegración en la ventana de estimación" in t for t in texts)
+    for text in texts:
+        assert "en formación" not in text and "(formación)" not in text
+
+
+def test_serie_no_i1_en_una_ventana_nombra_la_ventana():
+    """Una serie estacionaria en la ventana: la causa dice «en la ventana de estimación»; el
+    análisis de un par sigue diciendo «en formación» (textos de la fase 3 intactos)."""
+    rng = np.random.default_rng(3)
+    n = 1000
+    dates = pd.bdate_range("2018-01-01", periods=n)
+    walk = 100 * np.exp(np.cumsum(rng.normal(0, 0.01, n)))
+    flat = 100 * np.exp(rng.normal(0, 0.01, n))
+    a = make_series(flat, symbol="EST", dates=dates)
+    b = make_series(walk, symbol="RW", dates=dates)
+    window = analyze_pair(a, b, AnalysisConfig(), sample="ventana")
+    pair = analyze_pair(a, b, AnalysisConfig())
+    cause = next(c for c in window.causes if c.code == "SERIE_NO_I1")
+    assert "en la ventana de estimación (no es compatible con I(1))" in cause.message
+    cause = next(c for c in pair.causes if c.code == "SERIE_NO_I1")
+    assert "en formación (no es compatible con I(1))" in cause.message
+
+
 def test_notas_obligatorias(base):
     """Rango, potencia con 504 observaciones (B.5), reutilización de la selección y
     observaciones sin usar; sin lenguaje promocional."""
@@ -704,6 +779,35 @@ def test_zip_determinista_byte_a_byte(pair, base, monkeypatch):
     daily = pd.read_csv(io.BytesIO(files["diario.csv"]))
     assert len(daily) == 630
     assert list(daily.columns[4:]) == list(DAILY_HEADERS.values())
+
+
+def test_leeme_da_el_agregado_con_el_formato_de_la_interfaz(base):
+    """A11: la sección RESULTADO DEL AGREGADO del LEEME usa el formato de la pestaña 6 (coma
+    decimal, 2 decimales en moneda y Sharpe, porcentajes en retornos y drawdown), no floats con
+    12 cifras y punto decimal; los valores completos siguen en los CSV."""
+    readme = walkforward_export_files(base)["LEEME.txt"].decode("utf-8")
+    section = readme.split("RESULTADO DEL AGREGADO\n", 1)[1].split("\n\n", 1)[0]
+    m = base.aggregate.metrics
+
+    def es(x: float, d: int = 2) -> str:
+        return f"{x:,.{d}f}".replace(",", "_").replace(".", ",").replace("_", ".")
+
+    def signed(x: float) -> str:
+        return f"+{es(x)}" if x > 0 else es(x)
+
+    assert f"- PnL neto: {signed(m.net_pnl)}" in section
+    assert f"- Costes totales: {es(m.total_costs)}" in section
+    assert (
+        f"- Retorno total (Σ neto / capital inicial): {signed(m.total_return * 100)} %" in section
+    )
+    assert f"- Sharpe: {es(m.sharpe)}" in section
+    assert f"(% del capital inicial): {es(m.max_drawdown_capital * 100)} %" in section
+    assert f"- Operaciones cerradas: {m.n_trades}" in section
+    assert "Redondeado como en la pestaña 6" in section
+    # Ningún número con punto decimal (el punto solo separa miles: grupos de 3 cifras) ni con
+    # más de 2 decimales en la sección.
+    assert not re.search(r"\d\.(\d{1,2}(?!\d)|\d{4,})", section), section
+    assert not re.search(r",\d{3,}", section), section
 
 
 def test_exportacion_sintetica_lleva_prefijo():

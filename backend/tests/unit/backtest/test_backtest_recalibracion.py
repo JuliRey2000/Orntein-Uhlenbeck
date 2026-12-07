@@ -226,6 +226,53 @@ def test_tramo_no_valido_cierra_la_posicion_y_bloquea_entradas():
     assert res.rebalancing is not None and res.rebalancing.n_rebalances == 0
 
 
+def _segment(k: int, valid: bool, reason: str | None = None) -> RecalibrationSegment:
+    return RecalibrationSegment(
+        k=k,
+        estimation_start=date(2020, 1, 1),
+        estimation_end=date(2020, 1, 1),
+        valid=valid,
+        reason=reason,
+    )
+
+
+def test_tramo_sin_datos_suficientes_no_se_atribuye_a_la_falta_de_reversion():
+    """B4 (revisión de la fase 4, ronda 2): un tramo no válido por datos insuficientes no tiene
+    b̂. El evento y la salida dicen su motivo, no «sin reversión estimable (b̂ no estimable)»."""
+    nan = math.nan
+    reason = (
+        "datos insuficientes: la ventana de 2.520 observaciones empezaría antes del primer dato "
+        "del par (hasta 2020-01-01 solo hay 900)"
+    )
+    z = [0.0, 0.0, 2.4, 1.5, 1.5, nan, nan, nan, 2.6, 1.5, 1.5, 1.5]
+    tramo = [0] * 5 + [1] * 3 + [2] * 4
+    valid = [True] * 5 + [False] * 3 + [True] * 4
+    inp = with_recal(
+        make_input(z),
+        1.0,
+        tramo,
+        valid=valid,
+        b_hat=[0.9] * 5 + [nan] * 3 + [0.9] * 4,
+        segments=[_segment(0, True), _segment(1, False, reason), _segment(2, True)],
+    )
+    res = run_backtest(inp, P, NO_COSTS)
+    (ev,) = events_of(res, "salida_recalibracion")
+    assert f"la recalibración 1 no es válida ({reason})" in ev.message
+    assert "sin reversión" not in ev.message
+    event = res.daily.loc[5, "event"]
+    assert f"Recalibración 1 no válida: {reason}; sin entradas en este tramo" in event
+    assert "sin reversión" not in event
+
+    # Sin la tabla de tramos (el motor usado a mano), «b̂ no estimable», sin culpar a la reversión.
+    bare = with_recal(
+        make_input(z), 1.0, tramo, valid=valid, b_hat=[0.9] * 5 + [nan] * 3 + [0.9] * 4
+    )
+    res = run_backtest(bare, P, NO_COSTS)
+    assert "Recalibración 1 no válida: b̂ no estimable;" in res.daily.loc[5, "event"]
+    (ev,) = events_of(res, "salida_recalibracion")
+    assert "la recalibración 1 no es válida (b̂ no estimable)" in ev.message
+
+
 def test_senal_con_z_finito_en_un_tramo_no_valido_se_ignora():
     """Defensa: aunque z fuera finito en un tramo no válido, no se abre posición."""
     z = [0.0, 0.0, 2.6, 2.6, 2.6, 0.0, 2.6, 0.0]

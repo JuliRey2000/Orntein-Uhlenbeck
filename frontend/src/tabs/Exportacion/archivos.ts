@@ -252,14 +252,15 @@ export const ARCHIVOS_FASE4: readonly DescripcionArchivoFase4[] = [
     origen: 'ranking',
     base: 'descartes.csv',
     contenido:
-      'Pares descartados: estado, causas (código y texto), p-value, fracción de ventanas de estabilidad fallidas y cambio de signo de β.',
-    detalle: 'Sin vida media: un par descartado no tiene un OU válido con el que operar.',
+      'Pares descartados: estado, causas (código y texto), si el OU es válido (ou_valido), p-value, fracción de ventanas de estabilidad fallidas y cambio de signo de β.',
+    detalle:
+      'Sin vida media: un par descartado no se opera, así que su vida media no se publica, aunque su OU sea válido (columna ou_valido). Se descarta por evidencia insuficiente, inestabilidad u otra causa, no solo por el OU.',
   },
   {
     origen: 'ranking',
     base: 'familia_fdr.csv',
     contenido:
-      'Las 2K pruebas de la familia del universo (dos direcciones por par) en orden canónico: par, dirección, p original, p ajustado y si se rechaza.',
+      'Las m = 2N pruebas de la familia del universo (N pares, dos direcciones por par) en orden canónico: par, dirección, p original, p ajustado y si se rechaza.',
     detalle:
       'Es la familia con la que se ajustan los p-values (Benjamini–Hochberg, o Benjamini–Yekutieli si se eligió).',
   },
@@ -282,7 +283,7 @@ export const ARCHIVOS_FASE4: readonly DescripcionArchivoFase4[] = [
     origen: 'avance',
     base: 'LEEME.txt',
     contenido:
-      'Qué es el avance por ventanas, el aviso educativo, el par, E = 504 y V = 126 (fijos), el número de ventanas y el resumen del agregado.',
+      'Qué es el avance por ventanas, el aviso educativo, el par, E = 504 y V = 126 (fijos), el número de ventanas y el resumen del agregado, redondeado como en la pestaña 6 (coma decimal; retornos y drawdown en %).',
     detalle:
       'Recuerda que las ventanas recorren solo formación y validación: el periodo de prueba sigue reservado para un estudio.',
   },
@@ -315,7 +316,7 @@ export const ARCHIVOS_FASE4: readonly DescripcionArchivoFase4[] = [
     contenido:
       'La configuración base (run_config.json con su config_hash) más E = 504 y V = 126 como dato informativo.',
     detalle:
-      'Se puede cargar en «Reproducir» como un run_config.json: la clave del avance se ignora y el hash se verifica igual.',
+      'Se puede cargar en «Reproducir» como un run_config.json (la clave del avance se ignora y el hash se verifica igual) o enviarse tal cual como «config» a POST /api/walkforward.',
   },
   {
     origen: 'recalibracion',

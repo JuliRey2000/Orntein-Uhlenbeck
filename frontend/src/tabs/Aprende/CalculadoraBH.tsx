@@ -50,13 +50,13 @@ export function CalculadoraBH() {
             />
           </div>
           <CampoNumero
-            etiqueta="Nivel q"
+            etiqueta="Nivel q (= α)"
             valor={q}
             onCambio={(v) => v !== null && setQ(v)}
             min={0.001}
             max={0.5}
             decimales={3}
-            ayuda="Proporción de falsos descubrimientos que se tolera. No cambia los p ajustados, solo qué se rechaza."
+            ayuda="Proporción esperada de falsos descubrimientos que se tolera. En la pestaña 3 se llama «Nivel α»: un par tiene evidencia si su p ajustado ≤ α, que es lo mismo que la corrección con q = α. No cambia los p ajustados, solo qué se rechaza."
             className="sm:w-36"
           />
         </div>

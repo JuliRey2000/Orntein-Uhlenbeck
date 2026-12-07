@@ -147,7 +147,7 @@ export function RankingUniverso() {
         <Ecuaciones
           formulas={[
             {
-              tex: 'm = 2K,\\qquad K = \\text{pares con Engle–Granger calculado en las dos direcciones}',
+              tex: 'm = 2N,\\qquad N = \\text{pares con Engle–Granger calculado en las dos direcciones}',
               etiqueta:
                 'm es dos veces K, el número de pares con Engle–Granger calculado en las dos direcciones',
             },
@@ -263,10 +263,11 @@ export function RankingUniverso() {
             comparten una serie dependen unos de otros de otra forma: si una serie no parece I(1),
             los falsos rechazos llegan en bloque.{' '}
             <strong>BH por sí solo no lo garantiza en un universo.</strong> Por eso el ranking solo
-            clasifica (✅) los pares que además pasan la estabilidad (sección 6) y las
-            comprobaciones de I(1) (sección 3), y Benjamini–Yekutieli es la opción conservadora
-            cuando sospechas una dependencia fuerte (muchas series del mismo sector, un índice y sus
-            componentes), a costa de potencia.
+            clasifica (✅) los pares que además pasan la estabilidad (tema «Engle–Granger y estado
+            del par»; MATEMATICAS §6) y las comprobaciones de I(1) (tema «Raíces unitarias: ADF y
+            KPSS»; MATEMATICAS §3), y Benjamini–Yekutieli es la opción conservadora cuando sospechas
+            una dependencia fuerte (muchas series del mismo sector, un índice y sus componentes), a
+            costa de potencia.
           </p>
           <p className="flex flex-wrap items-center gap-1.5">
             <EtiquetaSintetico tamano="sm" />

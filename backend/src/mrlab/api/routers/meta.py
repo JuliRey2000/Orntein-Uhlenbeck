@@ -185,8 +185,10 @@ PHASE4_TERMS: dict[str, GlossaryTermOut] = {
             "Conjunto de pruebas que se corrigen juntas en un ranking: Engle–Granger de cada par "
             "en sus dos direcciones, m = 2 × pares de la familia. Cuantas más hipótesis se "
             "prueban, más fácil es que alguna parezca significativa por azar, así que el p "
-            "ajustado de un par en el universo es mayor que el de ese mismo par probado solo "
-            "(m = 2). La corrección busca limitar la proporción esperada de falsos "
+            "ajustado de un par en el universo suele ser mayor que el de ese mismo par probado "
+            "solo (m = 2). No siempre: con Benjamini–Hochberg depende de toda la familia y, si "
+            "hay muchas otras señales fuertes, puede salir incluso algo menor que el aislado. La "
+            "corrección busca limitar la proporción esperada de falsos "
             "descubrimientos (FDR) en toda la familia; los pares que comparten una serie no son "
             "independientes, y con dependencia fuerte Benjamini–Yekutieli es más conservador. "
             "Quedan fuera, con su motivo, los pares sin Engle–Granger, colineales o con p no "
@@ -243,7 +245,8 @@ PHASE4_TERMS: dict[str, GlossaryTermOut] = {
             "parámetros ya estimados, sin volver a estimar nada; se numeran T1, T2… La "
             "especificación (sección 8.3) llama «prueba» a estos tramos, pero el laboratorio "
             "reserva esa palabra para el periodo final que solo se ejecuta una vez, dentro de un "
-            "estudio: los tramos caen dentro de formación y validación."
+            "estudio: los tramos caen dentro de formación y validación. No es el tramo de "
+            "recalibración de β (cada bloque de sesiones con su propio β)."
         ),
         related=["avance_por_ventanas", "ventana_estimacion", "fin_de_ventana"],
     ),
@@ -264,13 +267,15 @@ PHASE4_TERMS: dict[str, GlossaryTermOut] = {
             "Opción del backtest de validación y prueba: cada "
             f"{_RECAL.every} sesiones (por defecto) se vuelven a estimar α, β y el OU del spread "
             f"con las {_RECAL.window} observaciones anteriores (solo datos pasados), y se aplican "
-            "desde el día siguiente. Cada tramo tiene su propio spread y su propio OU, así que "
-            "la serie completa no es un único proceso OU: la vida media y las bandas de la "
-            "formación, que usa siempre el β fijo, se refieren a ese β. Un tramo solo exige "
-            "0 < b̂ < 1; si no lo cumple, la posición se cierra (salida «recalibracion»). Un "
-            "tramo válido no prueba que la relación siga viva: la evidencia de cointegración del "
-            "par sigue siendo la de la formación. No se combina con el z móvil ni con el avance "
-            "por ventanas, que ya re-estima β en cada ventana."
+            "desde el día siguiente: cada bloque de sesiones con su propio β es un tramo de "
+            "recalibración (no confundir con el tramo de evaluación del avance por ventanas). "
+            "Cada tramo de recalibración tiene su propio spread y su propio OU, así que la serie "
+            "completa no es un único proceso OU: la vida media y las bandas de la formación, que "
+            "usa siempre el β fijo, se refieren a ese β. Un tramo de recalibración solo exige "
+            "0 < b̂ < 1; si no lo cumple, la posición se cierra (motivo de salida «Recalibración "
+            "de β»). Un tramo de recalibración válido no prueba que la relación siga viva: la "
+            "evidencia de cointegración del par sigue siendo la de la formación. No se combina "
+            "con el z móvil ni con el avance por ventanas, que ya re-estima β en cada ventana."
         ),
         related=["rebalanceo", "avance_por_ventanas"],
     ),

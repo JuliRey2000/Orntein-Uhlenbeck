@@ -69,7 +69,9 @@ def test_replay_with_missing_snapshot_fails_clearly(csv_service, tmp_path):
     err = info.value
     assert err.code == "SNAPSHOT_NO_ENCONTRADO"
     assert original.config.pair.a.snapshot_id in err.message
-    assert "volver a descargarlos" in err.message
+    # Una serie de CSV no se descarga: el consejo es volver a cargar el archivo (H72).
+    assert "vuelve a cargar el mismo archivo" in err.message
+    assert "Yahoo" not in err.message
 
 
 def test_edited_run_config_is_rejected(csv_service, tmp_path):

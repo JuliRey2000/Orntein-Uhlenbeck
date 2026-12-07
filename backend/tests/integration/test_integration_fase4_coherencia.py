@@ -121,6 +121,40 @@ def test_ranking_con_recalibracion_reproduce_cada_fila_con_run_pair(universe, re
         )
 
 
+def test_ranking_con_recalibracion_lo_dice_en_las_notas_y_en_cada_fila(fixed, recalibrated):
+    """Revisión de la fase 4, ronda 2 (H67): antes solo ranking_config.json decía que la
+    validación usó β recalibrado; las notas (pestaña 3 y LEEME) no lo mencionaban."""
+    assert not any("β recalibrado" in n for n in fixed.notes)
+    note = next(n for n in recalibrated.notes if "β recalibrado por tramos" in n)
+    assert "ventana de 252 observaciones, cada 21" in note
+    assert all(r.validation is not None for r in recalibrated.rows)
+    for row in recalibrated.rows:
+        v = row.validation
+        assert v is not None and v.recalibration_segments and v.recalibration_segments > 0
+        assert 0 <= (v.recalibration_valid or 0) <= v.recalibration_segments
+        assert row.components["validacion"].inputs["tramos"] == v.recalibration_segments
+    for row in fixed.rows:
+        assert row.validation is not None and row.validation.recalibration_segments is None
+        assert "tramos" not in row.components["validacion"].inputs
+
+
+def test_ranking_con_ventana_mayor_que_los_datos_explica_las_cero_operaciones(universe):
+    """Con una ventana de 2.520 sobre 1.000 observaciones ningún tramo es válido: antes cada
+    fila decía «sin operaciones en validación: s = 0.», como si los umbrales no se hubieran
+    alcanzado, y ninguna nota lo explicaba."""
+    result = _rank(universe, StrategyParams(beta_recalibration=BetaRecalibration(window=2520)))
+    assert result.rows
+    for row in result.rows:
+        v = row.validation
+        assert v is not None and v.n_trades == 0 and v.recalibration_valid == 0
+        note = row.components["validacion"].note
+        assert note.startswith("ningún tramo de la recalibración de β fue válido en validación")
+        assert "sin operaciones en validación" not in note
+    n = len(result.rows)
+    expected = f"En {n} de {n} {'par simulado' if n == 1 else 'pares simulados'} ningún tramo"
+    assert any(n_.startswith(expected) for n_ in result.notes), result.notes
+
+
 def test_ranking_con_z_movil_reproduce_cada_fila_con_run_pair(universe):
     """Con el z móvil (ventana hacia atrás), el z de la validación del ranking (series cortadas
     en el final de la validación) es el mismo que el de ``run_pair`` (muestra completa): cada fila

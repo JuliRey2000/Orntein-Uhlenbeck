@@ -83,9 +83,9 @@ export function AjusteUmbrales() {
           <p>
             Si pruebas K combinaciones de umbrales y te quedas con la de mayor Sharpe de validación,
             ese máximo sale alto aunque ninguna combinación tenga ventaja real: entre muchos
-            intentos, el azar produce alguno bueno. Lo mismo pasa al ordenar K pares por su Sharpe
-            de validación. El valor esperado de ese máximo por puro azar da una referencia de cuánto
-            puede deberse a la suerte.
+            intentos, el azar produce alguno bueno. Lo mismo pasa al ordenar N pares por su Sharpe
+            de validación (ahí los intentos son los N pares). El valor esperado de ese máximo por
+            puro azar da una referencia de cuánto puede deberse a la suerte.
           </p>
         </Intuicion>
         <Ecuaciones

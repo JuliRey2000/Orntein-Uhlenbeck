@@ -12,7 +12,14 @@
  * de la rejilla.
  */
 import type { RunConfigIn, ThresholdCell, ThresholdGridCell, ThresholdGridResult } from '@/api';
-import { enumerar, formatEntero, formatNumber, lecturasAmbiguas, parseNumero } from '@/lib/format';
+import {
+  enumerar,
+  formatConteo,
+  formatEntero,
+  formatNumber,
+  lecturasAmbiguas,
+  parseNumero,
+} from '@/lib/format';
 import { ESCALA_DIVERGENTE } from '@/lib/plotly';
 
 import {
@@ -436,13 +443,26 @@ export function textoUmbrales(c: ThresholdCell): string {
 }
 
 /** Texto accesible de una celda: umbrales, Sharpe, operaciones y marcas. */
+/** Texto de una celda evaluada sin Sharpe: «—» queda para las combinaciones omitidas. */
+export const SIN_OPERACIONES = 'sin op.';
+
+/** «sin op.» si la celda evaluada no operó; «sin Sharpe» si operó pero no hay Sharpe. */
+export function textoSinSharpe(c: Pick<ThresholdGridCell, 'n_trades'>): string {
+  return (c.n_trades ?? 0) === 0 ? SIN_OPERACIONES : 'sin Sharpe';
+}
+
 export function descripcionCelda(
   c: ThresholdGridCell,
   marcas: { mayor: boolean; actual: boolean },
 ): string {
+  const conSharpe = typeof c.sharpe === 'number' && Number.isFinite(c.sharpe);
   const partes = [
     `Entrada ±${num(c.entry_z)}, salida ±${num(c.exit_z)}, stop ±${num(c.stop_z)}`,
-    `Sharpe de validación ${formatNumber(c.sharpe ?? null, 2)}`,
+    conSharpe
+      ? `Sharpe de validación ${formatNumber(c.sharpe ?? null, 2)}`
+      : (c.n_trades ?? 0) === 0
+        ? 'sin Sharpe de validación: no operó'
+        : 'sin Sharpe de validación',
     `${formatEntero(c.n_trades ?? 0)} operaciones cerradas`,
   ];
   if (c.insufficient_sample) partes.push(`muestra insuficiente (${ETIQUETA_INSUFICIENTE})`);
@@ -471,7 +491,7 @@ export function cifrasSeleccion(r: ThresholdGridResult): CifrasSeleccion | null 
 /** Las cifras con las mismas palabras que la nota del servidor («En esta rejilla: …»). */
 export function textoCifras(c: CifrasSeleccion): string {
   return (
-    `En esta rejilla: K = ${formatEntero(c.k)} combinaciones evaluadas y un error estándar del ` +
+    `En esta rejilla: K = ${formatConteo(c.k, 'combinación evaluada', 'combinaciones evaluadas')} y un error estándar del ` +
     `Sharpe de ${dos(c.se)} (${formatNumber(c.anos, 1)} años de validación); el máximo esperado ` +
     `por azar, si las combinaciones fueran independientes, es ≈ ${dos(c.emaxK)} × ${dos(c.se)} ≈ ` +
     `${formatNumber(c.nulo, 1)}.`

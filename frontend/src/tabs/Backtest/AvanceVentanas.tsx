@@ -452,9 +452,10 @@ function ResultadoAvance({
         </h4>
         <p className="text-sm" data-testid="resumen-avance">
           {formatEntero(r.windows.length)} {r.windows.length === 1 ? 'ventana' : 'ventanas'} ·{' '}
-          {formatEntero(ag.n_windows_traded)} operaron · {formatEntero(ag.n_windows_not_traded)} sin
-          operar · rango {formatRangoFechas(r.range.start, r.range.end)} (
-          {formatEntero(r.range.n_obs)} obs. de formación + validación)
+          {formatEntero(ag.n_windows_traded)} {ag.n_windows_traded === 1 ? 'operó' : 'operaron'} ·{' '}
+          {formatEntero(ag.n_windows_not_traded)} sin operar · rango{' '}
+          {formatRangoFechas(r.range.start, r.range.end)} ({formatEntero(r.range.n_obs)} obs. de
+          formación + validación)
           {r.range.n_unused_start > 0
             ? ` · ${formatEntero(r.range.n_unused_start)} obs. sin usar (${formatRangoFechas(r.range.unused_start, r.range.unused_end)})`
             : ''}

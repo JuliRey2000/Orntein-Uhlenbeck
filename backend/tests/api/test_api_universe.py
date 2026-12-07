@@ -490,6 +490,31 @@ def test_replay_con_una_instantanea_que_falta_se_detiene(client, jobs, lab_setti
     assert (err["details"]["pedidas"], err["details"]["cargadas"]) == (4, 3)
 
 
+def test_replay_sin_instantanea_sintetica_no_habla_de_yahoo(client, jobs, lab_settings):
+    """Conocido de la fase 4: el error de una instantánea SINTÉTICA que falta explicaba que «Yahoo
+    reajusta todo el histórico». Una serie sintética se regenera igual con su semilla: el
+    mensaje lo dice y no nombra a Yahoo."""
+    universe = client.get(SYNTHETIC).json()
+    ref = {"provider": "synthetic", "start": universe["start"], "end": universe["end"]}
+    body = {"series": [{"ref": {**ref, "symbol": s}} for s in UNIVERSE_SYMBOLS[:3]]}
+    r = client.post(RANK, json=body)
+    assert r.status_code == 202, r.text
+    job = finished(client, jobs, r.json()["job_id"])
+    assert job["status"] == "completado", job
+    files = zip_files(client.post(export_url(job["id"]), json={}).content)
+    config = json.loads(files[f"SINTETICO_{CONFIG_FILE}"])
+    missing = config["series"][0]["ref"]
+    for path in Path(lab_settings.cache_dir).glob(f"*/*/{missing['snapshot_id']}.parquet"):
+        path.unlink()
+    r = client.post(REPLAY, json=config)
+    assert r.status_code == 202, r.text
+    err = finished(client, jobs, r.json()["job_id"])["error"]
+    assert err["code"] == "SNAPSHOT_NO_ENCONTRADO", err
+    assert "Yahoo" not in err["message"]
+    assert "serie SINTÉTICA" in err["message"]
+    assert "con la misma semilla y los mismos parámetros" in err["message"]
+
+
 # --------------------------------------------------------------------------- exportación
 
 

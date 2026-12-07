@@ -142,6 +142,25 @@ def test_missing_snapshot_raises_spanish_error(tmp_path):
 
 
 @pytest.mark.parametrize(
+    ("snapshot_id", "expected", "absent"),
+    [
+        ("yahoo_KO_1d_000000000000", "Yahoo reajusta todo el histórico", "SINTÉTICA"),
+        ("synthetic_SINT-UNI-02_1d_000000000000", "es una serie SINTÉTICA", "Yahoo"),
+        ("csv_MIO_1d_000000000000", "vuelve a cargar el mismo archivo", "Yahoo"),
+        ("otro_X_1d_000000000000", "si el proveedor reajustó el histórico", "Yahoo"),
+    ],
+)
+def test_instantanea_que_falta_aconseja_segun_su_proveedor(tmp_path, snapshot_id, expected, absent):
+    """Conocido de la fase 4: el consejo hablaba de Yahoo aunque la serie fuera sintética."""
+    with pytest.raises(DataError) as exc_info:
+        SnapshotCache(tmp_path).get(snapshot_id)
+    message = exc_info.value.message
+    assert f"«{snapshot_id}»" in message
+    assert expected.lower() in message.lower()
+    assert absent not in message
+
+
+@pytest.mark.parametrize(
     ("symbol", "safe"),
     [
         ("^GSPC", "_GSPC"),

@@ -20,6 +20,9 @@ import {
   mapasPorStop,
   mayorSharpeDeValidacion,
   separarAvisos,
+  SIN_OPERACIONES,
+  textoCifras,
+  textoSinSharpe,
   textoValores,
   TRAMA_ALFA,
   TRAMA_CSS,
@@ -270,6 +273,26 @@ describe('mapas, color y avisos', () => {
     expect(colorSharpe(0, 2, true).pastilla).toBe(false);
     expect(TRAMA_ALFA).toBe(0.22);
     expect(TRAMA_CSS).toContain('rgba(31, 41, 55, 0.22)');
+  });
+
+  it('B8: K = 1 en singular', () => {
+    expect(textoCifras({ k: 1, se: 0.92, anos: 1.2, emaxK: 0, nulo: 0 })).toContain(
+      'En esta rejilla: K = 1 combinación evaluada y un error estándar',
+    );
+    expect(textoCifras({ k: 24, se: 0.92, anos: 1.2, emaxK: 2, nulo: 1.8 })).toContain(
+      'K = 24 combinaciones evaluadas y',
+    );
+  });
+
+  it('B6: una celda evaluada sin Sharpe dice que no operó, sin «—»', () => {
+    const base = CELDAS[6]!;
+    const sinOp = { ...base, sharpe: null, n_trades: 0 };
+    expect(textoSinSharpe(sinOp)).toBe(SIN_OPERACIONES);
+    expect(SIN_OPERACIONES).toBe('sin op.');
+    expect(textoSinSharpe({ n_trades: 3 })).toBe('sin Sharpe');
+    const texto = descripcionCelda(sinOp, { mayor: false, actual: false });
+    expect(texto).toContain('sin Sharpe de validación: no operó');
+    expect(texto).not.toContain('—');
   });
 
   it('describe cada celda en texto (el color nunca va solo)', () => {

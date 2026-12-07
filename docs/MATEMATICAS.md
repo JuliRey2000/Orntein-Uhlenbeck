@@ -31,7 +31,7 @@ Las decisiones citadas entre paréntesis (E2, O2, S1, …) están explicadas en
 9. [Bandas, intervalos e incertidumbre de parámetros](#9-bandas-intervalos-e-incertidumbre-de-parámetros)
 10. [z-score fijo y z-score móvil](#10-z-score-fijo-y-z-score-móvil)
     - [10.1 Spread recalibrado: por qué no es un único OU](#101-spread-recalibrado-por-qué-no-es-un-único-ou)
-    - [10.2 Potencia de un tramo de 252 observaciones](#102-potencia-de-un-tramo-de-252-observaciones)
+    - [10.2 Potencia de la ventana de 252 observaciones de cada recalibración](#102-potencia-de-la-ventana-de-252-observaciones-de-cada-recalibración)
 11. [Reglas de la estrategia](#11-reglas-de-la-estrategia)
 12. [Dimensionamiento de las piernas](#12-dimensionamiento-de-las-piernas)
 13. [División de la muestra y convención de ejecución](#13-división-de-la-muestra-y-convención-de-ejecución)
@@ -515,7 +515,7 @@ reconoce que se buscó entre muchos pares.
 **Fórmula** (decisiones H1 y H9):
 
 ```text
-Familia:       m = 2·K     K = pares con Engle–Granger calculado en las dos direcciones,
+Familia:       m = 2·N     N = pares con Engle–Granger calculado en las dos direcciones,
                                estadístico finito y p finito en [0, 1]
 Orden:         series por (proveedor, símbolo); pares (i, j) con i < j;
                de cada par, [p(A sobre B), p(B sobre A)]
@@ -582,10 +582,17 @@ Los 36 salen «supuestos dudosos»: alguna serie no parece I(1), y entonces los 
 Engle–Granger de todos sus pares dejan de ser fiables a la vez; eso no lo corrige
 ningún ajuste por pruebas múltiples, tampoco BY. Ningún falso rechazo llega a ✅:
 quedan «inestable» o «supuestos dudosos» por la estabilidad (sección 6) y las
-comprobaciones de I(1) (sección 3). Lo que afirma el
-laboratorio es eso: con esas comprobaciones, la FDP de los pares ✅ se mantiene
-≤ q + 0,03 (una prueba automática lo verifica en la suite lenta). **BH por sí
-solo no lo garantiza en un universo.** BY es la opción conservadora cuando
+comprobaciones de I(1) (sección 3).
+
+Lo que se midió es eso, y nada más: en 20 semillas del universo **sintético**, la
+FDP media de los pares ✅ (una estimación de su FDR, la proporción *esperada* de
+falsos) quedó por debajo de q + 0,03, que es lo que comprueba una prueba automática
+de la suite lenta. Es una medición con un generador concreto, no una garantía para
+otros universos (con datos reales la dependencia puede ser otra) ni para un ranking
+concreto: la FDP es la proporción de falsos de **una** tabla, una variable
+aleatoria, y la de una tabla puede ser mayor que su media. **BH por sí solo no
+controla la FDR en un universo** con pares que comparten series, y ningún método
+controla la FDP de una tabla concreta. BY es la opción conservadora cuando
 sospechas una dependencia fuerte (muchas series del mismo sector, un índice y sus
 componentes), a costa de potencia.
 
@@ -1284,7 +1291,7 @@ válido no prueba que la relación siga viva (sección 10.2).
 validación y la prueba) y `mrlab.backtest.engine` (rebalanceo y salida
 `recalibracion`).
 
-### 10.2 Potencia de un tramo de 252 observaciones
+### 10.2 Potencia de la ventana de 252 observaciones de cada recalibración
 
 **Intuición.** Un OU verdadero con vida media de 14 días, observado durante 252
 días, no siempre parece estacionario: la prueba ADF necesita muestras largas para
@@ -1296,10 +1303,10 @@ muchos tramos por falta de potencia, y el alumno lo leería como una ruptura.
 
 ```text
 Tramo válido  ⇔  datos suficientes  y  0 < b̂_k < 1
-ADF del residuo del tramo (N = 2):        se calcula y se informa («K_r de K»); NO decide
+ADF del residuo del tramo (N = 2):        se calcula y se informa (cuántos tramos rechazan); NO decide
 Vida media del tramo fuera de [1, 126]:   se marca; NO invalida
 Permiso para operar:                      el de la formación (O7 completo)
-Tramo no válido:                          cierra la posición y no deja entrar (salida «recalibracion»)
+Tramo no válido:                          cierra la posición y no deja entrar (motivo «Recalibración de β»)
 ```
 
 **Medición.** `cd backend && python scripts/potencia_tramos.py` (semilla 20261206,
@@ -1331,18 +1338,21 @@ Cómo leerla:
   sección 8.5); exigir además la vida media en [1, 126] solo lo baja al 95 % y al
   90 %.
 
-Por eso un tramo solo exige 0 < b̂ < 1, el ADF del tramo se muestra sin decidir y
-**un tramo válido no prueba que la relación siga viva**. La evidencia de
+Por eso un tramo de recalibración solo exige 0 < b̂ < 1, el ADF de su ventana se
+muestra sin decidir y **un tramo de recalibración válido no prueba que la relación
+siga viva**. La evidencia de
 cointegración del par es la de la formación; la recalibración no la renueva. El
 laboratorio lo dice así:
 
-> «Potencia. Cada tramo se estima con 252 observaciones. Con tan pocas, la prueba
-> ADF tiene poca potencia: con un OU verdadero de vida media de 14 días, rechaza
-> la raíz unitaria solo en un tercio de las ventanas de 252. Por eso un tramo solo
-> exige 0 < b̂ < 1 y el ADF del tramo se muestra sin decidir. La otra cara: un
-> tramo válido no prueba que la relación siga viva. Con una relación rota, casi
-> todos los tramos siguen teniendo 0 < b̂ < 1. La evidencia de cointegración del
-> par es la de la formación; la recalibración no la renueva.»
+> «Potencia. Cada β de la recalibración se estima con las 252 observaciones
+> anteriores a su tramo de recalibración. Con tan pocas, la prueba ADF tiene poca
+> potencia: con un OU verdadero de vida media de 14 días, rechaza la raíz unitaria
+> solo en un tercio de las ventanas de 252. Por eso un tramo de recalibración solo
+> exige 0 < b̂ < 1 y el ADF de su ventana se muestra sin decidir. La otra cara: un
+> tramo de recalibración válido no prueba que la relación siga viva. Con una
+> relación rota, casi todos los tramos de recalibración siguen teniendo
+> 0 < b̂ < 1. La evidencia de cointegración del par es la de la formación; la
+> recalibración no la renueva.»
 
 **En el código:** `mrlab.model.recalibration` (`RECALIBRATION_POWER_NOTE`) y
 `backend/scripts/potencia_tramos.py` (la misma tabla; con `--json`, en JSON).
@@ -1614,6 +1624,12 @@ la configuración):
 > un par cointegrado de verdad saldrán «sin operar», y esto no prueba que la
 > relación se haya roto.»
 
+Si la formación completa tiene 504 observaciones o menos (por ejemplo, 630
+observaciones con una división 80/20/0), la ventana no tiene menos datos que ella y
+el texto no habla de «menos potencia» (decisión H68): dice que la ventana estima con
+tantas o más observaciones que la formación, y que aun así una ventana «sin operar»
+no prueba que la relación se haya roto.
+
 **Métricas del agregado** (decisión H30). Cada ventana opera con el capital
 inicial C₀ fijo: lo ganado en una ventana no se reinvierte en la siguiente. Por
 eso la curva agregada es aditiva y los rendimientos se miden sobre C₀, no sobre la
@@ -1881,8 +1897,9 @@ optimista (sección 16.4).
 **Intuición.** Si pruebas K combinaciones de umbrales y te quedas con la de mayor
 Sharpe de validación, ese máximo sale alto aunque ninguna combinación tenga
 ventaja real: entre muchos intentos, el azar produce alguno bueno. Lo mismo pasa
-al ordenar K pares por su Sharpe de validación. El valor esperado de ese máximo
-por puro azar da una referencia de cuánto puede deberse a la suerte.
+al ordenar N pares por su Sharpe de validación (ahí los K intentos son los N
+pares). El valor esperado de ese máximo por puro azar da una referencia de cuánto
+puede deberse a la suerte.
 
 **Fórmula** (decisión H20):
 

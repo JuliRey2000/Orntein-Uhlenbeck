@@ -40,7 +40,8 @@ Avance por ventanas (fase 4, WP8c; sección «avance por ventanas» al final del
 - ``WalkForwardRequest`` (POST /walkforward) y ``WalkForwardExportRequest`` (más ``excel_es``):
   la configuración base. ``extra="forbid"``: las ventanas son fijas (504/126, H13) y un cuerpo
   con E o V (``estimation_obs``, ``evaluation_obs``, ``step``, «E», «V») responde 422 en
-  cualquier nivel (la raíz, ``config`` o un objeto anidado, H52). ``core_config()`` →
+  cualquier nivel (la raíz, ``config`` o un objeto anidado, H52); ``config.avance_por_ventanas``
+  con 504/126/126 (el ``avance_config.json`` exportado) se descarta (H70). ``core_config()`` →
   ``RunConfig`` del núcleo tras ``check_walkforward_config`` (los 400 síncronos de B.1 y B.6,
   sin cargar datos).
 - ``walkforward_result(run)`` → ``WalkForwardResult`` (``JobOut.result`` cuando
@@ -177,6 +178,7 @@ from mrlab.reporting.run_config import (
     ThresholdCell,
     ThresholdTuningRecord,
 )
+from mrlab.reporting.walkforward_export import CONFIG_KEY as WALKFORWARD_CONFIG_KEY
 from mrlab.stats.cointegration import (
     DIRECTION_ORDER,
     Direction,
@@ -1473,13 +1475,26 @@ WALKFORWARD_FIXED_MESSAGE = (
     "y {v} de evaluación (paso {v}). Son fijos en esta versión para que nadie pruebe tamaños de "
     "ventana sobre los mismos datos hasta encontrar uno favorable (decisión H13)."
 )
+#: Clave informativa de ``avance_config.json`` (``CONFIG_KEY`` de la exportación) y los
+#: tamaños que escribe. ``config`` la admite solo con estos valores y la descarta antes de
+#: validar, para que el archivo exportado se pueda reenviar tal cual (decisión H70); con otro
+#: tamaño responde el 422 de H13 y con otra clave dentro, «campo no permitido».
+WALKFORWARD_INFO_KEY = WALKFORWARD_CONFIG_KEY
+WALKFORWARD_INFO_SIZES = {
+    "observaciones_estimacion": WF_ESTIMATION_OBS,
+    "observaciones_evaluacion": WF_EVALUATION_OBS,
+    "paso": WF_STEP,
+}
+WALKFORWARD_INFO_TEXT = "nota"
 
 WALKFORWARD_FIELDS = {
     "config": (
         "Configuración base del par: la misma que en POST /api/backtest. Las ventanas recorren "
         "solo formación y validación de su división (o todos los datos si la fracción de prueba "
         "es 0); include_test debe ser false, la recalibración de β debe ser null y "
-        "analysis.min_train_obs y analysis.stability_window no pueden superar 504."
+        "analysis.min_train_obs y analysis.stability_window no pueden superar 504. El "
+        "avance_config.json exportado se puede enviar tal cual: su clave informativa "
+        "avance_por_ventanas se admite solo con 504, 126 y 126, y no se lee."
     ),
 }
 WALKFORWARD_EXPORT_FIELDS = {
@@ -1568,6 +1583,34 @@ def _fixed_window_field(value: Any, depth: int = 0) -> str | None:
     return None
 
 
+def _without_window_info(data: Any) -> Any:
+    """``data`` sin ``config.avance_por_ventanas`` cuando esa clave trae exactamente lo que
+    escribe ``avance_config.json`` (los tamaños fijos y su nota): es informativa y no se lee.
+    Un tamaño distinto → ``RequestValueError`` con el mensaje de H13; otra forma se deja tal
+    cual para que el modelo responda «campo no permitido» con su ruta."""
+    if not isinstance(data, dict):
+        return data
+    config = data.get("config")
+    if not isinstance(config, dict) or WALKFORWARD_INFO_KEY not in config:
+        return data
+    info = config[WALKFORWARD_INFO_KEY]
+    allowed = {*WALKFORWARD_INFO_SIZES, WALKFORWARD_INFO_TEXT}
+    if not isinstance(info, dict) or not set(info) <= allowed:
+        return data
+    for name, fixed in WALKFORWARD_INFO_SIZES.items():
+        value = info.get(name, fixed)
+        if isinstance(value, bool) or value != fixed:
+            raise RequestValueError(
+                WALKFORWARD_FIXED_MESSAGE.format(
+                    field=f"config.{WALKFORWARD_INFO_KEY}.{name}",
+                    e=WF_ESTIMATION_OBS,
+                    v=WF_EVALUATION_OBS,
+                )
+            )
+    rest = {key: value for key, value in config.items() if key != WALKFORWARD_INFO_KEY}
+    return {**data, "config": rest}
+
+
 class WalkForwardRequest(BaseModel):
     """Avance por ventanas de un par: la configuración base (sección B). Las ventanas son fijas:
     504 observaciones de estimación y 126 de evaluación, con paso 126 (decisión H13)."""
@@ -1584,7 +1627,10 @@ class WalkForwardRequest(BaseModel):
     @classmethod
     def _fixed_windows(cls, data: Any) -> Any:
         """E y V no se envían (B.1, H13): 422 con un mensaje que explica por qué, en cualquier
-        nivel del cuerpo (H52). Los demás campos desconocidos dan «campo no permitido»."""
+        nivel del cuerpo (H52). Los demás campos desconocidos dan «campo no permitido», salvo
+        ``config.avance_por_ventanas`` con los tamaños fijos (el ``avance_config.json``
+        exportado, H70), que se descarta."""
+        data = _without_window_info(data)
         name = _fixed_window_field(data)
         if name is not None:
             raise RequestValueError(

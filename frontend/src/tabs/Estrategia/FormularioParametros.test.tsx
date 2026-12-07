@@ -52,22 +52,24 @@ describe('Recalibración de β en los parámetros de la estrategia', () => {
       'la serie completa no es un único proceso OU',
     );
     expect(screen.getByTestId('texto-potencia-tramos')).toHaveTextContent(
-      'Cada tramo se estima con 252 observaciones',
+      'Cada β de la recalibración se estima con las 252 observaciones anteriores',
     );
 
     await usuario.click(casilla);
     expect(recal()).toBeUndefined();
   });
 
-  it('explica la potencia de un tramo y que un tramo válido no prueba que la relación siga viva', () => {
+  it('explica la potencia de la ventana de cada recalibración y que un tramo válido no prueba nada', () => {
     render(<FormularioEstrategia />);
     const tarjeta = screen.getByTestId('tarjeta-beta-recalibrado');
     expect(tarjeta).toHaveTextContent('Intuición.');
     expect(tarjeta).toHaveTextContent('Fórmula.');
     expect(tarjeta).toHaveTextContent('Ejemplo numérico.');
     const potencia = screen.getByTestId('texto-potencia-tramos');
-    expect(potencia).toHaveTextContent('un tramo válido no prueba que la relación siga viva');
-    expect(potencia).toHaveTextContent('el ADF del tramo se muestra sin decidir');
+    expect(potencia).toHaveTextContent(
+      'un tramo de recalibración válido no prueba que la relación siga viva',
+    );
+    expect(potencia).toHaveTextContent('el ADF de su ventana se muestra sin decidir');
     expect(tarjeta).toHaveTextContent('se calcula y se informa, pero no decide');
     // Sin lenguaje promocional.
     expect(tarjeta).not.toHaveTextContent(/óptim|ganadora|rentable|garantizada/i);

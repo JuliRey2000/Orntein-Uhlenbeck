@@ -81,8 +81,8 @@ H35–H39):
 ```
 cargar las series y sus ejecutables (2..30) → división común 60/20/20 sobre la intersección
 de fechas (fechas de corte) → cortar cada serie al final de la validación común
-→ pasada 1: analyze_pair de cada par (m = 2) → familia BH/BY con los pares que tienen
-Engle–Granger en las dos direcciones (m = 2K) → pasada 2: apply_evidence_family (solo vuelve
+→ pasada 1: analyze_pair de cada par (m = 2) → familia BH/BY con los N pares que tienen
+Engle–Granger en las dos direcciones (m = 2N) → pasada 2: apply_evidence_family (solo vuelve
 a decidir la evidencia) → clasificados (✅ y estrategia permitida) → validación simulada con
 los mismos umbrales para todos → puntaje R1 = Σ wᵢ·sᵢ (nunca PnL) → columna «Prueba»
 (solo lee el registro de estudios)
@@ -146,7 +146,7 @@ etiquetas en `/docs`: «ranking», «avance por ventanas» y, para la rejilla, �
 | POST | `/universe/rank/replay` | contenido exacto de `ranking_config.json` (`UniverseRankConfigIn`) → 202 `JobAccepted`, trabajo `ranking` (comprueba versión, hash e instantáneas antes de crearlo; usa las fechas de corte congeladas) |
 | GET | `/universe/synthetic` | → `SyntheticUniverseOut` (14 series SINTÉTICAS `SINT-UNI-01…14`, semilla 7, listas para `/universe/rank`, y la verdad del generador: 8 de 91 pares cointegrados por construcción) |
 | POST | `/universe/rank/{job_id}/export` | `{weights?, excel_es?}` (`{}` vale) → ZIP determinista de 6 archivos (`LEEME.txt`, `ranking.csv`, `descartes.csv`, `familia_fdr.csv`, `no_evaluados.csv`, `ranking_config.json`); `ranking_<hash8>.zip` o `SINTETICO_ranking_<hash8>.zip` |
-| POST | `/walkforward` | `{config: RunConfig}` → 202 `JobAccepted`, trabajo `avance_por_ventanas`; resultado `WalkForwardResult` en `/jobs/{id}` (E = 504, V = 126 y paso 126 fijos) |
+| POST | `/walkforward` | `{config: RunConfig}` → 202 `JobAccepted`, trabajo `avance_por_ventanas`; resultado `WalkForwardResult` en `/jobs/{id}` (E = 504, V = 126 y paso 126 fijos; el `avance_config.json` exportado vale tal cual como `config`: su clave `avance_por_ventanas` solo se admite con 504/126/126 y no se lee, H70) |
 | POST | `/walkforward/export` | `{config: RunConfig, excel_es?}` → ZIP de 5 archivos (`LEEME.txt`, `ventanas.csv`, `diario.csv`, `operaciones.csv`, `avance_config.json`); recalcula el avance de forma síncrona; `avance_<A>_<B>.zip` (con prefijo `SINTETICO_` si aplica) |
 | GET / DELETE | `/jobs`, `/jobs/{id}` | → `JobSummaryOut[]` (con `detail`, el resumen del resultado; H60), `JobOut` (progreso, resultado o error; `result` discriminado por `kind`, ver §3.1); DELETE cancela (409 si ya terminó) |
 | POST | `/studies` | `{config: RunConfig, name}` → 201 `StudyOut` (congela instantáneas y división) |
@@ -295,7 +295,7 @@ Todos los mensajes van en español y dicen qué hacer.
 | `UNIVERSO_DUPLICADO` | 400 | `/universe/rank`, `/universe/rank/replay` | una serie repetida (mismo proveedor y símbolo) |
 | `UNIVERSO_INSUFICIENTE` | 400 y error del trabajo | `/universe/rank`, `/universe/rank/replay` | 400: menos de 2 series en la petición; error del trabajo: se cargaron menos de 2 (los errores de carga van en `details`) |
 | `UNIVERSO_DEMASIADO_GRANDE` | — (núcleo) | — | más de 30 series en `rank_universe`. Por la API no llega a producirse: una lista de más de 30 series no valida antes (422 `PETICION_INVALIDA`) |
-| `UNIVERSO_SIN_HISTORIAL_COMUN` | error del trabajo | `/universe/rank`, `/universe/rank/replay` | las fechas comunes de todas las series y sus ejecutables no llegan al mínimo de formación (834 con los valores por defecto); nombra la serie que empieza más tarde y la que tiene menos fechas |
+| `UNIVERSO_SIN_HISTORIAL_COMUN` | error del trabajo | `/universe/rank`, `/universe/rank/replay` | las fechas comunes de todas las series y sus ejecutables no llegan al mínimo de formación (834 con los valores por defecto); nombra la serie cuya retirada alarga la historia común (`details.serie_que_acorta`, la que ofrece quitar la pestaña 3) o, si todas tienen las mismas fechas, la formación mínima que bastaría (`details.formacion_minima`) |
 | `RANKING_EN_CURSO` | 400 | `/universe/rank`, `/universe/rank/replay` | ya hay un ranking pendiente o en curso (§3.1) |
 | `RANKING_CONFIG_VERSION_DESCONOCIDA` | 400 | `/universe/rank/replay` | `schema_version` distinto de 1; se comprueba primero |
 | `RANKING_CONFIG_HASH_DISTINTO` | 400 | `/universe/rank/replay` | `ranking_hash` ausente o distinto del recalculado: el archivo se modificó después de exportarlo |

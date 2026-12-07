@@ -86,6 +86,41 @@ beforeEach(() => {
   vi.restoreAllMocks();
 });
 
+describe('B6: celdas evaluadas sin operaciones', () => {
+  it('se escriben «sin op.» (no «—», que es «omitida») y la leyenda no inventa una escala', async () => {
+    const usuario = userEvent.setup();
+    prepararPar();
+    const sinOperaciones = structuredClone(COINT);
+    sinOperaciones.cells = (sinOperaciones.cells ?? []).map((c) =>
+      c.omitted_code ? c : { ...c, sharpe: null, n_trades: 0, insufficient_sample: true },
+    );
+    sinOperaciones.highest_index = null;
+    mockRejilla(sinOperaciones);
+    render(<AjusteUmbrales />);
+    await calcular(usuario);
+    const celda = screen.getByTestId('celda-rejilla-5');
+    expect(celda).toHaveTextContent('sin op.');
+    expect(celda).not.toHaveTextContent('—');
+    expect(celda).toHaveAccessibleName(/sin Sharpe de validación: no operó; 0 operaciones/);
+    const leyenda = screen.getByTestId('leyenda-rejilla');
+    expect(leyenda).toHaveTextContent('sin op. = evaluada, pero sin operaciones en la validación');
+    expect(leyenda).toHaveTextContent('— = combinación omitida');
+    expect(within(leyenda).getByTestId('leyenda-sin-sharpe')).toBeInTheDocument();
+    expect(leyenda).not.toHaveTextContent('Sharpe 0,50');
+  });
+
+  it('con Sharpe, la escala de color se mantiene', async () => {
+    const usuario = userEvent.setup();
+    prepararPar();
+    mockRejilla();
+    render(<AjusteUmbrales />);
+    await calcular(usuario);
+    const leyenda = screen.getByTestId('leyenda-rejilla');
+    expect(within(leyenda).queryByTestId('leyenda-sin-sharpe')).not.toBeInTheDocument();
+    expect(leyenda).toHaveTextContent(/Sharpe -?\d/);
+  });
+});
+
 describe('AjusteUmbrales: rejilla solo con la validación', () => {
   it('pide la rejilla por defecto sin la prueba y muestra el mapa accesible', async () => {
     const usuario = userEvent.setup();
@@ -146,6 +181,15 @@ describe('AjusteUmbrales: rejilla solo con la validación', () => {
     // El aviso de selección múltiple (D.2) está en el diálogo.
     expect(within(d!).getByTestId('dialogo-aviso-seleccion')).toHaveTextContent(
       'Elegir el mayor de K resultados sobreajusta a la validación',
+    );
+    // En otro par el servidor no dice «validación optimista» (TUNING_OTHER_PAIR_NOTE): el
+    // diálogo ya no lo promete (revisión de la fase 4, ronda 2).
+    expect(d).not.toHaveTextContent('también si después cambias de par');
+    expect(d).toHaveTextContent(
+      'Cualquier backtest de este par con ellos mostrará el aviso de validación optimista',
+    );
+    expect(d).toHaveTextContent(
+      'en otro par, el aviso dirá que se eligieron con la validación de este y que no son los de partida',
     );
     expect(labStore.getState().config.strategy.entry_z).toBeUndefined();
     expect(labStore.getState().registroUmbrales).toBeNull();

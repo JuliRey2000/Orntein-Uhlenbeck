@@ -65,6 +65,32 @@ beforeEach(() => {
 });
 
 describe('β fijo frente a recalibrado', () => {
+  it('B4: si ningún tramo tuvo datos para estimar b̂, no habla de la potencia del ADF', async () => {
+    const usuario = userEvent.setup();
+    prepararPar();
+    const sinDatos = structuredClone(RECAL);
+    const reb = sinDatos.segments!.validacion!.rebalancing!;
+    reb.segments = reb.segments.map((s) => ({
+      ...s,
+      valid: false,
+      reason:
+        'datos insuficientes: la ventana de 2.520 observaciones empezaría antes del primer dato',
+      b_hat: null,
+      adf_pvalue: null,
+      adf_rejects: null,
+    }));
+    vi.spyOn(api, 'backtest').mockImplementation((config: RunConfigIn) =>
+      Promise.resolve(config.strategy?.beta_recalibration ? sinDatos : FIJO),
+    );
+    render(<ComparacionBeta />);
+    await usuario.click(screen.getByTestId('comparar-beta'));
+    const resumen = await screen.findByTestId('resumen-tramos');
+    expect(resumen).toHaveTextContent(
+      'Tramos válidos: 0 de 15; ningún tramo tuvo datos suficientes para estimar b̂ ni el ADF',
+    );
+    expect(resumen).not.toHaveTextContent('baja potencia');
+  });
+
   it('hace dos POST /backtest (β fijo y recalibrado), sin la prueba', async () => {
     const usuario = userEvent.setup();
     prepararPar();
@@ -213,8 +239,12 @@ describe('β fijo frente a recalibrado', () => {
     expect(textos).toHaveTextContent(
       'la serie completa no es un único proceso OU de parámetros constantes',
     );
-    expect(textos).toHaveTextContent('Potencia. Cada tramo se estima con 504 observaciones.');
-    expect(textos).toHaveTextContent('un tramo válido no prueba que la relación siga viva');
+    expect(textos).toHaveTextContent(
+      'Potencia. Cada β de la recalibración se estima con las 504 observaciones anteriores',
+    );
+    expect(textos).toHaveTextContent(
+      'un tramo de recalibración válido no prueba que la relación siga viva',
+    );
     await usuario.click(screen.getByTestId('comparar-beta'));
     await screen.findByTestId('resultado-comparacion-beta');
     expect(backtest.mock.calls.map((c) => c[0].strategy?.beta_recalibration ?? null)).toEqual([

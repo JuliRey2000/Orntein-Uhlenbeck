@@ -48,6 +48,7 @@ import {
 } from '@/components';
 import { tituloCausa } from '@/lib/estados';
 import {
+  formatConteo,
   formatEntero,
   formatMoneda,
   formatNumber,
@@ -583,7 +584,7 @@ export function AjusteUmbrales() {
     setSeleccion(res.highest_index ?? res.current_index ?? primera);
     setAnuncio(
       res.strategy_allowed
-        ? `Rejilla calculada: K = ${formatEntero(res.k_evaluated)} combinaciones evaluadas en la validación.`
+        ? `Rejilla calculada: K = ${formatConteo(res.k_evaluated, 'combinación evaluada', 'combinaciones evaluadas')} en la validación.`
         : 'La estrategia está bloqueada: la rejilla no simula ninguna celda.',
     );
   }
@@ -718,9 +719,14 @@ export function AjusteUmbrales() {
               </p>
             )}
             <p className="text-sm" data-testid="k-rejilla">
-              K = {formatEntero(lectura.kCoherentes)} combinaciones que cumplen salida &lt; entrada
-              &lt; stop (de {formatEntero(lectura.kTotal)} en la rejilla; como mucho 8 × 6 × 4 =
-              192).
+              K ={' '}
+              {formatConteo(
+                lectura.kCoherentes,
+                'combinación que cumple',
+                'combinaciones que cumplen',
+              )}{' '}
+              salida &lt; entrada &lt; stop (de {formatEntero(lectura.kTotal)} en la rejilla; como
+              mucho 8 × 6 × 4 = 192).
             </p>
             {avisoRecal && (
               <Aviso

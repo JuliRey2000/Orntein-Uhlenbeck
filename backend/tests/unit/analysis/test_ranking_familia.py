@@ -212,6 +212,53 @@ def test_historial_comun_insuficiente_nombra_la_serie_mas_tardia():
     assert exc.details["minimo_fechas"] == 834
 
 
+def test_historial_comun_insuficiente_por_la_fraccion_no_culpa_a_ninguna_serie():
+    """Revisión de la fase 4, ronda 2 (H66): con las mismas 1.500 fechas en todas las series y
+    una formación del 33,3 % (499 < 500), antes el mensaje culpaba a una serie cualquiera
+    («Quita esa serie del universo») y la pestaña 3 ofrecía quitarla, sin arreglar nada."""
+    dated = [(name, _idx("2018-01-01", 1500)) for name in ("COI-A", "COI-B", "CBC-A")]
+    split = SplitConfig(train=0.333, validation=0.333, test=0.334)
+    with pytest.raises(DataError) as err:
+        universe_cut_dates(dated, split, 500)
+    exc = err.value
+    assert exc.code == "UNIVERSO_SIN_HISTORIAL_COMUN"
+    assert "Quita esa serie" not in exc.message
+    assert "Todas las series tienen las mismas 1.500 fechas" in exc.message
+    assert "basta una formación de al menos 33,4 % (ahora 33,3 %)" in exc.message
+    assert exc.details["serie_que_acorta"] is None
+    assert exc.details["todas_las_mismas_fechas"] is True
+    assert exc.details["formacion_minima"] == 0.334
+    assert math.floor(1500 * 0.334) >= 500
+
+
+def test_historial_comun_nombra_solo_una_serie_que_lo_acorta_de_verdad():
+    late = _idx("2019-01-01", 600)
+    # Una serie tardía: quitarla alarga la intersección hasta 1.200 fechas, suficientes.
+    one = [("AAA", _idx("2016-01-04", 1200)), ("BBB", _idx("2016-01-04", 1200)), ("TARDE", late)]
+    with pytest.raises(DataError) as err:
+        universe_cut_dates(one, SplitConfig(), 500)
+    assert err.value.details["serie_que_acorta"] == "TARDE"
+    assert err.value.details["n_comunes_sin_ella"] == 1200
+    assert "sin ella habría 1.200 fechas comunes, suficientes. Quita esa serie" in err.value.message
+    # Dos series tardías con las mismas fechas: quitar una sola no sirve.
+    two = [*one[:2], ("TARDE1", late), ("TARDE2", late)]
+    with pytest.raises(DataError) as err:
+        universe_cut_dates(two, SplitConfig(), 500)
+    assert err.value.details["serie_que_acorta"] is None
+    assert "Quita esa serie" not in err.value.message
+    assert "Quitar una sola serie no alarga la historia común" in err.value.message
+    # Con dos series no se ofrece quitar ninguna: el universo necesita al menos 2.
+    with pytest.raises(DataError) as err:
+        universe_cut_dates([one[0], one[2]], SplitConfig(), 500)
+    assert err.value.details["serie_que_acorta"] is None
+    # Un ejecutable cuenta con su serie: quitar «BBB» quita también su ejecutable tardío.
+    with_exec = [*one[:2], ("XB (ejecutable de BBB)", late), ("CCC", _idx("2016-01-04", 1200))]
+    with pytest.raises(DataError) as err:
+        universe_cut_dates(with_exec, SplitConfig(), 500, owners=["AAA", "BBB", "BBB", "CCC"])
+    assert err.value.details["serie_que_acorta"] == "BBB"
+    assert "«BBB» (con «XB (ejecutable de BBB)»)" in err.value.message
+
+
 def test_division_congelada():
     dated = [("AAA", _idx("2016-01-04", 1000)), ("BBB", _idx("2016-01-04", 1000))]
     cut = universe_cut_dates(dated, SplitConfig(), 500)
@@ -238,3 +285,21 @@ def test_division_sin_prueba():
     cut = universe_cut_dates(dated, SplitConfig(train=0.7, validation=0.3, test=0.0), 500)
     assert cut.split.n_test == 0 and cut.split.n_validation == 300
     assert cut.cut_dates.validation_end == cut.cut_dates.universe_end
+
+
+def test_resumen_de_la_familia_concuerda_en_numero():
+    """B8 (revisión de la fase 4, ronda 2): «1 de los 1 pares», «1 pruebas (1 pares)»."""
+    cfg = AnalysisConfig()
+    colineal = ranking.FamilyExclusion(
+        a="A", b="B", pair_key="k", code="SERIES_COLINEALES", message="colineales"
+    )
+    solo_fuera = ranking._family_summary(cfg, 0, 1, [colineal], 0, 0)
+    assert "Fuera de la familia: el único par (1 colineal)." in solo_fuera
+    assert "de los 1 pares" not in solo_fuera
+    assert "0 pruebas (0 pares)" in solo_fuera
+    uno = ranking._family_summary(cfg, 1, 1, [], 1, 1)
+    assert "m = 2 × 1 = 2 pruebas (1 par con Engle–Granger en las dos direcciones)." in uno
+    assert "Fuera de la familia: ninguno." in uno
+    assert uno.endswith("1 prueba (1 par).")
+    varios = ranking._family_summary(cfg, 3, 3, [], 2, 1)
+    assert "ninguno de los 3 pares" in varios and varios.endswith("2 pruebas (1 par).")

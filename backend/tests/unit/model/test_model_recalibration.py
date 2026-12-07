@@ -190,6 +190,25 @@ def test_ventana_mas_larga_que_la_historia_da_tramos_con_datos_insuficientes():
     assert later and all(s.valid for s in later)
 
 
+def test_resumen_sin_ningun_tramo_con_datos_no_habla_de_la_potencia_del_adf():
+    """B4 (revisión de la fase 4, ronda 2): con una ventana mayor que toda la historia ningún
+    tramo estima b̂ ni el ADF; el resumen no dice «baja potencia con 2.520 observaciones»."""
+    f_y, f_x = _log_series()
+    path = _path(f_y, f_x, window=2520)
+    assert path.segments and all(s.b_hat is None and not s.valid for s in path.segments)
+    summary = segments_summary(path.segments, 2520)
+    n = len(path.segments)
+    assert summary == (
+        f"tramos válidos: 0 de {n}; ningún tramo tuvo datos suficientes para estimar b̂ ni el "
+        "ADF (motivo de cada uno en la tabla de tramos)"
+    )
+    assert "potencia" not in summary
+    # Con algún tramo estimado se mantiene la frase de la potencia.
+    assert "baja potencia con 600 observaciones" in segments_summary(
+        _path(f_y, f_x, window=600).segments, 600
+    )
+
+
 def test_serie_constante_en_la_ventana():
     f_y, f_x = _log_series()
     f_x = f_x.copy()
@@ -241,6 +260,6 @@ def test_textos_obligatorios_de_la_seccion_c5():
     assert "no es un único proceso OU de parámetros constantes" in text
     assert "cada ajuste paga costes de rebalanceo" in text
     power = RECALIBRATION_POWER_NOTE.format(window=252)
-    assert "Cada tramo se estima con 252 observaciones" in power
-    assert "un tramo válido no prueba que la relación siga viva" in power
+    assert "Cada β de la recalibración se estima con las 252 observaciones anteriores" in power
+    assert "un tramo de recalibración válido no prueba que la relación siga viva" in power
     assert "la recalibración no la renueva" in power

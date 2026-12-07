@@ -187,6 +187,13 @@ describe('archivos de la fase 4 (ranking, avance, recalibración y rejilla)', ()
     }
   });
 
+  it('A7: descartes.csv no dice que un descartado tenga el OU no válido', () => {
+    const descartes = ARCHIVOS_FASE4.find((a) => a.base === 'descartes.csv')!;
+    expect(descartes.detalle).not.toMatch(/no tiene un OU válido/);
+    expect(descartes.detalle).toContain('aunque su OU sea válido (columna ou_valido)');
+    expect(descartes.contenido).toContain('ou_valido');
+  });
+
   it('textos sin lenguaje promocional y sin llamar «prueba» a los tramos del avance', () => {
     for (const a of ARCHIVOS_FASE4) {
       const texto = `${a.contenido} ${a.detalle}`;

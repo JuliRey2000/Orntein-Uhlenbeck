@@ -224,6 +224,22 @@ describe('Avance por ventanas (walk-forward)', () => {
     );
   });
 
+  it('B8: con una ventana que operó, «1 operó» (no «1 operaron»)', async () => {
+    const usuario = userEvent.setup();
+    prepararPar();
+    const uno = structuredClone(JOB);
+    const r = uno.result as WalkForwardResult;
+    r.aggregate.n_windows_traded = 1;
+    r.aggregate.n_windows_not_traded = 2;
+    simularAvance(uno);
+    render(<AvanceVentanas />);
+    await usuario.click(screen.getByTestId('lanzar-avance'));
+    const resultado = await screen.findByTestId('resultado-avance');
+    expect(within(resultado).getByTestId('resumen-avance')).toHaveTextContent(
+      '3 ventanas · 1 operó · 2 sin operar',
+    );
+  });
+
   it('la palabra «prueba» no aparece en las etiquetas de las ventanas ni de los tramos', async () => {
     const usuario = userEvent.setup();
     prepararPar();

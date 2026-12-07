@@ -83,6 +83,7 @@ from mrlab.backtest.engine import BacktestInput, run_backtest
 from mrlab.backtest.metrics import MIN_TRADES_WARNING
 from mrlab.data.calendar import periods_per_year
 from mrlab.data.service import DataService
+from mrlab.data.validation import format_count, format_int
 from mrlab.domain.errors import ConfigError, LabError
 from mrlab.domain.models import DataOrigin, Segment
 from mrlab.model.ou import rolling_zscore
@@ -150,7 +151,7 @@ SELECTION_BIAS_NOTE = (
 )
 #: Las mismas cifras con los valores de ESTA rejilla.
 GRID_FIGURES_NOTE = (
-    "En esta rejilla: K = {k} combinaciones evaluadas y un error estándar del Sharpe de {se} "
+    "En esta rejilla: K = {k} y un error estándar del Sharpe de {se} "
     "({years} años de validación); el máximo esperado por azar, si las combinaciones fueran "
     "independientes, es ≈ {emax} × {se} ≈ {null}."
 )
@@ -160,12 +161,10 @@ GRID_SELECTION_NOTE = (
     "rejilla vuelve a usarla, y el sesgo se acumula."
 )
 OMITTED_NOTE = (
-    "{n} de las {total} combinaciones se omitieron por umbrales incoherentes (hace falta salida "
-    "< entrada < stop): K cuenta solo las {k} evaluadas."
+    "{omitted} por umbrales incoherentes (hace falta salida < entrada < stop): K cuenta solo "
+    "{evaluated}."
 )
-SIMULATION_FAILED_NOTE = (
-    "{n} combinaciones no se pudieron simular en la validación y no cuentan en K."
-)
+SIMULATION_FAILED_NOTE = "{failed} en la validación y no cuentan en K."
 NO_HIGHEST_NOTE = (
     "Ninguna celda llega a 10 operaciones cerradas en la validación: no se señala el mayor Sharpe "
     "de validación de la rejilla (con menos de 10 operaciones la muestra es insuficiente)."
@@ -805,14 +804,38 @@ def run_threshold_grid(
     if k >= 1 and se is not None and emax is not None and null is not None and years is not None:
         notes.append(
             GRID_FIGURES_NOTE.format(
-                k=k, se=_num(se), years=_num(years, 1), emax=_num(emax), null=_num(null, 1)
+                k=format_count(k, "combinación evaluada", "combinaciones evaluadas"),
+                se=_num(se),
+                years=_num(years, 1),
+                emax=_num(emax),
+                null=_num(null, 1),
             )
         )
     notes.extend(_provenance(result))
     if n_inconsistent:
-        notes.append(OMITTED_NOTE.format(n=n_inconsistent, total=len(combos), k=k))
+        notes.append(
+            OMITTED_NOTE.format(
+                omitted=(
+                    f"{format_int(n_inconsistent)} de las {format_int(len(combos))} "
+                    + (
+                        "combinaciones se omitió"
+                        if n_inconsistent == 1
+                        else "combinaciones se omitieron"
+                    )
+                ),
+                evaluated="la evaluada" if k == 1 else f"las {format_int(k)} evaluadas",
+            )
+        )
     if n_failed:
-        notes.append(SIMULATION_FAILED_NOTE.format(n=n_failed))
+        notes.append(
+            SIMULATION_FAILED_NOTE.format(
+                failed=(
+                    "1 combinación no se pudo simular"
+                    if n_failed == 1
+                    else f"{format_int(n_failed)} combinaciones no se pudieron simular"
+                )
+            )
+        )
     if k >= 1 and highest is None:
         notes.append(NO_HIGHEST_NOTE)
     notes.append(NEVER_APPLIED_NOTE)

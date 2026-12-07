@@ -142,6 +142,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from dataclasses import replace as dc_replace
 from enum import StrEnum
+from typing import Literal
 
 import numpy as np
 import pandas as pd
@@ -493,6 +494,9 @@ class PairAnalysis:
     aligned: AlignedPair | None = None
     exec_prices: pd.DataFrame | None = None  # columnas "a", "b" ejecutables, mismas fechas
     calendar: CalendarType | None = None  # calendario efectivo (análisis + ejecutables)
+    #: Muestra con que se estimó el par (H69): «formacion» o «ventana» (la ventana de
+    #: estimación del avance por ventanas); las causas la nombran.
+    sample: str = "formacion"
     split: SampleSplit | None = None
     integration: dict[str, IntegrationResult] = field(default_factory=dict)
     eg: dict[Direction, EGResult] = field(default_factory=dict)
@@ -1102,12 +1106,26 @@ def _non_positive_exec_discards(
     return out
 
 
-def _integration_cause(res: IntegrationResult) -> Cause:
+#: Cómo nombran las causas la muestra con que se estima el par (H69): la formación, o la ventana
+#: de estimación del avance por ventanas, que puede caer en la validación.
+SAMPLE_IN = {"formacion": "en formación", "ventana": "en la ventana de estimación"}
+SAMPLE_EVALUATED = {
+    "formacion": "en la ventana evaluada (formación)",
+    "ventana": "en la ventana de estimación",
+}
+SAMPLE_EVALUATED_SHORT = {
+    "formacion": "en la ventana evaluada",
+    "ventana": "en la ventana de estimación",
+}
+
+
+def _integration_cause(res: IntegrationResult, sample: str = "formacion") -> Cause:
     return Cause(
         code="SERIE_NO_I1",
         status=PairStatus.DOUBTFUL_ASSUMPTIONS,
         message=(
-            f"«{res.symbol}»: {INTEGRATION_LABELS[res.classification].lower()} en formación (no es "
+            f"«{res.symbol}»: {INTEGRATION_LABELS[res.classification].lower()} "
+            f"{SAMPLE_IN[sample]} (no es "
             f"compatible con I(1)). En niveles: ADF {format_pvalue(res.level_adf)}, KPSS "
             f"{format_pvalue(res.level_kpss)}; en diferencias: ADF {format_pvalue(res.diff_adf)}, "
             f"KPSS {format_pvalue(res.diff_kpss)}. Engle–Granger supone que ambas series son I(1), "
@@ -1116,7 +1134,9 @@ def _integration_cause(res: IntegrationResult) -> Cause:
     )
 
 
-def _evidence_cause(decision: EGDecision, results: dict[Direction, EGResult]) -> Cause:
+def _evidence_cause(
+    decision: EGDecision, results: dict[Direction, EGResult], sample: str = "formacion"
+) -> Cause:
     chosen = results[decision.direction]
     method = FDR_METHOD_LABELS.get(decision.fdr_method, decision.fdr_method)
     p_adj = decision.p_adjusted[decision.direction]
@@ -1132,8 +1152,8 @@ def _evidence_cause(decision: EGDecision, results: dict[Direction, EGResult]) ->
             status=PairStatus.EVIDENCE,
             message=(
                 f"El p-value ajustado de Engle–Granger {where} es {_fmt_p(p_adj)} ≤ "
-                f"{_fmt(decision.alpha_level, 2)} {detail}: hay evidencia de cointegración en la "
-                "ventana evaluada (formación). No garantiza que la relación se mantenga."
+                f"{_fmt(decision.alpha_level, 2)} {detail}: hay evidencia de cointegración "
+                f"{SAMPLE_EVALUATED[sample]}. No garantiza que la relación se mantenga."
             ),
         )
     if not math.isfinite(chosen.statistic):
@@ -1148,7 +1168,7 @@ def _evidence_cause(decision: EGDecision, results: dict[Direction, EGResult]) ->
         message=(
             f"El p-value ajustado de Engle–Granger {where} es {_fmt_p(p_adj)} > "
             f"{_fmt(decision.alpha_level, 2)} {detail}: no hay evidencia suficiente de "
-            "cointegración en la ventana evaluada."
+            f"cointegración {SAMPLE_EVALUATED_SHORT[sample]}."
         ),
     )
 
@@ -1283,9 +1303,13 @@ def analyze_pair(
     cut_dates: CutDates | None = None,
     integration_cache: IntegrationCache | None = None,
     defer_ou_stability: bool = False,
+    sample: Literal["formacion", "ventana"] = "formacion",
 ) -> PairAnalysis:
     """Análisis completo de un par (ver el CONTRATO del módulo).
 
+    - ``sample``: cómo nombran las causas la muestra de estimación (H69): «formacion» o
+      «ventana» (la ventana de estimación del avance por ventanas, que puede caer en la
+      validación).
     - ``family_pvalues``: familia de la corrección (p sin ajustar, el par propio en 0 y 1); si es
       None se usa ``config.fdr_family`` y, si tampoco hay, las 2 direcciones del par (m = 2).
     - ``cut_dates``: fechas de corte comunes (H3); excluyente con ``frozen_split``.
@@ -1330,6 +1354,7 @@ def analyze_pair(
         illustrative_only=True,
         aligned=aligned,
         calendar=report.calendar,
+        sample=sample,
         direction_was_auto=cfg.direction is None,
     )
     warnings: list[str] = []
@@ -1505,7 +1530,7 @@ def _statistics(
             )
         out.integration[sym[leg]] = res
         if res.classification != "compatible_I1":
-            causes.append(_integration_cause(res))
+            causes.append(_integration_cause(res, out.sample))
 
     # Engle–Granger en ambas direcciones + FDR + dirección (decisiones E3 y E4).
     results = engle_granger_both(f_train["a"], f_train["b"], sym["a"], sym["b"], maxlag=cfg.maxlag)
@@ -1523,7 +1548,7 @@ def _statistics(
     out.eg_p_adjusted = dict(decision.p_adjusted)
     out.chosen_direction = decision.direction
     out.direction_was_auto = decision.direction_was_auto
-    evidence_cause = _evidence_cause(decision, results)
+    evidence_cause = _evidence_cause(decision, results, out.sample)
     if evidence_cause.status != PairStatus.EVIDENCE:
         causes.append(evidence_cause)
     for res in results.values():
@@ -1624,7 +1649,8 @@ def _statistics(
                 code="FILTRO_CORRELACION",
                 status=None,
                 message=(
-                    f"La correlación de los rendimientos logarítmicos en formación {corr_txt}, por "
+                    f"La correlación de los rendimientos logarítmicos {SAMPLE_IN[out.sample]} "
+                    f"{corr_txt}, por "
                     f"debajo del mínimo de {_fmt(cfg.correlation_min, 2)} del filtro exploratorio "
                     "activado. La correlación no es una prueba de cointegración: este filtro solo "
                     "acota la búsqueda."
@@ -1677,7 +1703,7 @@ def _finish(
     status_causes = _by_precedence([c for c in causes if c.status is not None])
     out.status = resolve_status(status_causes)
     if out.status == PairStatus.EVIDENCE and out.eg_decision is not None:
-        out.causes = [_evidence_cause(out.eg_decision, out.eg)]
+        out.causes = [_evidence_cause(out.eg_decision, out.eg, out.sample)]
     else:
         out.causes = status_causes
     out.discard_reasons = [
@@ -1777,7 +1803,7 @@ def apply_evidence_family(analysis: PairAnalysis, family_pvalues: Sequence[float
         _late_discards=[],
     )
     causes = list(analysis._status_causes)
-    evidence = _evidence_cause(decision, analysis.eg)
+    evidence = _evidence_cause(decision, analysis.eg, analysis.sample)
     if evidence.status != PairStatus.EVIDENCE:
         causes.append(evidence)
     _finish(out, causes, list(analysis._discards), list(analysis._warnings_base))

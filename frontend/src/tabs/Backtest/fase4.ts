@@ -119,16 +119,21 @@ export function configConBeta(
   };
 }
 
-/** Resumen de los tramos: válidos y con ADF que rechaza (informativo). */
+/**
+ * Resumen de los tramos: válidos, con ADF que rechaza (informativo) y con b̂ estimado (sin
+ * ninguno, todos tuvieron datos insuficientes y no hay potencia del ADF de la que hablar).
+ */
 export function resumenTramos(segmentos: readonly RecalibrationSegment[]): {
   total: number;
   validos: number;
   adfRechaza: number;
+  conEstimacion: number;
 } {
   return {
     total: segmentos.length,
     validos: segmentos.filter((s) => s.valid).length,
     adfRechaza: segmentos.filter((s) => s.adf_rejects === true).length,
+    conEstimacion: segmentos.filter((s) => s.b_hat !== null && s.b_hat !== undefined).length,
   };
 }
 

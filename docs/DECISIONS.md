@@ -5029,3 +5029,250 @@ prueba estadística como ADF o Engle–Granger).
   Un 504 sin cuerpo se mostraba como API_NO_DISPONIBLE (no se pudo conectar), aunque la API
   seguía calculando. Pruebas: `rejilla.test.ts`, `AjusteUmbrales.test.tsx` y `api.test.ts`.
 - **Fecha:** 2026-12-06
+
+## Revisión de la fase 4, ronda 2
+
+### H65 — Lo que BH controla, dicho igual en todos los textos (revisión de la fase 4, ronda 2; precisa H39)
+- **Decisión:** GUIA 3.1, README, MATEMATICAS §5.6 y el glosario (`familia_fdr_universo`)
+  dicen lo mismo: Benjamini–Hochberg controla la proporción **esperada** de falsos
+  descubrimientos (FDR) bajo independencia o dependencia positiva, nunca la proporción de una
+  tabla concreta (FDP); con series compartidas en un universo, ni siquiera la esperada está
+  garantizada. La medición en 20 semillas sintéticas de §5.6 se presenta como una estimación
+  de la FDR en esos datos, no como garantía. El p ajustado del universo «suele ser mayor» que
+  el del par aislado, pero puede salir algo menor (pasó en 23 de 91 pares de la demo).
+- **Alternativas:** dejar «sin ✅ falsos salvo series compartidas»; quitar la medición de
+  §5.6.
+- **Justificación:** la GUIA atribuía a BH la ausencia de falsos en la tabla, §5.6 convertía
+  una media de 20 semillas en una promesa y el glosario afirmaba una desigualdad que los datos
+  de la propia demo desmienten (la familia con otras señales fuertes puede bajar el umbral de
+  un par). §17 prohíbe decir que BH controla por sí solo la FDP. Pruebas:
+  `tests/unit/test_textos_alumno.py` (GUIA 3.1, README, §5.6 y glosario).
+- **Fecha:** 2026-12-07
+
+### H66 — Historial común insuficiente: solo se culpa a la serie que lo acorta de verdad (revisión de la fase 4, ronda 2; precisa H26)
+- **Decisión:** cuando la formación común del universo queda por debajo de `min_train_obs`,
+  `UNIVERSO_SIN_HISTORIAL_COMUN` nombra en `details.serie_que_acorta` solo una serie (con su
+  ejecutable) cuya retirada alarga de verdad la intersección. Si todas cubren las mismas
+  fechas, lo dice y propone la fracción de formación mínima que llegaría
+  (`details.formacion_minima`, p. ej. 33,4 %). La pestaña 3 ofrece «Quitar <serie> del
+  universo» solo si llega `serie_que_acorta`.
+- **Alternativas:** seguir nombrando la serie más corta aunque quitarla no cambie nada; no
+  nombrar ninguna.
+- **Justificación:** con una división cuya formación quedaba justo por debajo del mínimo, el
+  mensaje culpaba a una serie cualquiera y el botón «Quitar» no arreglaba el problema: el
+  límite venía de la fracción de formación, no de una serie. Pruebas:
+  `test_ranking_familia.py` (dos casos) y `Ranking.test.tsx` («historial común corto…»).
+- **Fecha:** 2026-12-07
+
+### H67 — Ranking con β recalibrado: se dice en notas, CSV y cada fila (revisión de la fase 4, ronda 2; precisa H18 y H32)
+- **Decisión:** si la estrategia del ranking lleva `beta_recalibration`, `result.notes` añade
+  la nota «La validación de cada par usa β recalibrado por tramos (ventana de W
+  observaciones, cada E)…» (pestaña 3 y LEEME). `ValidationSummary` añade
+  `recalibration_valid` y `recalibration_segments` (null con β fijo), que `ranking.csv` lleva
+  en `tramos_validos_validacion` y `tramos_validacion`, y la tabla muestra «tramos de β
+  válidos: k de N». Un par sin ningún tramo válido tiene s₆ con el motivo «ningún tramo de la
+  recalibración de β fue válido…» en lugar de «sin operaciones», y una nota global lista
+  cuántos pares están así. No hay 400: la ventana se mide en observaciones de cada par.
+- **Alternativas:** rechazar la recalibración en el ranking; rechazar una ventana mayor que
+  los datos.
+- **Justificación:** con β recalibrado nada decía que la validación lo usaba, y con una
+  ventana mayor que los datos todos los pares salían con 0 operaciones sin explicación. El
+  backtest de un par tampoco rechaza esa ventana (H32): rechazarla solo aquí haría distintos
+  los dos caminos. Pruebas: `test_integration_fase4_coherencia.py` (dos casos) y
+  `Ranking.test.tsx` (H67).
+- **Fecha:** 2026-12-07
+
+### H68 — Nota de potencia del avance según la formación (revisión de la fase 4, ronda 2; precisa B.5)
+- **Decisión:** la nota obligatoria de potencia del avance (`walkforward.power_note`) solo
+  dice «menos potencia» si la formación completa tiene más de 504 observaciones. Si tiene
+  504 o menos usa `POWER_NOTE_NOT_SMALLER`: «tantas como / más que las N de la formación
+  completa: frente a ella no pierde potencia. Aun así, con 504 observaciones… una ventana
+  «sin operar» no prueba que la relación se haya roto». La pestaña 6 (`textoPotenciaAvance`)
+  y MATEMATICAS §13 dicen lo mismo.
+- **Alternativas:** quitar la comparación con la formación; dejar el texto fijo.
+- **Justificación:** con 504 frente a 504 (o 450) el texto afirmaba algo falso. La parte que
+  sí vale siempre (504 observaciones pueden no bastar para detectar la relación) se
+  conserva. Pruebas: `test_integration_walkforward.py` (504 y 378 frente a 900) y
+  `fase4.test.ts`.
+- **Fecha:** 2026-12-07
+
+### H69 — Las causas de una ventana del avance nombran la ventana de estimación (revisión de la fase 4, ronda 2; precisa H14)
+- **Decisión:** `analyze_pair` recibe `sample` («formacion» por defecto, «ventana» desde el
+  avance). Con «ventana», las causas `SERIE_NO_I1`, la evidencia y el filtro de correlación
+  dicen «en la ventana de estimación» en lugar de «en formación». Los textos del análisis de un
+  par no cambian. GUIA 3.3 explica que una ventana puede salir ⚠️ Supuestos dudosos, es
+  ilustrativa y su PnL entra en el agregado.
+- **Alternativas:** un texto neutro («en la muestra de estimación») para los dos casos.
+- **Justificación:** las ventanas estiman a veces sobre la validación, y «en formación» era
+  falso. Un texto neutro empeoraría el análisis de un par, que sí estima en la formación.
+  Pruebas: `test_integration_walkforward.py` (dos casos).
+- **Fecha:** 2026-12-07
+
+### H70 — `avance_config.json` se reenvía tal cual a POST /walkforward (revisión de la fase 4, ronda 2; precisa H13 y H52)
+- **Decisión:** `WalkForwardRequest` descarta `config.avance_por_ventanas` antes de validar
+  cuando trae exactamente los tamaños fijos (504, 126, 126, más su `nota`). Con otro tamaño
+  responde el 422 de H13 con la ruta `config.avance_por_ventanas.<campo>`; un booleano cuenta
+  como distinto. Con otra clave dentro o con otra forma, la validación normal da «campo no
+  permitido» (H52). La clave no se lee: los tamaños siguen siendo los fijos.
+- **Alternativas:** exigir que el alumno borre la clave a mano; aceptarla con cualquier
+  contenido.
+- **Justificación:** el archivo que exporta el laboratorio daba 422 al reenviarlo, aunque
+  describe exactamente lo que el servidor haría. Aceptar cualquier contenido haría creer que
+  se pueden pedir otros tamaños. Pruebas: `test_api_walkforward.py` (tres casos, en las dos
+  rutas).
+- **Fecha:** 2026-12-07
+
+### H71 — «Tramo» siempre calificado: de recalibración (β) o de evaluación (avance) (revisión de la fase 4, ronda 2; precisa H17 y H32)
+- **Decisión:** en los textos para el alumno, «tramo» lleva siempre su calificativo: «tramo de
+  recalibración» (β recalibrado) o «tramo de evaluación» (avance por ventanas). La nota de
+  potencia de β (`RECALIBRATION_POWER_NOTE` y sus copias en las pestañas 5 y 6 y en Aprende)
+  dice «Cada β de la recalibración se estima con las 252 observaciones anteriores a su tramo
+  de recalibración…»; el título de Aprende es «Potencia de la ventana de 252 observaciones de
+  cada recalibración» (también MATEMATICAS §10.2). El glosario distingue `beta_recalibrado` y
+  `tramo_evaluacion`, y nombra la salida por su etiqueta («Recalibración de β»), no por su
+  código.
+- **Alternativas:** renombrar uno de los dos conceptos («bloque», «periodo»).
+- **Justificación:** la pestaña 6 muestra los dos conceptos a la vez y «Potencia de un tramo
+  de 252 observaciones» mezclaba la ventana de estimación (252) con el tramo (21). Renombrar
+  rompería el vocabulario de la especificación y de los CSV. Pruebas: `Aprende.test.tsx`,
+  `fase4.test.ts`, `ComparacionBeta.test.tsx`, `FormularioParametros.test.tsx`,
+  `test_model_recalibration.py`, `test_integration_recalibration.py` y
+  `test_textos_alumno.py`.
+- **Fecha:** 2026-12-07
+
+### H72 — Instantánea faltante: el consejo depende del proveedor (revisión de la fase 4, ronda 2; precisa H53)
+- **Decisión:** `SnapshotCache._not_found` lee el proveedor del prefijo del id
+  (`<proveedor>_<símbolo>_<intervalo>_<hash12>`). Yahoo conserva su consejo. Para una serie
+  sintética: «no se descarga, el laboratorio la genera con su semilla… con la misma semilla y
+  los mismos parámetros se generan los mismos precios». Para un CSV: «vuelve a cargar el
+  mismo archivo». Para otro proveedor, un texto genérico sin nombrar a Yahoo.
+- **Alternativas:** guardar el proveedor aparte; un texto único para todos.
+- **Justificación:** la reproducción de un ranking SINTÉTICO sin su instantánea aconsejaba
+  descargar de Yahoo, lo que no tiene sentido. El prefijo ya está en el id y es estable.
+  Comprobado: `synthetic_SINT-UNI-02_1d_4f43b6e36b00` se regenera idéntico. Pruebas:
+  `test_snapshot_cache.py` (cuatro proveedores) y `test_api_universe.py`.
+- **Fecha:** 2026-12-07
+
+### H73 — Tramo de recalibración sin datos: se dice su motivo, no «sin reversión» (revisión de la fase 4, ronda 2; precisa H32)
+- **Decisión:** el motor recibe el motivo de cada tramo no válido
+  (`RecalibrationInput.segments`, solo texto). Si un tramo no tiene b̂, el evento diario y el
+  detalle de la salida «Recalibración de β» dan ese motivo (p. ej. «datos insuficientes: la
+  ventana de 2.520 observaciones…») o «b̂ no estimable», nunca «sin reversión estimable».
+  `segments_summary` usa `SEGMENTS_SUMMARY_NO_DATA` («ningún tramo tuvo datos suficientes
+  para estimar b̂ ni el ADF…») si ningún tramo estimó b̂, sin la frase sobre la potencia del
+  ADF. La tarjeta «β fijo frente a recalibrado» (`resumenTramos.conEstimacion`) dice lo mismo.
+- **Alternativas:** dejar el texto genérico; rechazar una ventana mayor que los datos (ver
+  H67).
+- **Justificación:** con una ventana de 2.520 observaciones, los textos atribuían a la falta
+  de reversión, o a la baja potencia con 2.520 observaciones, un tramo que ni siquiera tenía
+  datos. El motivo ya existía en el tramo. Pruebas: `test_backtest_recalibracion.py`,
+  `test_model_recalibration.py`, `ComparacionBeta.test.tsx` y `fase4.test.ts` (B4).
+- **Fecha:** 2026-12-07
+
+### H74 — Mapa de la rejilla: «sin op.» para la celda evaluada sin operaciones (revisión de la fase 4, ronda 2; precisa H48 y H61)
+- **Decisión:** una celda evaluada sin Sharpe muestra «sin op.» si no operó o «sin Sharpe» en
+  otro caso; «—» queda solo para las combinaciones omitidas. La leyenda añade «sin op. =
+  evaluada, pero sin operaciones en la validación (sin Sharpe)» y, si ninguna celda tiene
+  Sharpe, no dibuja la escala ±0,50 y lo dice (`leyenda-sin-sharpe`). El nombre accesible de
+  la celda dice «sin Sharpe de validación: no operó».
+- **Alternativas:** pintar la celda en gris sin texto.
+- **Justificación:** «—» significaba dos cosas en el mismo mapa: el alumno no distinguía una
+  combinación incoherente (no evaluada, no cuenta en K) de una evaluada que no operó (sí
+  cuenta). Pruebas: `AjusteUmbrales.test.tsx` y `rejilla.test.ts` (B6).
+- **Fecha:** 2026-12-07
+
+### H75 — Desglose del puntaje en español, con p y porcentajes como en la vista (revisión de la fase 4, ronda 2; precisa H46)
+- **Decisión:** `TablaRanking.textoEntrada` traduce cada clave de `components[*].inputs` con
+  `ETIQUETAS_ENTRADAS_PUNTAJE` (p. ej. `frac_fail` → «ventanas fallidas», en %;
+  `beta_sign_change` → «β cambia de signo»; `ljung_box_p` → «p de Ljung–Box»), escribe los
+  p-values con `formatPValue` («< 0,001», nunca «0») y el resto con 6 decimales. El backend
+  escribe los porcentajes de las notas con un decimal como mucho (`_pct`: «27,3 %»). Las
+  claves de la API no cambian.
+- **Alternativas:** traducir las claves en la API.
+- **Justificación:** el desglose mostraba «frac fail», «beta sign change», «27,27272727 %» y
+  «p ajustado = 0» para p = 8·10⁻⁸. Las claves son identificadores estables del contrato y del
+  CSV: la traducción es de la vista. Pruebas: `test_ranking_puntaje.py` y `Ranking.test.tsx`
+  («desglose del puntaje (B7, A9)»).
+- **Fecha:** 2026-12-07
+
+### H76 — Concordancia de número en los recuentos (revisión de la fase 4, ronda 2)
+- **Decisión:** los recuentos que se escriben en un texto usan `format_count(n, singular,
+  plural)` (`data/validation.py`) y `formatConteo` (`lib/format.ts`). Afecta al resumen de la
+  familia («1 prueba (1 par)», «Fuera de la familia: el único par…», «ninguno»), a la nota de
+  la observación sin usar del avance («La observación más antigua del rango (…) no se usa»), a
+  la rejilla («K = 1 combinación evaluada», «1 de las 2 combinaciones se omitió…»), al
+  encabezado del ranking, al resumen del avance («1 operó») y a la comparación con la verdad
+  del generador («construyó 1 par cointegrado; de él, 1 sale ✅»).
+- **Alternativas:** escribir «par(es)».
+- **Justificación:** con recuentos de 1 salían frases como «1 pruebas», «de los 1 pares» o
+  «Las 1 observaciones», que confunden en un texto educativo. Pruebas:
+  `test_ranking_familia.py`, `test_integration_walkforward.py`,
+  `test_integration_thresholds.py`, `format.test.ts`, `rejilla.test.ts`,
+  `AvanceVentanas.test.tsx` y `Ranking.test.tsx` (B8).
+- **Fecha:** 2026-12-07
+
+### H77 — β prácticamente nulo en la causa de estabilidad (revisión de la fase 4, ronda 2; precisa E8)
+- **Decisión:** `stats/cointegration._fmt_beta` escribe β con 3 decimales y, si redondea a 0
+  sin serlo, con 2 cifras significativas en notación científica («-1,3 × 10⁻¹¹»). Si β
+  cambia de signo entre ventanas pero |β| < 0,0005 en todas, la causa dice «…pero es
+  prácticamente 0 en todas: su signo no es estable y los activos casi no se mueven juntos en
+  la muestra de formación».
+- **Alternativas:** escribir siempre 3 decimales; no marcar el cambio de signo de un β nulo.
+- **Justificación:** «β cambió de signo (mínimo -0,000, máximo 0,000)» no se entiende: el
+  cambio de signo es real pero irrelevante, y lo que importa es que no hay relación lineal.
+  Reproducido con una serie casi constante. Pruebas: `test_stats_stability.py` (dos casos).
+- **Fecha:** 2026-12-07
+
+### H78 — α es el nivel que decide; los textos para leer usan el formato español (revisión de la fase 4, ronda 2; precisa A8 y H24)
+- **Decisión:** el nivel de la familia se llama α en toda la interfaz y es el que decide: un
+  par tiene evidencia si su p ajustado ≤ α, lo que equivale a aplicar la corrección con
+  q = α. El LEEME del ranking dice «Nivel de decisión: α = 0,05… α hace de q de la FDR (el
+  campo fdr_q de la configuración no cambia ningún p ajustado)», sin «(informativo)». La
+  calculadora BH de Aprende se titula «Nivel q (= α)». Los textos para leer (los LEEME)
+  escriben los números como la interfaz: pesos y α con coma decimal; el agregado del avance
+  con 2 decimales en moneda y Sharpe, porcentajes en retornos, volatilidad y drawdown, y la
+  moneda de la serie. Los CSV conservan el formato de máquina (punto decimal, 12 cifras).
+- **Alternativas:** quitar `fdr_q` de la configuración (cambiaría el contrato y los hashes);
+  escribir los LEEME con el formato de los CSV.
+- **Justificación:** el alumno veía α en la pestaña 3 y q en Aprende y en el LEEME, que además
+  lo llamaba «informativo» y decisor en la misma línea; en un mismo archivo el punto
+  significaba miles en una línea y decimales en otra; el agregado del avance obligaba a
+  traducir cada número para compararlo con la pestaña 6. Los valores completos se recalculan
+  desde `diario.csv`. Pruebas: `test_integration_ranking_export.py`,
+  `test_integration_walkforward.py` y `Aprende.test.tsx` (A10).
+- **Fecha:** 2026-12-07
+
+### H79 — Una letra por concepto: K, N y n_ventanas (revisión de la fase 4, ronda 2; precisa H13 y H20)
+- **Decisión:** K es solo el número de combinaciones de la rejilla (y, en general, de
+  intentos en E[máx de K normales]). Los pares de la familia del universo son N (m = 2N): en
+  Aprende, la ayuda del p ajustado, las cabeceras «p ajustado (universo, m = 2N = …)», el
+  LEEME del ranking, `archivos.ts`, la descripción OpenAPI y MATEMATICAS §5 y §16.4. El
+  número de ventanas del avance es n_ventanas, también en la fórmula visible de la pestaña 6.
+- **Alternativas:** subíndices (K_pares, K_ventanas).
+- **Justificación:** en la misma página de la pestaña 6 aparecían «K = 20» (celdas de la
+  rejilla) y «K = ⌊(n − E)/V⌋» (ventanas). Aprende y MATEMATICAS ya usaban n_ventanas. Pruebas:
+  `fase4.test.ts` (A13) y `Ranking.test.tsx`.
+- **Fecha:** 2026-12-07
+
+### H80 — Textos que no contradicen los datos ni remiten a documentos ajenos (revisión de la fase 4, ronda 2)
+- **Decisión:**
+  - El diálogo «Usar estos umbrales» y su ayuda distinguen los dos casos: en el mismo par,
+    la validación queda optimista; en otro par, los umbrales se eligieron con la validación
+    de aquel y no son los de partida (como `TUNING_OTHER_PAIR_NOTE` y GUIA 3.4).
+  - La tabla vacía del ranking no afirma «ningún par es ✅ con OU válido»: dice qué
+    condiciones faltan y, si todos los descartes son solo por falta de proxy, remite a
+    «Operar con».
+  - El aviso de estudio previo nombra el estudio una sola vez y dice su estado (pendiente,
+    ejecutada o contaminada).
+  - `descartes.csv` se describe sin decir que un descartado tenga el OU no válido: no se
+    publica su vida media porque no se opera (la columna `ou_valido` lo dice).
+  - Ningún texto para el alumno remite a «§17» ni a «sección N». Se nombra el tema de
+    Aprende y MATEMATICAS §N, y «optimizar sobre la prueba» se explica en una línea («la
+    prueba deja de ser una medida honesta…»).
+- **Alternativas:** dejar las referencias a la especificación; un texto único para el
+  diálogo.
+- **Justificación:** cada uno de estos textos contradecía lo que el alumno veía en la misma
+  pantalla o en el ZIP (4 descartes con `ou_valido = sí`; todos ✅ y solo falta el proxy), o
+  remitía a un documento que no tiene. Pruebas: `AjusteUmbrales.test.tsx`, `Ranking.test.tsx`,
+  `archivos.test.ts`, `Aprende.test.tsx` y `test_integration_ranking_export.py`.
+- **Fecha:** 2026-12-07

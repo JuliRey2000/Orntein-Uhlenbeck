@@ -10,7 +10,13 @@ import pytest
 from conftest import cointegrated_log_prices
 
 from mrlab.domain.errors import DataError
-from mrlab.stats.cointegration import Direction, EGStability, engle_granger, rolling_eg_stability
+from mrlab.stats.cointegration import (
+    Direction,
+    EGStability,
+    _fmt_beta,
+    engle_granger,
+    rolling_eg_stability,
+)
 
 N = 1000
 IDX = pd.date_range("2015-01-01", periods=N, freq="B", name="date")
@@ -103,6 +109,29 @@ def test_beta_sign_change_is_unstable() -> None:
     reason = res.reasons[1]
     assert "cambió de signo" in reason and has_number(reason)
     assert f"{min(betas):.3f}".replace(".", ",") in reason
+
+
+def test_beta_casi_nulo_no_se_escribe_menos_cero() -> None:
+    """B9 (revisión de la fase 4, ronda 2): con β ≈ 0 el rango salía «mínimo -0,000, máximo
+    0,000». Ahora se escribe con cifras significativas y se dice que es prácticamente 0."""
+    rng = np.random.default_rng(0)
+    casi_constante = np.log(100 + 1e-9 * rng.standard_normal(N))
+    paseo = np.log(50) + np.cumsum(0.01 * rng.standard_normal(N))
+    res = stability(casi_constante, paseo)
+    assert res.beta_sign_change
+    reason = res.reasons[1]
+    assert "-0,000" not in reason and "0,000)" not in reason
+    exp = "10⁻[⁰¹²³⁴⁵⁶⁷⁸⁹]+"
+    assert re.search(rf"mínimo -\d,\d × {exp}, máximo \d,\d × {exp}", reason), reason
+    assert "prácticamente 0 en todas: su signo no es estable" in reason
+
+
+@pytest.mark.parametrize(
+    ("beta", "text"),
+    [(-3.2e-6, "-3,2 × 10⁻⁶"), (4.9e-4, "4,9 × 10⁻⁴"), (0.0, "0"), (-1.2345, "-1,234")],
+)
+def test_formato_de_beta(beta, text) -> None:
+    assert _fmt_beta(beta) == text
 
 
 def test_too_short_sample_has_no_windows() -> None:

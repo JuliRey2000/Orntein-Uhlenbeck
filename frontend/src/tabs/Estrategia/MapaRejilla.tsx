@@ -15,7 +15,15 @@ import { cx } from '@/lib/cx';
 import { formatEntero, formatNumber } from '@/lib/format';
 import { mismosUmbrales } from '@/store';
 
-import { colorSharpe, descripcionCelda, escalaSharpe, mapasPorStop, TRAMA_CSS } from './rejilla';
+import {
+  colorSharpe,
+  descripcionCelda,
+  escalaSharpe,
+  mapasPorStop,
+  SIN_OPERACIONES,
+  textoSinSharpe,
+  TRAMA_CSS,
+} from './rejilla';
 import { AYUDAS_REJILLA, ETIQUETA_INSUFICIENTE, ETIQUETA_MAYOR } from './textos';
 
 const z = (x: number) => formatNumber(x, { decimales: 4, minDecimales: 0 });
@@ -92,7 +100,7 @@ function Celda({
           data-testid={color?.pastilla ? 'pastilla-celda' : undefined}
         >
           <span aria-hidden="true" className="text-sm font-semibold tabular-nums">
-            {formatNumber(sharpe, 2)}
+            {sharpe === null ? textoSinSharpe(celda) : formatNumber(sharpe, 2)}
           </span>
           <span aria-hidden="true" className="text-[0.7rem] tabular-nums">
             n = {formatEntero(celda.n_trades ?? 0)}
@@ -111,12 +119,21 @@ function Celda({
   );
 }
 
-/** Leyenda: escala de color con su valor, trama y marcas, en texto. */
-function Leyenda({ escala }: { escala: number }) {
-  const pasos = [-1, -0.5, 0, 0.5, 1].map((f) => f * escala);
+/**
+ * Leyenda: escala de color con su valor, trama y marcas, en texto. Sin ningún Sharpe (ninguna
+ * celda evaluada operó) no hay escala que mostrar: se dice en lugar de pintar ±0,50.
+ */
+function Leyenda({ escala, conSharpe }: { escala: number; conSharpe: boolean }) {
+  const pasos = conSharpe ? [-1, -0.5, 0, 0.5, 1].map((f) => f * escala) : [];
   return (
     <div className="space-y-1 text-xs text-tinta-suave" data-testid="leyenda-rejilla">
       <p className="font-semibold text-tinta">Leyenda</p>
+      {!conSharpe && (
+        <p data-testid="leyenda-sin-sharpe">
+          Ninguna celda evaluada tiene Sharpe (ninguna operó en la validación): no hay escala de
+          color.
+        </p>
+      )}
       <ul className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {pasos.map((v) => {
           const c = colorSharpe(v, escala);
@@ -154,6 +171,7 @@ function Leyenda({ escala }: { escala: number }) {
         </li>
         <li>▲ mayor = {ETIQUETA_MAYOR}</li>
         <li>● actual = los umbrales de la estrategia</li>
+        <li>{SIN_OPERACIONES} = evaluada, pero sin operaciones en la validación (sin Sharpe)</li>
         <li>— = combinación omitida (no cumple salida &lt; entrada &lt; stop)</li>
       </ul>
     </div>
@@ -178,6 +196,9 @@ export function MapaRejilla({
 }) {
   const mapas = mapasPorStop(resultado);
   const escala = escalaSharpe(resultado.cells ?? []);
+  const conSharpe = (resultado.cells ?? []).some(
+    (c) => typeof c.sharpe === 'number' && Number.isFinite(c.sharpe),
+  );
   return (
     <div className="space-y-3" data-testid="mapa-rejilla">
       <p className="text-xs text-tinta-suave">{AYUDAS_REJILLA.mapa}</p>
@@ -240,7 +261,7 @@ export function MapaRejilla({
           </div>
         ))}
       </div>
-      <Leyenda escala={escala} />
+      <Leyenda escala={escala} conSharpe={conSharpe} />
     </div>
   );
 }

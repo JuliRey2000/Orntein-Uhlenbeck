@@ -151,7 +151,7 @@ agregado con capital fijo). Se añadieron las de la recalibración de β y de la
 de umbrales, y el contrato de las rutas nuevas está en `backend/openapi.json`. Lo
 nuevo se resume en [Fase 4](#fase-4-ranking-avance-por-ventanas-recalibración-y-umbrales);
 las decisiones están en [`docs/DECISIONS.md`](docs/DECISIONS.md) (sección «Fase 4»,
-H1–H43) y las fórmulas, en [`docs/MATEMATICAS.md`](docs/MATEMATICAS.md).
+H1–H64, y «Revisión de la fase 4, ronda 2», H65–H80) y las fórmulas, en [`docs/MATEMATICAS.md`](docs/MATEMATICAS.md).
 
 ## Requisitos
 
@@ -340,10 +340,11 @@ usa para elegir.
   división común de formación, validación y prueba. Engle–Granger en las dos
   direcciones de cada par y **una sola corrección por pruebas múltiples para todo el
   universo** (m = 2 × pares): Benjamini–Hochberg por defecto o Benjamini–Yekutieli, la
-  opción conservadora. Benjamini–Hochberg por sí solo no asegura la proporción de
-  falsos descubrimientos cuando los pares comparten series: el ranking solo clasifica
-  ✅ los pares que además superan la estabilidad por ventanas y las comprobaciones de
-  I(1). Los ✅ con OU válido se ordenan por un puntaje de seis componentes con pesos
+  opción conservadora. Benjamini–Hochberg controla la proporción **esperada** de falsos
+  descubrimientos (FDR) con pruebas independientes o con dependencia positiva, nunca la
+  de un ranking concreto, y con pares que comparten series ni siquiera la esperada está
+  asegurada: el ranking solo clasifica ✅ los pares que además superan la estabilidad
+  por ventanas y las comprobaciones de I(1). Los ✅ con OU válido se ordenan por un puntaje de seis componentes con pesos
   visibles (cointegración, estabilidad, vida media, calidad del OU, costes y
   validación), **nunca por el PnL**; el resto va a «descartados» con sus causas. El
   orden no es una recomendación, y la columna «Prueba (solo estudio)» solo lee el
@@ -471,7 +472,8 @@ par»), `frontend/e2e/avance.e2e.ts` (avance por ventanas en la pestaña 6 y su 
   (≈ 45 s), la robustez del escenario SINT-CBC con 30 semillas (≈ 15 s), el
   arranque real de la API con uvicorn (≈ 2 s) y, desde la fase 4, la proporción de
   falsos descubrimientos del ranking en 20 semillas del universo SINTÉTICO y la tabla
-  de potencia de un tramo de 252 observaciones (`docs/MATEMATICAS.md`, sección 10.2,
+  de potencia de la ventana de 252 observaciones de cada recalibración
+  (`docs/MATEMATICAS.md`, sección 10.2,
   que reproduce `backend/scripts/potencia_tramos.py`). `make test-fast` (o
   `python -m pytest -m "not slow"` dentro de `backend`) las excluye.
 - Una prueba comprueba que `backend/openapi.json` está al día: si cambias la API,
@@ -1043,8 +1045,9 @@ variables con prefijo `MRLAB_` (ver `backend/src/mrlab/config.py`).
 - **Ranking:** de 2 a 30 series, un ranking a la vez y como mucho 10 resultados
   conservados en memoria (unos 20 MB con 30 series; se pierden al reiniciar la API).
   Se calcula par a par: con 30 series y 1.500 fechas, unos 66 segundos en el equipo
-  donde se midió. Benjamini–Hochberg por sí solo no asegura la proporción de falsos
-  descubrimientos con pares que comparten series; Benjamini–Yekutieli es la opción
+  donde se midió. Benjamini–Hochberg por sí solo no asegura la proporción esperada de
+  falsos descubrimientos (FDR) con pares que comparten series, y ningún método controla
+  la proporción de falsos de un ranking concreto; Benjamini–Yekutieli es la opción
   conservadora.
 - **Avance por ventanas:** tamaños fijos en la v1 (504 de estimación, 126 de
   evaluación, paso 126), solo sobre formación y validación; necesita al menos 630

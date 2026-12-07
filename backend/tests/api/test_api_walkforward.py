@@ -522,3 +522,62 @@ def test_openapi_documenta_los_400_y_los_errores_del_trabajo(app):
     job_out = json.dumps(schemas["JobOut"])
     assert '"avance_por_ventanas": "#/components/schemas/WalkForwardResult"' in job_out
     assert "segment" not in schemas["WalkForwardWindowOut"]["properties"]
+
+
+# --------------------------------------------------------------------------- reenvío (H70)
+
+
+@pytest.mark.parametrize("route", ROUTES)
+def test_avance_config_exportado_se_reenvia_tal_cual(client, jobs, route):
+    """El ``SINTETICO_avance_config.json`` del ZIP se envía como ``config`` sin tocarlo: su clave
+    informativa ``avance_por_ventanas`` (504/126/126) se admite y no cambia el hash (H70)."""
+    payload = body("SINT-COI-A", "SINT-COI-B", provider="synthetic")
+    first = completed(client, jobs, payload)["result"]
+    exported = zip_files(client.post(EXPORT, json=payload).content)
+    sent = json.loads(exported[f"SINTETICO_{CONFIG_FILE}"])
+    assert sent[CONFIG_KEY]["paso"] == 126
+    if route == WALKFORWARD:
+        again = completed(client, jobs, {"config": sent})["result"]
+        assert again["config"]["config_hash"] == first["config"]["config_hash"]
+        assert again["windows"] == first["windows"]
+    else:
+        r = client.post(EXPORT, json={"config": sent})
+        assert r.status_code == 200, r.text
+        assert (
+            zip_files(r.content)[f"SINTETICO_{CONFIG_FILE}"] == exported[f"SINTETICO_{CONFIG_FILE}"]
+        )
+
+
+@pytest.mark.parametrize("route", ROUTES)
+@pytest.mark.parametrize(
+    ("change", "field"),
+    [
+        ({"observaciones_estimacion": 300}, "observaciones_estimacion"),
+        ({"paso": 63}, "paso"),
+        ({"observaciones_evaluacion": True}, "observaciones_evaluacion"),
+    ],
+)
+def test_avance_config_con_otra_ventana_422(client, jobs, fake_yahoo, route, change, field):
+    """Si se edita un tamaño de la clave informativa, 422 con el mensaje de H13 y su ruta: nunca
+    se calcula en silencio con 504/126 creyendo que se usó otra ventana."""
+    config = pair_config()
+    config[CONFIG_KEY] = {
+        "observaciones_estimacion": 504,
+        "observaciones_evaluacion": 126,
+        "paso": 126,
+        "nota": "Informativo",
+        **change,
+    }
+    err = error_of(client.post(route, json={"config": config}), 422, "PETICION_INVALIDA")
+    assert f"«config.{CONFIG_KEY}.{field}» no se admite" in err["message"]
+    assert err["message"].endswith("(decisión H13).")
+    assert_nothing_started(jobs, fake_yahoo)
+
+
+@pytest.mark.parametrize("route", ROUTES)
+def test_avance_config_con_otra_clave_dentro_422(client, jobs, fake_yahoo, route):
+    config = pair_config()
+    config[CONFIG_KEY] = {"observaciones_estimacion": 504, "ventanas": 3}
+    err = error_of(client.post(route, json={"config": config}), 422, "PETICION_INVALIDA")
+    assert err["details"]["campos"][0]["campo"] == f"config.{CONFIG_KEY}"
+    assert_nothing_started(jobs, fake_yahoo)

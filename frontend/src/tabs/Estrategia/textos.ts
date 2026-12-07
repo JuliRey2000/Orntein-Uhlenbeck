@@ -27,18 +27,19 @@ export function textoNoEsUnUnicoOU(every: number): string {
 }
 
 /**
- * Texto obligatorio de potencia de un tramo (C.5, análogo a B.5), el mismo que
+ * Texto obligatorio de potencia de la ventana de cada recalibración (C.5, análogo a B.5), el mismo que
  * `RECALIBRATION_POWER_NOTE` del backend, con la ventana elegida.
  */
 export function textoPotenciaTramos(window: number): string {
   return (
-    `Potencia. Cada tramo se estima con ${formatEntero(window)} observaciones. Con tan pocas, ` +
-    'la prueba ADF tiene poca potencia: con un OU verdadero de vida media de 14 días, rechaza la ' +
-    'raíz unitaria solo en un tercio de las ventanas de 252. Por eso un tramo solo exige ' +
-    '0 < b̂ < 1 y el ADF del tramo se muestra sin decidir. La otra cara: un tramo válido no prueba ' +
-    'que la relación siga viva. Con una relación rota, casi todos los tramos siguen teniendo ' +
-    '0 < b̂ < 1. La evidencia de cointegración del par es la de la formación; la recalibración no ' +
-    'la renueva.'
+    `Potencia. Cada β de la recalibración se estima con las ${formatEntero(window)} observaciones ` +
+    'anteriores a su tramo de recalibración. Con tan pocas, la prueba ADF tiene poca potencia: con ' +
+    'un OU verdadero de vida media de 14 días, rechaza la raíz unitaria solo en un tercio de las ' +
+    'ventanas de 252. Por eso un tramo de recalibración solo exige 0 < b̂ < 1 y el ADF de su ' +
+    'ventana se muestra sin decidir. La otra cara: un tramo de recalibración válido no prueba que ' +
+    'la relación siga viva. Con una relación rota, casi todos los tramos de recalibración siguen ' +
+    'teniendo 0 < b̂ < 1. La evidencia de cointegración del par es la de la formación; la ' +
+    'recalibración no la renueva.'
   );
 }
 
@@ -125,7 +126,7 @@ export const AYUDAS_REJILLA = {
   mayor:
     'La celda con el mayor Sharpe de validación entre las que tienen al menos 10 operaciones cerradas. Si empatan, la más cercana a los umbrales actuales (|Δentrada| + |Δsalida| + |Δstop|) y, después, la primera en el orden de la rejilla. Lo decide el servidor. No es un umbral «correcto».',
   procedencia:
-    'Unos umbrales elegidos con la rejilla dejan registrada su procedencia: el par en el que se ajustaron, K y la celda. Viaja con la configuración, el run_config.json, los estudios y el ranking, y el servidor añade el aviso de validación optimista.',
+    'Unos umbrales elegidos con la rejilla dejan registrada su procedencia: el par en el que se ajustaron, K y la celda. Viaja con la configuración, el run_config.json, los estudios y el ranking, y el servidor añade un aviso: en el par donde se ajustaron, que su validación es optimista; en otro par, que los umbrales se eligieron con la validación de aquel y no son los de partida.',
   restaurar:
     'Devuelve entrada, salida y stop a los valores por defecto (2; 0,5; 3,5) y borra la procedencia de la rejilla. El resto de la estrategia no cambia.',
   nuncaSola:
@@ -137,7 +138,7 @@ export const TEXTOS_DIALOGO = {
   titulo: '¿Usar estos umbrales en la estrategia?',
   confirmar: 'Usar estos umbrales',
   registro:
-    'Se registrará su procedencia: los umbrales se eligieron con la validación de este par. Cualquier backtest con ellos mostrará el aviso de validación optimista, también si después cambias de par o los editas a mano.',
+    'Se registrará su procedencia: los umbrales se eligieron con la validación de este par. Cualquier backtest de este par con ellos mostrará el aviso de validación optimista, también si después los editas a mano; en otro par, el aviso dirá que se eligieron con la validación de este y que no son los de partida.',
   sustituye: 'Sustituye la procedencia anterior',
   insuficiente:
     'Esta celda tiene menos de 10 operaciones cerradas en la validación: muestra insuficiente para conclusiones estadísticas.',

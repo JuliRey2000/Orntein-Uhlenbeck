@@ -393,6 +393,19 @@ def test_con_la_division_fijada_la_cota_se_comprueba_sin_leer_datos(base):
     assert getattr(other.value, "code", None) != "CONFIGURACION_ESTRATEGIA_INVALIDA"
 
 
+def test_k_igual_a_uno_concuerda_en_numero(pair):
+    """B8 (revisión de la fase 4, ronda 2): «K = 1 combinaciones evaluadas» y «K cuenta solo las
+    1 evaluadas» → singular."""
+    grid = ThresholdGrid(entry_values=[1.5], exit_values=[0.5, 1.75], stop_values=[3.0])
+    run = _grid(*pair, grid)
+    assert (run.k_total, run.k_evaluated) == (2, 1)
+    assert run.notes[1].startswith("En esta rejilla: K = 1 combinación evaluada y un error")
+    omitted = next(n for n in run.notes if "umbrales incoherentes" in n)
+    assert omitted.startswith("1 de las 2 combinaciones se omitió por umbrales incoherentes")
+    assert omitted.endswith("K cuenta solo la evaluada.")
+    assert not any("1 combinaciones" in n or "las 1 " in n for n in run.notes)
+
+
 def test_combinaciones_incoherentes_se_omiten_y_k_cuenta_solo_las_evaluadas(pair):
     """Una combinación que no cumple salida < entrada < stop se omite con su motivo
     (UMBRALES_INCONSISTENTES), sin métricas, y K cuenta solo las evaluadas."""
@@ -411,7 +424,7 @@ def test_combinaciones_incoherentes_se_omiten_y_k_cuenta_solo_las_evaluadas(pair
     )
     assert run.tuning_record.k_evaluated == 3
     assert run.expected_max_k == expected_max_normal(3)
-    assert any("1 de las 4 combinaciones se omitieron" in n for n in run.notes)
+    assert any("1 de las 4 combinaciones se omitió" in n for n in run.notes)
     assert run.notes[1].startswith("En esta rejilla: K = 3 combinaciones evaluadas")
     assert run.current_index is None  # el stop actual (3,5) no está en la rejilla
     with pytest.raises(ConfigError) as info:

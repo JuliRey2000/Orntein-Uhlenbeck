@@ -589,7 +589,9 @@
           "n_trades": 6,
           "net_pnl": 517.8427041753866,
           "total_costs": 151.1280609065803,
-          "insufficient_sample": true
+          "insufficient_sample": true,
+          "recalibration_valid": null,
+          "recalibration_segments": null
         },
         "validation_error": null,
         "illustrative_only": false,
@@ -727,7 +729,9 @@
           "n_trades": 6,
           "net_pnl": 517.8427041753863,
           "total_costs": 151.1280609065803,
-          "insufficient_sample": true
+          "insufficient_sample": true,
+          "recalibration_valid": null,
+          "recalibration_segments": null
         },
         "validation_error": null,
         "illustrative_only": false,

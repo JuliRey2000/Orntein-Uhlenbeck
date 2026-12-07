@@ -12,6 +12,7 @@ import {
 import betaFijo from './fixtures/backtest-beta-fijo.json';
 import betaRecalibrado from './fixtures/backtest-beta-recalibrado.json';
 import {
+  AYUDAS_AVANCE,
   contarVentanas,
   MINIMO_AVANCE,
   NOTA_RANGO_AVANCE,
@@ -52,7 +53,7 @@ function ventana(p: Partial<WalkForwardWindowOut>): WalkForwardWindowOut {
 }
 
 describe('aritmética de las ventanas (B.1)', () => {
-  it('K = ⌊(n − E)/V⌋ y r = (n − E) mod V, con los ejemplos de la especificación', () => {
+  it('n_ventanas = ⌊(n − E)/V⌋ y r = (n − E) mod V, con los ejemplos de la especificación', () => {
     expect(contarVentanas(1200)).toEqual({ ventanas: 5, sinUsar: 66 });
     expect(contarVentanas(2320)).toEqual({ ventanas: 14, sinUsar: 52 });
     expect(contarVentanas(960)).toEqual({ ventanas: 3, sinUsar: 78 });
@@ -60,12 +61,24 @@ describe('aritmética de las ventanas (B.1)', () => {
     expect(contarVentanas(629)).toBeNull();
     expect(MINIMO_AVANCE).toBe(630);
   });
+
+  it('A13: la fórmula visible usa n_ventanas, como Aprende; K queda para la rejilla', () => {
+    expect(AYUDAS_AVANCE.formulaVentanas).toMatch(/^n_\{\\text\{ventanas\}\} = /);
+    expect(AYUDAS_AVANCE.formulaVentanas).not.toMatch(/(^|[^_])K\s*=/);
+  });
 });
 
 describe('textos obligatorios: los mismos que el servidor', () => {
   it('potencia con 504 observaciones (B.5) y rango', () => {
     expect(textoPotenciaAvance(720)).toBe(
       'Cada ventana estima con 504 observaciones, frente a 720 de la formación completa: la prueba de Engle–Granger (y la regla de validez del OU, 0 < b < 1 y la ADF rechaza, que usa esa misma prueba) tiene menos potencia. Más ventanas de un par cointegrado de verdad saldrán «sin operar», y esto no prueba que la relación se haya roto.',
+    );
+    // H68: con una formación de 504 observaciones o menos no dice «menos potencia».
+    expect(textoPotenciaAvance(504)).toBe(
+      'Cada ventana estima con 504 observaciones, tantas como las 504 de la formación completa: frente a ella no pierde potencia. Aun así, con 504 observaciones la prueba de Engle–Granger (y la regla de validez del OU, 0 < b < 1 y la ADF rechaza, que usa esa misma prueba) puede no detectar una relación real: una ventana «sin operar» no prueba que la relación se haya roto.',
+    );
+    expect(textoPotenciaAvance(450)).toBe(
+      'Cada ventana estima con 504 observaciones, más que las 450 de la formación completa: frente a ella no pierde potencia. Aun así, con 504 observaciones la prueba de Engle–Granger (y la regla de validez del OU, 0 < b < 1 y la ADF rechaza, que usa esa misma prueba) puede no detectar una relación real: una ventana «sin operar» no prueba que la relación se haya roto.',
     );
     expect(NOTA_RANGO_AVANCE).toBe(
       'Las ventanas recorren solo formación y validación; el periodo de prueba sigue reservado.',
@@ -75,7 +88,7 @@ describe('textos obligatorios: los mismos que el servidor', () => {
   it('C.5: «no es un único OU» y la potencia de un tramo', () => {
     expect(textoNoEsUnUnicoOU(21)).toContain('cada 21 días: X_t = f(y_t) − α_k − β_k·f(x_t).');
     expect(textoPotenciaTramos(252)).toMatch(
-      /^Potencia\. Cada tramo se estima con 252 observaciones/,
+      /^Potencia\. Cada β de la recalibración se estima con las 252 observaciones anteriores/,
     );
   });
 
@@ -159,6 +172,23 @@ describe('comparación de β (C.4)', () => {
       total: 15,
       validos: 15,
       adfRechaza: 15,
+      conEstimacion: 15,
+    });
+  });
+
+  it('B4: sin b̂ en ningún tramo (datos insuficientes) lo cuenta', () => {
+    const sinDatos = RECAL.rebalancing!.segments.map((s) => ({
+      ...s,
+      valid: false,
+      b_hat: null,
+      adf_pvalue: null,
+      adf_rejects: null,
+    }));
+    expect(resumenTramos(sinDatos)).toEqual({
+      total: 15,
+      validos: 0,
+      adfRechaza: 0,
+      conEstimacion: 0,
     });
   });
 });

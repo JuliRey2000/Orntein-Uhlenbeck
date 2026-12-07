@@ -155,6 +155,22 @@ def _fmt(x: float, decimals: int = 4) -> str:
     return f"{x:,.{decimals}f}".replace(",", "_").replace(".", ",").replace("_", ".")
 
 
+_SUPERSCRIPT = str.maketrans("-0123456789", "⁻⁰¹²³⁴⁵⁶⁷⁸⁹")
+#: |β| por debajo de esto redondea a 0 con 3 decimales («-0,000»).
+_BETA_ROUNDS_TO_ZERO = 0.0005
+
+
+def _fmt_beta(x: float) -> str:
+    """β con 3 decimales; si redondea a 0 sin serlo, con 2 cifras significativas («-3,2 ×
+    10⁻⁶»): nunca «-0,000» (hallazgo B9 de la ronda 2)."""
+    if x == 0:
+        return "0"
+    if abs(x) >= _BETA_ROUNDS_TO_ZERO:
+        return _fmt(x, 3)
+    mantissa, exponent = f"{x:.1e}".split("e")
+    return f"{mantissa.replace('.', ',')} × 10{str(int(exponent)).translate(_SUPERSCRIPT)}"
+
+
 def _fmt_p(p: float) -> str:
     return "< 0,0001" if p < 1e-4 else _fmt(p)
 
@@ -503,8 +519,15 @@ def rolling_eg_stability(
     if betas.size == 0:
         betas_msg = "Ninguna ventana tiene un β estimado: no se puede comparar su signo."
     else:
-        beta_range = f"mínimo {_fmt(betas.min(), 3)}, máximo {_fmt(betas.max(), 3)}"
-        if beta_sign_change:
+        beta_range = f"mínimo {_fmt_beta(betas.min())}, máximo {_fmt_beta(betas.max())}"
+        near_zero = float(np.max(np.abs(betas))) < _BETA_ROUNDS_TO_ZERO
+        if beta_sign_change and near_zero:
+            betas_msg = (
+                f"β cambió de signo entre ventanas ({beta_range}), pero es prácticamente 0 en "
+                "todas: su signo no es estable y los activos casi no se mueven juntos en la "
+                "muestra de formación."
+            )
+        elif beta_sign_change:
             betas_msg = (
                 f"β cambió de signo entre ventanas ({beta_range}): la relación entre los activos "
                 "se invirtió dentro de la muestra de formación."
