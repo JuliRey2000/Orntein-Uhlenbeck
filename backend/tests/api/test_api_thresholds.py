@@ -351,6 +351,27 @@ def test_reserva_f25_periodo_de_prueba_reservado(client):
     assert err["details"]["study_id"] == study_id
 
 
+def test_demasiadas_recalibraciones_son_400_sin_cargar_datos(client, fake_yahoo, ko_pep):
+    """Revisión de la fase 4 (H54): con «every» = 1 y una validación de 1.512 observaciones la
+    rejilla síncrona tardaba minutos (el proxy cortaba a los 300 s con un 503 engañoso). Con la
+    configuración fijada (frozen_split) se rechaza antes de leer datos, en español y con el
+    «every» mínimo que cabe."""
+    cfg = ko_pep["config"]
+    cfg["frozen_split"]["n_validation"] = 1_512
+    cfg["strategy"]["beta_recalibration"] = {"window": 2_520, "every": 1}
+    calls = len(fake_yahoo.calls)
+    err = error_of(
+        client.post(THRESHOLDS, json={"config": cfg}), 400, "CONFIGURACION_ESTRATEGIA_INVALIDA"
+    )
+    assert "volvería a estimar β 1.512 veces" in err["message"]
+    assert "como mucho 1.000 recalibraciones" in err["message"]
+    assert "Recalibra cada 2 observaciones o más" in err["message"]
+    # El alumno ve la etiqueta de la interfaz; el nombre del campo va solo en details.
+    assert "«Recalibrar cada»" in err["message"] and "every" not in err["message"]
+    assert err["details"]["every_minimo"] == 2 and err["details"]["maximo"] == 1_000
+    assert len(fake_yahoo.calls) == calls
+
+
 def test_campos_desconocidos_son_422(client, fake_yahoo):
     err = error_of(
         client.post(THRESHOLDS, json={**body(), "apply": True}), 422, "PETICION_INVALIDA"
@@ -383,6 +404,8 @@ def test_openapi_documenta_la_ruta_y_sus_400(client):
     ):
         assert code in bad, code
     assert bad.count("CONFIGURACION_ANALISIS_INVALIDA") == 1
+    assert bad.count("CONFIGURACION_ESTRATEGIA_INVALIDA") == 1
+    assert "1.000 recalibraciones" in bad and "1.000 recalibraciones" in op["description"]
     assert "fdr_family" in bad
     for status in ("422", "500"):
         assert status in op["responses"]
@@ -406,3 +429,26 @@ def test_la_plantilla_valida_como_registro_del_nucleo(ko_pep):
     cell = ThresholdCell(entry_z=2.25, exit_z=0.25, stop_z=3.5).model_dump()
     record = ThresholdTuningRecord.model_validate({**template, "chosen": cell, "applied": cell})
     assert record.edited_after is False and record.k_evaluated == ko_pep["k_evaluated"]
+
+
+def test_fixtures_de_la_rejilla_al_dia(capsys):
+    """Los fixtures de la pestaña 5 (``Estrategia/fixtures/rejilla-*.json``) son respuestas reales
+    de la API: si cambian las notas o los campos de la rejilla sin regenerarlos con
+    ``backend/scripts/gen_fixture_rejilla.py``, esta prueba falla (antes se editaban a mano)."""
+    import importlib.util
+    import sys
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[2] / "scripts" / "gen_fixture_rejilla.py"
+    spec = importlib.util.spec_from_file_location("gen_fixture_rejilla", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules.setdefault(spec.name, module)
+    spec.loader.exec_module(sys.modules[spec.name])
+    script = sys.modules[spec.name]
+    assert script.main(["--check"]) == 0
+    assert "están al día" in capsys.readouterr().out
+    for name in ("rejilla-cointegrado.json", "rejilla-independientes.json"):
+        stored = json.loads((script.DEFAULT_DIR / name).read_text(encoding="utf-8"))
+        assert stored["synthetic"] is True
+        assert stored["disclaimer"] == DISCLAIMER

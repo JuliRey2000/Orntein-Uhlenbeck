@@ -68,9 +68,12 @@ server {
         proxy_read_timeout 300s;
         proxy_send_timeout 300s;
         # Las respuestas de error de la API (JSON en español) pasan tal cual; solo los
-        # errores del propio nginx (API apagada o sin respuesta, cuerpo demasiado grande) se
-        # sustituyen. (Un error_page aquí anula los del server: se repite el 413.)
-        error_page 502 503 504 = @api_no_disponible;
+        # errores del propio nginx (API apagada, sin respuesta a tiempo, cuerpo demasiado
+        # grande) se sustituyen. (Un error_page aquí anula los del server: se repite el 413.)
+        # El 504 (la API no respondió en proxy_read_timeout) tiene su propio mensaje: la API
+        # está en marcha y el cálculo puede seguir en el servidor (decisión H54).
+        error_page 502 503 = @api_no_disponible;
+        error_page 504 = @api_tiempo_agotado;
         error_page 413 = @demasiado_grande;
     }
 
@@ -113,6 +116,13 @@ server {
         add_header Cache-Control "no-store" always;
         default_type application/json;
         return 503 '{"error":{"code":"API_NO_DISPONIBLE","message":"No se pudo conectar con la API del laboratorio. Comprueba que el servicio backend está en marcha (docker compose ps) y vuelve a intentarlo.","details":{}}}';
+    }
+
+    location @api_tiempo_agotado {
+        include /etc/nginx/snippets/seguridad.conf;
+        add_header Cache-Control "no-store" always;
+        default_type application/json;
+        return 504 '{"error":{"code":"API_TIEMPO_AGOTADO","message":"La API del laboratorio no respondió en 300 s, el límite del servidor web (proxy_read_timeout). La API está en marcha y el cálculo puede seguir en el servidor: espera un poco antes de repetirlo, o pide menos trabajo (menos observaciones, una rejilla más pequeña o una recalibración de β menos frecuente).","details":{"limite_s":300}}}';
     }
 
     location @demasiado_grande {

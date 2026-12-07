@@ -187,6 +187,15 @@ class RecalibrationPath:
         return RecalibrationInput(frame=frame, segments=self.segments_for(index))
 
 
+def recalibration_count(n_rows: int, every: int) -> int:
+    """Número de tramos (de recalibraciones) de ``recalibration_path`` cuando hay ``n_rows``
+    filas después del ancla: t_k = anchor_idx + k·every < anchor_idx + n_rows, es decir,
+    ⌈n_rows / every⌉ (0 sin filas)."""
+    if n_rows <= 0:
+        return 0
+    return -(-n_rows // every)
+
+
 def _check_arguments(
     f_y: pd.Series, f_x: pd.Series, anchor_idx: int, window: int, every: int, end_idx: int | None
 ) -> int:

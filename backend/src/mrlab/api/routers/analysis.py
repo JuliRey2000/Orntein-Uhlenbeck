@@ -56,8 +56,10 @@ from mrlab.api.routers.data import SeriesQueryIn, load_ref
 from mrlab.api.schemas import (
     ERROR_RESPONSES,
     RUN_400,
+    SPLIT_CODES,
     ErrorResponse,
     SeriesOut,
+    bad_request,
     clean_float,
     series_out,
 )
@@ -95,6 +97,11 @@ ANALYSIS_RESPONSES: dict[int | str, dict[str, Any]] = {
 }
 #: Operaciones que ejecutan un par: su 400 documenta los códigos del periodo de prueba.
 RUN_RESPONSES: dict[int | str, dict[str, Any]] = {**ANALYSIS_RESPONSES, 400: RUN_400}
+#: Correlaciones: su ``split`` (para recortar al periodo de prueba reservado) también se valida.
+CORRELATION_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **ANALYSIS_RESPONSES,
+    400: bad_request(("Códigos de la división", SPLIT_CODES)),
+}
 
 
 def study_only_error(where: str) -> ConfigError:
@@ -327,7 +334,7 @@ def _matrix(frame: Any, labels: list[str], as_int: bool = False) -> list[list[An
         "cointegración."
     ),
     response_description=OK,
-    responses=ANALYSIS_RESPONSES,
+    responses=CORRELATION_RESPONSES,
 )
 def correlations(req: CorrelationRequest, state: AppState = Depends(get_state)) -> CorrelationOut:
     loaded = [load_ref(state.data, ref, f"#{i + 1}") for i, ref in enumerate(req.series)]

@@ -1001,7 +1001,9 @@ def readme_txt(result: RunResult, excel_es: bool = False) -> str:
                 "σ_eq, λ y la vida media.",
                 f"- {names[REBALANCE_FILE]}: un rebalanceo de β por fila: operación, tramo, fecha "
                 "de ejecución, β anterior y nuevo, cambio de las cantidades, comisión y "
-                "slippage.",
+                "slippage. El ajuste se decide al cierre del primer día del tramo («aplica "
+                "desde») y se ejecuta al cierre siguiente, así que su fecha es la sesión "
+                "siguiente.",
             ]
             if is_recalibrated(result)
             else []

@@ -595,3 +595,40 @@ def test_los_enums_de_las_rutas_nuevas_estan_en_espanol_y_descritos(spec):
                 problems.append((where, "valores en inglés", english))
     assert n_enums >= 10
     assert problems == []
+
+
+def _schema_refs(spec: dict[str, Any], node: Any, seen: set[str]) -> set[str]:
+    """Nombres de los esquemas a los que llega ``node`` siguiendo sus ``$ref`` (transitivo)."""
+    if isinstance(node, dict):
+        ref = node.get("$ref")
+        if isinstance(ref, str) and ref.startswith("#/components/schemas/"):
+            name = ref.rsplit("/", 1)[-1]
+            if name not in seen:
+                seen.add(name)
+                _schema_refs(spec, spec["components"]["schemas"][name], seen)
+        for value in node.values():
+            _schema_refs(spec, value, seen)
+    elif isinstance(node, list):
+        for value in node:
+            _schema_refs(spec, value, seen)
+    return seen
+
+
+def test_division_invalida_documentada_en_cada_ruta_con_division(spec):
+    """Revisión de la fase 4: toda ruta cuyo cuerpo admite ``analysis.split`` (llega a
+    ``SplitConfigIn``) puede responder 400 ``DIVISION_INVALIDA`` (proporciones que no suman 1),
+    también la reproducción del ranking, que lo comprueba antes que el hash, y las
+    correlaciones. Su 400 lo documenta."""
+    routes = []
+    for path, operations in spec["paths"].items():
+        for method, op in operations.items():
+            if "SplitConfigIn" in _schema_refs(spec, op.get("requestBody", {}), set()):
+                routes.append((method, path))
+    assert len(routes) >= 13, routes
+    assert ("post", "/api/universe/rank/replay") in routes
+    missing = [
+        f"{method.upper()} {path}"
+        for method, path in routes
+        if "DIVISION_INVALIDA" not in spec["paths"][path][method]["responses"]["400"]["description"]
+    ]
+    assert missing == []

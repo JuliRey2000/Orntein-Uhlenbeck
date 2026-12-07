@@ -232,8 +232,9 @@ arrancar con `envsubst` (solo variables `MRLAB_*`):
   `index.html` y cualquier otra ruta: `no-cache` (con vuelta a `index.html`).
 - Límite de cuerpo = `MRLAB_MAX_UPLOAD_MB` + 1 MB (`nginx/05-mrlab.envsh`): quien rechaza un
   CSV demasiado grande es la API, con su mensaje. Los errores del propio nginx (API apagada,
-  cuerpo enorme) salen como JSON de la API en español (`API_NO_DISPONIBLE`,
-  `ARCHIVO_DEMASIADO_GRANDE`), que el cliente ya sabe mostrar.
+  respuesta que tarda más de 300 s, cuerpo enorme) salen como JSON de la API en español
+  (`API_NO_DISPONIBLE` con 502/503, `API_TIEMPO_AGOTADO` con 504 por `proxy_read_timeout`,
+  decisión H54, y `ARCHIVO_DEMASIADO_GRANDE`), que el cliente ya sabe mostrar.
 - El nombre de la API se resuelve en **cada petición** (`proxy_pass $mrlab_api` con
   `resolver ${MRLAB_NGINX_RESOLVER}`, el DNS del contenedor: 127.0.0.11 en docker compose;
   G105): recrear solo el backend o arrancar el frontend con el backend parado ya no deja
@@ -846,6 +847,13 @@ await store.getState().analizar();
   limpiar; escribe `beforeEach(() => { mock.mockClear(); })`.
 - Una API con fetch falso, en entorno node: ver `src/api/api.test.ts`
   (`// @vitest-environment node` y `crearApi(crearCliente({ baseUrl: 'http://prueba', fetch }))`).
+- Fixtures generados por el backend (no se editan a mano; una prueba del backend falla si no
+  están al día): el del ranking (`src/tabs/Cointegracion/fixtures/ranking.json`) se regenera
+  con `python backend/scripts/gen_fixture_ranking.py` y los de la rejilla de umbrales
+  (`src/tabs/Estrategia/fixtures/rejilla-*.json`, respuestas reales de
+  `POST /api/backtest/thresholds` con pares SINTÉTICOS) con
+  `python backend/scripts/gen_fixture_rejilla.py`, ambos desde la raíz del repositorio. Con
+  `--check` solo comprueban.
 
 ### 12.2 Playwright (navegador)
 

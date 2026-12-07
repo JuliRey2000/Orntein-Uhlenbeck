@@ -73,9 +73,9 @@ export function textoPotenciaAvance(nFormacion: number | null | undefined): stri
       : 'las de la formación completa';
   return (
     `Cada ventana estima con ${formatEntero(OBS_ESTIMACION)} observaciones, frente a ${frente}: ` +
-    'la prueba de Engle–Granger (y la validez del OU, que es la misma prueba, O7) tiene menos ' +
-    'potencia. Más ventanas de un par cointegrado de verdad saldrán «sin operar», y esto no ' +
-    'prueba que la relación se haya roto.'
+    'la prueba de Engle–Granger (y la regla de validez del OU, 0 < b < 1 y la ADF rechaza, que ' +
+    'usa esa misma prueba) tiene menos potencia. Más ventanas de un par cointegrado de verdad ' +
+    'saldrán «sin operar», y esto no prueba que la relación se haya roto.'
   );
 }
 

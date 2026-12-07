@@ -86,6 +86,7 @@ from mrlab.data.service import DataService
 from mrlab.domain.errors import ConfigError, LabError
 from mrlab.domain.models import DataOrigin, Segment
 from mrlab.model.ou import rolling_zscore
+from mrlab.model.recalibration import recalibration_count
 from mrlab.reporting.run_config import (
     MAX_GRID_CELLS,
     MAX_GRID_ENTRY_VALUES,
@@ -107,6 +108,26 @@ DEFAULT_EXIT_VALUES: tuple[float, ...] = (0.0, 0.25, 0.5, 0.75)
 MIN_TRADES_FOR_HIGHEST = MIN_TRADES_WARNING
 #: Decimales de la distancia del desempate (evita empates rotos por la coma flotante).
 DISTANCE_DECIMALS = 9
+
+#: Como mucho tantas recalibraciones de β (tramos) en la validación de una rejilla (decisión
+#: H54). La rejilla es síncrona: cada recalibración ajusta MCO, OU y ADF con ``window``
+#: observaciones, y con «every» = 1 y la ventana máxima una validación de 12.000 observaciones
+#: pasaba de los 300 s del proxy. Con 1.000 tramos, el peor caso medido son unos 17 s de
+#: ajustes más las celdas.
+MAX_GRID_RECALIBRATIONS = 1_000
+#: Coste aproximado de una recalibración (MCO, OU y ADF con autolag), en ms, con la ventana
+#: ``w``: 3 + 0,0055·w (medido en la revisión de la fase 4: ~3,5 ms con 60, ~4,5 con 252 y
+#: ~17 con 2.520). Solo sirve para dar una idea del tiempo en el mensaje.
+RECALIBRATION_MS_BASE = 3.0
+RECALIBRATION_MS_PER_OBS = 0.0055
+GRID_RECALIBRATION_MESSAGE = (
+    "La rejilla con recalibración de β volvería a estimar β {n} veces en la validación "
+    "({n_obs} observaciones, una vez cada {every}); como es una petición síncrona, admite como "
+    "mucho {limit} recalibraciones. Cada una ajusta MCO, OU y ADF con {window} observaciones: "
+    "solo esos ajustes tardarían unos {seconds} s, antes de simular las {k} celdas. Recalibra "
+    "cada {min_every} observaciones o más («Recalibrar cada» en la pestaña 5) o acorta la "
+    "validación. El backtest del par sí admite esta recalibración."
+)
 
 GRID_ERROR_CODE = "REJILLA_INVALIDA"
 INCONSISTENT_CODE = "UMBRALES_INCONSISTENTES"
@@ -163,6 +184,11 @@ def _grid_error(message: str, **details: Any) -> ConfigError:
     return ConfigError(
         f"Rejilla de umbrales no válida: {message}", code=GRID_ERROR_CODE, details=details
     )
+
+
+def _int(n: int) -> str:
+    """Entero para un texto: separador de miles con punto (1.512)."""
+    return f"{n:,}".replace(",", ".")
 
 
 def _num(x: float, digits: int = 2) -> str:
@@ -328,6 +354,8 @@ def check_grid_config(config: RunConfig, grid: ThresholdGrid) -> list[GridCombin
             details={"campo": "analysis.split.validation"},
         )
     combos = grid_combinations(grid, config.strategy.stop_z)
+    if frozen is not None:  # con la división fijada, el coste se conoce antes de leer datos
+        check_grid_recalibrations(config.strategy, frozen.n_validation, len(combos))
     if not any(c.consistent for c in combos):
         raise _grid_error(
             "ninguna combinación cumple salida < entrada < stop"
@@ -340,6 +368,46 @@ def check_grid_config(config: RunConfig, grid: ThresholdGrid) -> list[GridCombin
             combinaciones=len(combos),
         )
     return combos
+
+
+def check_grid_recalibrations(strategy: StrategyParams, n_validation: int, k: int) -> None:
+    """Cota del coste de la rejilla con recalibración de β (decisión H54): como mucho
+    ``MAX_GRID_RECALIBRATIONS`` tramos en la validación; si no, ConfigError
+    ``CONFIGURACION_ESTRATEGIA_INVALIDA`` con el número de tramos, la cota, el «every» mínimo
+    que cabe y una estimación del tiempo."""
+    recal = strategy.beta_recalibration
+    if recal is None:
+        return
+    n = recalibration_count(n_validation, recal.every)
+    if n <= MAX_GRID_RECALIBRATIONS:
+        return
+    min_every = recalibration_min_every(n_validation)
+    ms = RECALIBRATION_MS_BASE + RECALIBRATION_MS_PER_OBS * recal.window
+    raise ConfigError(
+        GRID_RECALIBRATION_MESSAGE.format(
+            n=_int(n),
+            n_obs=_int(n_validation),
+            every=_int(recal.every),
+            limit=_int(MAX_GRID_RECALIBRATIONS),
+            window=_int(recal.window),
+            seconds=_int(max(1, round(n * ms / 1000))),
+            k=_int(k),
+            min_every=_int(min_every),
+        ),
+        code="CONFIGURACION_ESTRATEGIA_INVALIDA",
+        details={
+            "campo": "strategy.beta_recalibration.every",
+            "recalibraciones": n,
+            "maximo": MAX_GRID_RECALIBRATIONS,
+            "n_validacion": n_validation,
+            "every_minimo": min_every,
+        },
+    )
+
+
+def recalibration_min_every(n_validation: int) -> int:
+    """Menor «every» con el que la validación cabe en ``MAX_GRID_RECALIBRATIONS`` tramos."""
+    return max(1, -(-n_validation // MAX_GRID_RECALIBRATIONS))
 
 
 # --------------------------------------------------------------------------- estadística
@@ -552,7 +620,12 @@ def _cell_strategy(strategy: StrategyParams, combo: GridCombination) -> Strategy
 
 def _validation_input(result: RunResult) -> BacktestInput | None:
     """Entrada del motor de la VALIDACIÓN, como la construye ``run_pair`` (mismo z y, con la
-    recalibración, los mismos tramos, que terminan en el final de la validación)."""
+    recalibración, los mismos tramos, que terminan en el final de la validación).
+
+    Los tramos se reutilizan de ``run_pair`` (``result.recalibration``, calculados con
+    ``include_test=False``, que terminan en el final de la validación): recalcularlos duplicaba
+    el ajuste más caro de la rejilla (revisión de la fase 4). Solo se calculan aquí si
+    ``run_pair`` no llegó a hacerlo."""
     analysis = result.analysis
     strategy = result.config.strategy
     assert analysis.spread is not None and analysis.zscore is not None
@@ -561,7 +634,11 @@ def _validation_input(result: RunResult) -> BacktestInput | None:
     series = result.series
     legs = (series.get("exec_a", series["a"]), series.get("exec_b", series["b"]))
     recal = strategy.beta_recalibration
-    path = analysis_recalibration(analysis, recal) if recal is not None else None
+    path = None
+    if recal is not None:
+        path = result.recalibration
+        if path is None:
+            path = analysis_recalibration(analysis, recal)
     return segment_input(
         analysis, z, Segment.VALIDATION, legs, result.data_origin, recalibration=path
     )
@@ -611,7 +688,12 @@ def run_threshold_grid(
     pasa el registro de estudios)."""
     grid = grid if grid is not None else ThresholdGrid()
     combos = check_grid_config(config, grid)
-    result = run_pair(config, data, include_test=False)
+
+    def check_recalibrations(analysis: PairAnalysis, n: int) -> None:
+        assert analysis.split is not None
+        check_grid_recalibrations(config.strategy, analysis.split.n_validation, len(combos))
+
+    result = run_pair(config, data, include_test=False, check_recalibrations=check_recalibrations)
     if studies is not None:
         studies.guard_reserved_test(result)  # decisión F25
 

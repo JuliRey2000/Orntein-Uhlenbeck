@@ -31,7 +31,10 @@ const contratos = import.meta.glob<OpenApi>('../../../backend/openapi.json', {
 const openapi = Object.values(contratos)[0];
 
 function defectosDe(nombre: string): Record<string, unknown> {
-  const props = openapi!.components.schemas[nombre]?.properties ?? {};
+  const esquema = openapi!.components.schemas[nombre];
+  // Un nombre que no existe en el contrato no debe dar un objeto vacío que pase sin comprobar nada.
+  if (esquema === undefined) throw new Error(`El contrato no tiene el esquema ${nombre}`);
+  const props = esquema.properties ?? {};
   return Object.fromEntries(
     Object.entries(props)
       .filter(([, p]) => 'default' in p)
@@ -44,8 +47,9 @@ describe('valores por defecto', () => {
     const analisis = defectosDe('AnalysisConfigIn');
     const estrategia = defectosDe('StrategyParamsIn');
     const costes = defectosDe('CostParamsIn');
-    const split = defectosDe('SplitIn');
+    const split = defectosDe('SplitConfigIn');
     expect(Object.keys(analisis).length).toBeGreaterThan(5);
+    expect(Object.keys(split).sort()).toEqual(['test', 'train', 'validation']);
 
     for (const [k, v] of Object.entries(analisis)) {
       if (k === 'split') continue;

@@ -54,6 +54,7 @@ from mrlab.api.routers.jobs import JOB_ID
 from mrlab.api.schemas import (
     ERROR_RESPONSES,
     JOB_RESULT_CODES,
+    SPLIT_CODES,
     STRATEGY_CODES,
     bad_request,
     codes_text,
@@ -111,6 +112,11 @@ RANK_JOB_CODES: dict[str, str] = {
     "ERROR_INTERNO": "error inesperado del servidor, sin trazas",
 }
 REPLAY_JOB_CODES: dict[str, str] = {
+    "SNAPSHOT_NO_ENCONTRADO": (
+        "alguna instantánea fijada no está en la caché (o la serie no se carga por otro motivo, "
+        "con el código de ese fallo): la reproducción se detiene y nombra las series que faltan, "
+        "en lugar de clasificar un universo menor con otra familia y otro hash (decisión H53)"
+    ),
     "DIVISION_INCOHERENTE": (
         "las fechas de corte congeladas no coinciden con las series fijadas; con instantáneas "
         "fijadas solo ocurre con archivos manipulados"
@@ -133,6 +139,7 @@ RANK_RESPONSES = {
     400: bad_request(
         ("Códigos propios del ranking", RANK_CODES),
         ("Códigos de la estrategia", STRATEGY_CODES),
+        ("Códigos de la división", SPLIT_CODES),
         note=(
             f"Con más de {MAX_UNIVERSE_SERIES} series la petición no valida (422, lista "
             "demasiado larga)."
@@ -144,6 +151,7 @@ REPLAY_RESPONSES = {
     400: bad_request(
         ("Códigos propios de la reproducción", REPLAY_CODES),
         ("Códigos de la estrategia", STRATEGY_CODES),
+        ("Códigos de la división", SPLIT_CODES),
     ),
 }
 EXPORT_ZIP_DESCRIPTION = (

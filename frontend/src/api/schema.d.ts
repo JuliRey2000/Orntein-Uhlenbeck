@@ -396,7 +396,7 @@ export interface paths {
         put?: never;
         /**
          * Rejilla de umbrales (solo validación)
-         * @description Simula la estrategia en la VALIDACIÓN con cada combinación de umbrales de entrada, salida y stop (por defecto 5 × 4 con el stop actual; como mucho 192 combinaciones), con los parámetros estimados en formación. La prueba nunca se simula: include_test = true responde 400. Devuelve las celdas en el orden de la rejilla con sus métricas de validación, K (combinaciones evaluadas), la celda con el «mayor Sharpe de validación en la rejilla» entre las que tienen al menos 10 operaciones y el máximo esperado por azar con K combinaciones: elegir el mayor de K resultados sobreajusta a la validación. Nunca aplica nada: la configuración no cambia, y usar unos umbrales es una decisión del usuario que se registra como procedencia (threshold_tuning). Si la estrategia está bloqueada para el par (p. ej. OU no válido), responde 200 con strategy_allowed = false, las causas en blocking_causes y sin celdas. Un estudio del mismo par con la prueba pendiente en estas fechas responde 400 (PERIODO_DE_PRUEBA_RESERVADO).
+         * @description Simula la estrategia en la VALIDACIÓN con cada combinación de umbrales de entrada, salida y stop (por defecto 5 × 4 con el stop actual; como mucho 192 combinaciones), con los parámetros estimados en formación. La prueba nunca se simula: include_test = true responde 400. Devuelve las celdas en el orden de la rejilla con sus métricas de validación, K (combinaciones evaluadas), la celda con el «mayor Sharpe de validación en la rejilla» entre las que tienen al menos 10 operaciones y el máximo esperado por azar con K combinaciones: elegir el mayor de K resultados sobreajusta a la validación. Nunca aplica nada: la configuración no cambia, y usar unos umbrales es una decisión del usuario que se registra como procedencia (threshold_tuning). Si la estrategia está bloqueada para el par (p. ej. OU no válido), responde 200 con strategy_allowed = false, las causas en blocking_causes y sin celdas. Un estudio del mismo par con la prueba pendiente en estas fechas responde 400 (PERIODO_DE_PRUEBA_RESERVADO). Es síncrona: con recalibración de β admite como mucho 1.000 recalibraciones en la validación (CONFIGURACION_ESTRATEGIA_INVALIDA si no, con el «every» mínimo).
          */
         post: operations["thresholds_api_backtest_thresholds_post"];
         delete?: never;
@@ -436,7 +436,7 @@ export interface paths {
         put?: never;
         /**
          * Reproducir un ranking desde ranking_config.json
-         * @description Reproduce un ranking a partir del ranking_config.json de su ZIP, enviado tal cual como cuerpo JSON. Antes de crear el trabajo comprueba, en este orden, la versión del esquema, el hash (ranking_hash) y que todas las series tengan su instantánea fijada. El trabajo usa las mismas instantáneas y la división común CONGELADA del archivo (cut_dates), sin recalcularla; code_version y series_meta son informativos. Con la misma caché y la misma versión del código, el ZIP del ranking reproducido es idéntico byte a byte. Se calcula un ranking a la vez. Errores del trabajo (estado «error»; su código está en GET /api/jobs/{job_id} → error.code): DIVISION_INCOHERENTE (las fechas de corte congeladas no coinciden con las series fijadas; con instantáneas fijadas solo ocurre con archivos manipulados), UNIVERSO_INSUFICIENTE (se cargaron menos de 2 series; los errores de carga van en details), UNIVERSO_SIN_HISTORIAL_COMUN (las fechas comunes de todas las series y sus ejecutables no llegan al mínimo de formación; nombra la serie que empieza más tarde y la que tiene menos fechas) y ERROR_INTERNO (error inesperado del servidor, sin trazas).
+         * @description Reproduce un ranking a partir del ranking_config.json de su ZIP, enviado tal cual como cuerpo JSON. Antes de crear el trabajo comprueba, en este orden, la versión del esquema, el hash (ranking_hash) y que todas las series tengan su instantánea fijada. El trabajo usa las mismas instantáneas y la división común CONGELADA del archivo (cut_dates), sin recalcularla; code_version y series_meta son informativos. Con la misma caché y la misma versión del código, el ZIP del ranking reproducido es idéntico byte a byte. Se calcula un ranking a la vez. Errores del trabajo (estado «error»; su código está en GET /api/jobs/{job_id} → error.code): SNAPSHOT_NO_ENCONTRADO (alguna instantánea fijada no está en la caché (o la serie no se carga por otro motivo, con el código de ese fallo): la reproducción se detiene y nombra las series que faltan, en lugar de clasificar un universo menor con otra familia y otro hash (decisión H53)), DIVISION_INCOHERENTE (las fechas de corte congeladas no coinciden con las series fijadas; con instantáneas fijadas solo ocurre con archivos manipulados), UNIVERSO_INSUFICIENTE (se cargaron menos de 2 series; los errores de carga van en details), UNIVERSO_SIN_HISTORIAL_COMUN (las fechas comunes de todas las series y sus ejecutables no llegan al mínimo de formación; nombra la serie que empieza más tarde y la que tiene menos fechas) y ERROR_INTERNO (error inesperado del servidor, sin trazas).
          */
         post: operations["replay_api_universe_rank_replay_post"];
         delete?: never;
@@ -496,7 +496,7 @@ export interface paths {
         put?: never;
         /**
          * Avance por ventanas de un par (en segundo plano)
-         * @description Crea un trabajo de tipo «avance_por_ventanas» que recorre la formación y la validación de la configuración (todos los datos si la fracción de prueba es 0) con ventanas fijas ancladas al final: cada ventana de estimación de 504 observaciones vuelve a elegir la dirección y re-estima α, β y el OU, y el tramo de evaluación siguiente, de 126 observaciones, se simula con esos parámetros, sin posición inicial, con el capital inicial y cerrando la posición su último día. La prueba fuera de muestra nunca se usa: solo se ejecuta en un estudio. Consulta el progreso (ventana a ventana) y el resultado (WalkForwardResult) en GET /api/jobs/{job_id}; cancélalo con DELETE /api/jobs/{job_id}. Las ventanas son fijas (504 observaciones de estimación y 126 de evaluación, paso 126): un cuerpo con estimation_obs, evaluation_obs, step, E o V (también dentro de config) responde 422. Errores del trabajo (estado «error»; su código está en GET /api/jobs/{job_id} → error.code): PERIODO_DE_PRUEBA_RESERVADO (un estudio del mismo par, con la prueba aún sin ejecutar, reserva fechas de formación + validación de esta configuración: decisión F25), VENTANAS_INSUFICIENTES (el rango tiene menos de 504 + 126 = 630 observaciones comunes; el mensaje dice cuántas hay), DIVISION_INCOHERENTE (config.frozen_split no coincide con las fechas del par: F39), SIMBOLO_SIN_DATOS (el proveedor no tiene datos del símbolo), SIN_DATOS_EN_RANGO (no hay datos en el rango pedido), SNAPSHOT_NO_ENCONTRADO (la instantánea fijada no está en la caché), PROVEEDOR_DESCONOCIDO (el proveedor no existe o no está habilitado), DATOS_INSUFICIENTES (las fechas comunes no alcanzan para la división), ERROR_RED (sin conexión con el proveedor), LIMITE_PETICIONES (el proveedor limitó las peticiones) y ERROR_INTERNO (error inesperado del servidor, sin trazas). Una ventana que no opera no es un error: lleva su causa (not_traded_code).
+         * @description Crea un trabajo de tipo «avance_por_ventanas» que recorre la formación y la validación de la configuración (todos los datos si la fracción de prueba es 0) con ventanas fijas ancladas al final: cada ventana de estimación de 504 observaciones vuelve a elegir la dirección y re-estima α, β y el OU, y el tramo de evaluación siguiente, de 126 observaciones, se simula con esos parámetros, sin posición inicial, con el capital inicial y cerrando la posición su último día. La prueba fuera de muestra nunca se usa: solo se ejecuta en un estudio. Consulta el progreso (ventana a ventana) y el resultado (WalkForwardResult) en GET /api/jobs/{job_id}; cancélalo con DELETE /api/jobs/{job_id}. Las ventanas son fijas (504 observaciones de estimación y 126 de evaluación, paso 126): un cuerpo con estimation_obs, evaluation_obs, step, E o V en cualquier nivel (la raíz, config o un objeto anidado como config.costs) responde 422. Errores del trabajo (estado «error»; su código está en GET /api/jobs/{job_id} → error.code): PERIODO_DE_PRUEBA_RESERVADO (un estudio del mismo par, con la prueba aún sin ejecutar, reserva fechas de formación + validación de esta configuración: decisión F25), VENTANAS_INSUFICIENTES (el rango tiene menos de 504 + 126 = 630 observaciones comunes; el mensaje dice cuántas hay), DIVISION_INCOHERENTE (config.frozen_split no coincide con las fechas del par: F39), SIMBOLO_SIN_DATOS (el proveedor no tiene datos del símbolo), SIN_DATOS_EN_RANGO (no hay datos en el rango pedido), SNAPSHOT_NO_ENCONTRADO (la instantánea fijada no está en la caché), PROVEEDOR_DESCONOCIDO (el proveedor no existe o no está habilitado), DATOS_INSUFICIENTES (las fechas comunes no alcanzan para la división), ERROR_RED (sin conexión con el proveedor), LIMITE_PETICIONES (el proveedor limitó las peticiones) y ERROR_INTERNO (error inesperado del servidor, sin trazas). Una ventana que no opera no es un error: lleva su causa (not_traded_code).
          */
         post: operations["walkforward_api_walkforward_post"];
         delete?: never;
@@ -516,7 +516,7 @@ export interface paths {
         put?: never;
         /**
          * Exportar un avance por ventanas (ZIP)
-         * @description Recalcula el avance por ventanas con la misma petición que POST /api/walkforward (más el formato de los CSV) y devuelve un ZIP determinista: LEEME.txt, ventanas.csv, diario.csv, operaciones.csv y avance_config.json (la configuración base con su hash y, como dato informativo, los tamaños fijos 504/126). Fecha, permisos y orden fijos: la misma configuración con los mismos datos da los mismos bytes. Repite las comprobaciones previas y la guarda del periodo de prueba reservado (F25); como es síncrona, los errores que en el trabajo serían del trabajo responden aquí 400: PERIODO_DE_PRUEBA_RESERVADO (un estudio del mismo par, con la prueba aún sin ejecutar, reserva fechas de formación + validación de esta configuración: decisión F25), VENTANAS_INSUFICIENTES (el rango tiene menos de 504 + 126 = 630 observaciones comunes; el mensaje dice cuántas hay) y DIVISION_INCOHERENTE (config.frozen_split no coincide con las fechas del par: F39). Las ventanas son fijas (504 observaciones de estimación y 126 de evaluación, paso 126): un cuerpo con estimation_obs, evaluation_obs, step, E o V (también dentro de config) responde 422.
+         * @description Recalcula el avance por ventanas con la misma petición que POST /api/walkforward (más el formato de los CSV) y devuelve un ZIP determinista: LEEME.txt, ventanas.csv, diario.csv, operaciones.csv y avance_config.json (la configuración base con su hash y, como dato informativo, los tamaños fijos 504/126). Fecha, permisos y orden fijos: la misma configuración con los mismos datos da los mismos bytes. Repite las comprobaciones previas y la guarda del periodo de prueba reservado (F25); como es síncrona, los errores que en el trabajo serían del trabajo responden aquí 400: PERIODO_DE_PRUEBA_RESERVADO (un estudio del mismo par, con la prueba aún sin ejecutar, reserva fechas de formación + validación de esta configuración: decisión F25), VENTANAS_INSUFICIENTES (el rango tiene menos de 504 + 126 = 630 observaciones comunes; el mensaje dice cuántas hay) y DIVISION_INCOHERENTE (config.frozen_split no coincide con las fechas del par: F39). Las ventanas son fijas (504 observaciones de estimación y 126 de evaluación, paso 126): un cuerpo con estimation_obs, evaluation_obs, step, E o V en cualquier nivel (la raíz, config o un objeto anidado como config.costs) responde 422.
          */
         post: operations["export_walkforward_api_walkforward_export_post"];
         delete?: never;
@@ -583,7 +583,7 @@ export interface paths {
         get?: never;
         /**
          * Cambiar parámetros de un estudio
-         * @description Cambia parámetros de la estrategia, de los costes o del análisis (solo los campos enviados; los demás conservan su valor). Los datos del par, las instantáneas y la división no cambian. Cada cambio queda registrado. Si la prueba ya se ejecutó, cualquier cambio de parámetros marca el estudio como «prueba contaminada» de forma PERMANENTE (también en las exportaciones), aunque después se vuelva a la configuración original. threshold_tuning sustituye la procedencia de los umbrales (null la borra; si no se envía, se conserva): por sí sola no es un cambio de parámetros, no contamina la prueba y se anota en el historial como «procedencia de los umbrales actualizada».
+         * @description Cambia parámetros de la estrategia, de los costes o del análisis (solo los campos enviados; los demás conservan su valor). Los datos del par, las instantáneas y la división no cambian. Cada cambio queda registrado. Si la prueba ya se ejecutó, cualquier cambio de parámetros marca el estudio como «prueba contaminada» de forma PERMANENTE (también en las exportaciones), aunque después se vuelva a la configuración original. threshold_tuning sustituye la procedencia de los umbrales (null la borra; si no se envía, se conserva): por sí sola no es un cambio de parámetros, no contamina la prueba y se anota en el historial como «procedencia de los umbrales actualizada». Un cambio del análisis que conserva analysis.fdr_family se comprueba con los datos fijados del estudio antes de guardarlo, como al crearlo (400 FAMILIA_FDR_NO_COINCIDE; el estudio no cambia). Dos cambios simultáneos se aplican uno detrás de otro, sin perder ninguno.
          */
         put: operations["update_study_api_studies__study_id__config_put"];
         post?: never;
@@ -1181,7 +1181,7 @@ export interface components {
              */
             forecast_level?: number;
             /** @description Familia de p-values del ranking del que se abrió el par: el estado usa la corrección sobre todo el universo (m = número de p-values). Null = familia propia del par (m = 2, por defecto) */
-            fdr_family?: components["schemas"]["FdrFamily"] | null;
+            fdr_family?: components["schemas"]["FdrFamilyIn"] | null;
         };
         /**
          * AnalysisOut
@@ -1242,7 +1242,7 @@ export interface components {
             /** @description Dirección de Engle–Granger: «a_sobre_b» (A dependiente) o «b_sobre_a». Null = automática (la de menor p-value, indicada en la respuesta). */
             direction?: components["schemas"]["Direction"] | null;
             /** @description División cronológica formación/validación/prueba (60/20/20 por defecto). */
-            split?: components["schemas"]["SplitConfig"] | null;
+            split?: components["schemas"]["SplitConfigIn"] | null;
             /**
              * Min Train Obs
              * @description Mínimo de observaciones comunes en formación (por defecto 500).
@@ -1294,7 +1294,7 @@ export interface components {
              */
             forecast_level?: number | null;
             /** @description Familia de p-values del ranking del que se abrió el par: el estado usa la corrección sobre todo el universo (m = número de p-values). Null = familia propia del par (m = 2, por defecto) */
-            fdr_family?: components["schemas"]["FdrFamily"] | null;
+            fdr_family?: components["schemas"]["FdrFamilyIn"] | null;
         };
         /**
          * AssetClass
@@ -1701,6 +1701,24 @@ export interface components {
          *     ``window`` observaciones anteriores (sin información futura).
          */
         BetaRecalibration: {
+            /**
+             * Window
+             * @description Observaciones de cada estimación (MCO de α y β y ajuste del OU del tramo); por defecto 252, un año de negociación
+             * @default 252
+             */
+            window?: number;
+            /**
+             * Every
+             * @description Cada cuántas observaciones se recalibra β (por defecto 21, un mes de negociación); como máximo la ventana
+             * @default 21
+             */
+            every?: number;
+        };
+        /**
+         * BetaRecalibrationIn
+         * @description Recalibración móvil de β: ventana y frecuencia, en observaciones.
+         */
+        BetaRecalibrationIn: {
             /**
              * Window
              * @description Observaciones de cada estimación (MCO de α y β y ajuste del OU del tramo); por defecto 252, un año de negociación
@@ -2890,6 +2908,22 @@ export interface components {
          *     p-values) en lugar de su familia propia de dos direcciones.
          */
         FdrFamily: {
+            /**
+             * Ranking Hash
+             * @description Hash SHA-256 (64 caracteres hexadecimales) del ranking de origen
+             */
+            ranking_hash: string;
+            /**
+             * Pvalues
+             * @description p-values sin ajustar de la familia del ranking, en su orden canónico (dos direcciones por par, con el par propio en las posiciones 0 y 1); entre 4 y 870
+             */
+            pvalues: number[];
+        };
+        /**
+         * FdrFamilyIn
+         * @description Familia de p-values del ranking del que se abrió el par (H9).
+         */
+        FdrFamilyIn: {
             /**
              * Ranking Hash
              * @description Hash SHA-256 (64 caracteres hexadecimales) del ranking de origen
@@ -5170,7 +5204,7 @@ export interface components {
              */
             costs?: components["schemas"]["CostParamsIn"];
             /** @description Fechas de corte congeladas. Null = se calculan con «analysis.split» y la respuesta las devuelve fijadas. */
-            frozen_split?: components["schemas"]["SampleSplit"] | null;
+            frozen_split?: components["schemas"]["SampleSplitIn"] | null;
             /**
              * Seeds
              * @description Semillas usadas (datos SINTÉTICOS); la respuesta las completa.
@@ -5207,15 +5241,68 @@ export interface components {
              */
             config_hash?: string | null;
             /** @description Procedencia de los umbrales si se eligieron con la rejilla de la validación (par en el que se ajustaron, rejilla y celda). No forma parte del hash */
-            threshold_tuning?: components["schemas"]["ThresholdTuningRecord"] | null;
+            threshold_tuning?: components["schemas"]["ThresholdTuningRecordIn"] | null;
             /** @description Procedencia del par si se eligió en un ranking (hash del ranking, pares evaluados y posición): su validación es optimista. No forma parte del hash */
-            selection_record?: components["schemas"]["SelectionRecord"] | null;
+            selection_record?: components["schemas"]["SelectionRecordIn"] | null;
         };
         /**
          * SampleSplit
          * @description Fechas de corte congeladas de formación, validación y prueba.
          */
         SampleSplit: {
+            /**
+             * Train Start
+             * Format: date
+             * @description Inicio de la formación.
+             */
+            train_start: string;
+            /**
+             * Train End
+             * Format: date
+             * @description Fin de la formación.
+             */
+            train_end: string;
+            /**
+             * Validation Start
+             * @description Inicio de la validación.
+             */
+            validation_start: string | null;
+            /**
+             * Validation End
+             * @description Fin de la validación.
+             */
+            validation_end: string | null;
+            /**
+             * Test Start
+             * @description Inicio de la prueba.
+             */
+            test_start: string | null;
+            /**
+             * Test End
+             * @description Fin de la prueba.
+             */
+            test_end: string | null;
+            /**
+             * N Train
+             * @description Observaciones de formación.
+             */
+            n_train: number;
+            /**
+             * N Validation
+             * @description Observaciones de validación.
+             */
+            n_validation: number;
+            /**
+             * N Test
+             * @description Observaciones de prueba.
+             */
+            n_test: number;
+        };
+        /**
+         * SampleSplitIn
+         * @description Fechas de corte congeladas de la división (las devuelve el laboratorio ya fijadas).
+         */
+        SampleSplitIn: {
             /**
              * Train Start
              * Format: date
@@ -5341,6 +5428,27 @@ export interface components {
          *     usó para elegirlo, así que es optimista. Es un registro, no un parámetro (fuera del hash).
          */
         SelectionRecord: {
+            /**
+             * Ranking Hash
+             * @description Hash SHA-256 del ranking en el que se eligió el par
+             */
+            ranking_hash: string;
+            /**
+             * N Pairs
+             * @description Pares evaluados en el ranking (N)
+             */
+            n_pairs: number;
+            /**
+             * Rank
+             * @description Posición del par en el ranking
+             */
+            rank: number;
+        };
+        /**
+         * SelectionRecordIn
+         * @description Procedencia de un par elegido en un ranking (H28).
+         */
+        SelectionRecordIn: {
             /**
              * Ranking Hash
              * @description Hash SHA-256 del ranking en el que se eligió el par
@@ -6203,7 +6311,7 @@ export interface components {
              */
             rolling_window?: number;
             /** @description Recalibración móvil de β en validación y prueba (ventana y frecuencia, en observaciones). Null = β fijo de formación (por defecto). Incompatible con el z móvil */
-            beta_recalibration?: components["schemas"]["BetaRecalibration"] | null;
+            beta_recalibration?: components["schemas"]["BetaRecalibrationIn"] | null;
         };
         /**
          * StrategyPatch
@@ -6291,7 +6399,7 @@ export interface components {
              */
             rolling_window?: number | null;
             /** @description Recalibración móvil de β en validación y prueba (ventana y frecuencia, en observaciones). Null = β fijo de formación (por defecto). Incompatible con el z móvil */
-            beta_recalibration?: components["schemas"]["BetaRecalibration"] | null;
+            beta_recalibration?: components["schemas"]["BetaRecalibrationIn"] | null;
         };
         /**
          * StudyChange
@@ -6591,7 +6699,7 @@ export interface components {
             /** @description Cambios del análisis. */
             analysis?: components["schemas"]["AnalysisPatch"] | null;
             /** @description Procedencia de los umbrales: el registro de la rejilla de validación (decisiones H28 y H33). Si se envía, SUSTITUYE el registro guardado; con null explícito se borra; si no se envía, se conserva. Por sí solo no es un cambio de parámetros: no forma parte del hash, no contamina la prueba y queda en el historial como «procedencia de los umbrales actualizada». Los umbrales que lo acompañen (strategy.entry_z, exit_z, stop_z) cuentan como siempre: después de ver la prueba, la contaminan. */
-            threshold_tuning?: components["schemas"]["ThresholdTuningRecord"] | null;
+            threshold_tuning?: components["schemas"]["ThresholdTuningRecordIn"] | null;
         };
         /**
          * SymbolErrorOut
@@ -6920,6 +7028,27 @@ export interface components {
          * @description Umbrales en z de una celda de la rejilla (entrada, salida y stop).
          */
         ThresholdCell: {
+            /**
+             * Entry Z
+             * @description Entrada: |z| mayor que este umbral
+             */
+            entry_z: number;
+            /**
+             * Exit Z
+             * @description Salida normal: |z| menor o igual que este umbral
+             */
+            exit_z: number;
+            /**
+             * Stop Z
+             * @description Stop-loss en z
+             */
+            stop_z: number;
+        };
+        /**
+         * ThresholdCellIn
+         * @description Umbrales en z de una celda de la rejilla (entrada, salida y stop).
+         */
+        ThresholdCellIn: {
             /**
              * Entry Z
              * @description Entrada: |z| mayor que este umbral
@@ -7267,7 +7396,7 @@ export interface components {
             /**
              * Note
              * @description Cómo leer la rejilla.
-             * @default Cada celda simula la VALIDACIÓN con esos umbrales y los parámetros estimados en formación (el z no cambia entre celdas); la prueba nunca se simula. Las celdas siguen el orden de la rejilla (entrada → salida → stop, cada lista en el orden enviado). La celda señalada es el «mayor Sharpe de validación en la rejilla» entre las que tienen al menos 10 operaciones cerradas, no un umbral «correcto»: elegirla sobreajusta a la validación. La rejilla no aplica nada; usar unos umbrales es una decisión tuya, que se registra como procedencia (threshold_tuning).
+             * @default Cada celda simula la VALIDACIÓN con esos umbrales y los parámetros estimados en formación (el z no cambia entre celdas); la prueba nunca se simula. Las celdas siguen el orden de la rejilla (entrada → salida → stop, cada lista en el orden enviado). La celda señalada es el «mayor Sharpe de validación en la rejilla» entre las que tienen al menos 10 operaciones cerradas, no un umbral «correcto»: elegirla sobreajusta a la validación. La rejilla no aplica nada; usar unos umbrales es una decisión tuya, que queda registrada como procedencia de los umbrales.
              */
             note?: string;
             /**
@@ -7326,6 +7455,59 @@ export interface components {
             pair_label: string;
             /** @description Umbrales aplicados a la estrategia */
             applied: components["schemas"]["ThresholdCell"];
+            /**
+             * Edited After
+             * @description True si los umbrales se editaron a mano después de aplicarlos
+             * @default false
+             */
+            edited_after?: boolean;
+        };
+        /**
+         * ThresholdTuningRecordIn
+         * @description Procedencia de unos umbrales elegidos con la rejilla de la VALIDACIÓN (H20 y H33).
+         */
+        ThresholdTuningRecordIn: {
+            /**
+             * K Evaluated
+             * @description K: combinaciones de umbrales evaluadas en la rejilla (como mucho 192)
+             */
+            k_evaluated: number;
+            /**
+             * Entry Values
+             * @description Valores de entrada de la rejilla, en el orden enviado
+             */
+            entry_values: number[];
+            /**
+             * Exit Values
+             * @description Valores de salida de la rejilla, en el orden enviado
+             */
+            exit_values: number[];
+            /**
+             * Stop Values
+             * @description Valores del stop de la rejilla; null = se usó el stop de la estrategia
+             */
+            stop_values?: number[] | null;
+            /** @description Celda de la rejilla elegida por el usuario */
+            chosen: components["schemas"]["ThresholdCellIn"];
+            /** @description Umbrales de la estrategia antes de aplicarla */
+            previous: components["schemas"]["ThresholdCellIn"];
+            /**
+             * Evaluated Config Hash
+             * @description Hash de la configuración con la que se calculó la rejilla
+             */
+            evaluated_config_hash: string;
+            /**
+             * Pair Key
+             * @description Identidad del par en el que se ajustaron los umbrales (proveedor:símbolo)
+             */
+            pair_key: string;
+            /**
+             * Pair Label
+             * @description Nombre del par en el que se ajustaron los umbrales, p. ej. «KO/PEP»
+             */
+            pair_label: string;
+            /** @description Umbrales aplicados a la estrategia */
+            applied: components["schemas"]["ThresholdCellIn"];
             /**
              * Edited After
              * @description True si los umbrales se editaron a mano después de aplicarlos
@@ -7661,6 +7843,36 @@ export interface components {
             universe_end: string;
         };
         /**
+         * UniverseCutDatesIn
+         * @description División común congelada del universo (H3): rango y fechas de corte.
+         */
+        UniverseCutDatesIn: {
+            /**
+             * Universe Start
+             * Format: date
+             * @description Primera fecha común del universo
+             */
+            universe_start: string;
+            /**
+             * Train End
+             * Format: date
+             * @description Última fecha de la formación común
+             */
+            train_end: string;
+            /**
+             * Validation End
+             * Format: date
+             * @description Última fecha de la validación común
+             */
+            validation_end: string;
+            /**
+             * Universe End
+             * Format: date
+             * @description Última fecha común del universo (fin de la prueba)
+             */
+            universe_end: string;
+        };
+        /**
          * UniverseGroupTruthOut
          * @description Verdad del generador sobre un grupo del universo SINTÉTICO.
          */
@@ -7779,7 +7991,7 @@ export interface components {
             /** @description Pesos del puntaje con los que se exportó el ranking. */
             weights: components["schemas"]["ScoreWeights"];
             /** @description División común CONGELADA: se usa tal cual, sin recalcularla, tras comprobar que coincide con las series fijadas (si no, error del trabajo DIVISION_INCOHERENTE). */
-            cut_dates: components["schemas"]["UniverseCutDates"];
+            cut_dates: components["schemas"]["UniverseCutDatesIn"];
             /** @description HISTORICO o SINTETICO (si alguna serie es sintética). */
             data_origin: components["schemas"]["DataOrigin"];
             /**
@@ -7793,7 +8005,7 @@ export interface components {
              */
             series_meta?: components["schemas"]["SeriesMeta"][];
             /** @description Procedencia de los umbrales (fuera del hash). */
-            threshold_tuning?: components["schemas"]["ThresholdTuningRecord"] | null;
+            threshold_tuning?: components["schemas"]["ThresholdTuningRecordIn"] | null;
             /**
              * Ranking Hash
              * @description SHA-256 de la identidad del ranking. Se recalcula: si no coincide, 400 RANKING_CONFIG_HASH_DISTINTO (el archivo se modificó después de exportarlo).
@@ -7878,7 +8090,7 @@ export interface components {
             /** @description Pesos del puntaje compuesto (seis pesos ≥ 0 que suman 1; no se normalizan). El puntaje ordena por evidencia estadística y calidad del modelo, nunca por PnL retrospectivo. */
             weights?: components["schemas"]["ScoreWeights"];
             /** @description Procedencia de los umbrales de «strategy» si salen de la rejilla de validación de un par: el resultado lo avisa (la validación de ese par es optimista). No forma parte del hash del ranking. Null si los umbrales no salen de una rejilla. */
-            threshold_tuning?: components["schemas"]["ThresholdTuningRecord"] | null;
+            threshold_tuning?: components["schemas"]["ThresholdTuningRecordIn"] | null;
         };
         /**
          * UniverseSeries
@@ -8594,7 +8806,7 @@ export interface components {
             /**
              * Note
              * @description Cómo leer el avance por ventanas.
-             * @default Cada ventana decide con sus 504 observaciones de estimación: vuelve a elegir la dirección (salvo que la configuración la fije) y re-estima α, β, el spread y el OU. El tramo de evaluación siguiente (126 observaciones) se simula con esos parámetros fijos: ningún dato del tramo interviene en la decisión. Cada tramo empieza sin posición y con el capital inicial y cierra la posición abierta su último día (motivo «fin_de_ventana»); la curva agregada suma el PnL neto de los tramos sin reinvertir. Una ventana sin operar dice por qué y aporta días con PnL 0.
+             * @default Cada ventana decide con sus 504 observaciones de estimación: vuelve a elegir la dirección (salvo que la configuración la fije) y re-estima α, β, el spread y el OU. El tramo de evaluación siguiente (126 observaciones) se simula con esos parámetros fijos: ningún dato del tramo interviene en la decisión. Cada tramo empieza sin posición y con el capital inicial y cierra la posición abierta su último día (motivo «fin de ventana»); la curva agregada suma el PnL neto de los tramos sin reinvertir. Una ventana sin operar dice por qué y aporta días con PnL 0.
              */
             note?: string;
             /**
@@ -8999,6 +9211,7 @@ export type BacktestOut = components['schemas']['BacktestOut'];
 export type BacktestSegmentOut = components['schemas']['BacktestSegmentOut'];
 export type BandsOut = components['schemas']['BandsOut'];
 export type BetaRecalibration = components['schemas']['BetaRecalibration'];
+export type BetaRecalibrationIn = components['schemas']['BetaRecalibrationIn'];
 export type CSVUploadForm = components['schemas']['CSVUploadForm'];
 export type CSVUploadOut = components['schemas']['CSVUploadOut'];
 export type CalendarType = components['schemas']['CalendarType'];
@@ -9030,6 +9243,7 @@ export type FamilyBlock = components['schemas']['FamilyBlock'];
 export type FamilyExclusion = components['schemas']['FamilyExclusion'];
 export type FamilyTest = components['schemas']['FamilyTest'];
 export type FdrFamily = components['schemas']['FdrFamily'];
+export type FdrFamilyIn = components['schemas']['FdrFamilyIn'];
 export type GlossaryOut = components['schemas']['GlossaryOut'];
 export type GlossaryTermOut = components['schemas']['GlossaryTermOut'];
 export type HealthOut = components['schemas']['HealthOut'];
@@ -9076,10 +9290,12 @@ export type RowConfigParts = components['schemas']['RowConfigParts'];
 export type RunConfig = components['schemas']['RunConfig'];
 export type RunConfigIn = components['schemas']['RunConfigIn'];
 export type SampleSplit = components['schemas']['SampleSplit'];
+export type SampleSplitIn = components['schemas']['SampleSplitIn'];
 export type ScoreComponent = components['schemas']['ScoreComponent'];
 export type ScoreWeights = components['schemas']['ScoreWeights'];
 export type Segment = components['schemas']['Segment'];
 export type SelectionRecord = components['schemas']['SelectionRecord'];
+export type SelectionRecordIn = components['schemas']['SelectionRecordIn'];
 export type SeriesDataOut = components['schemas']['SeriesDataOut'];
 export type SeriesMeta = components['schemas']['SeriesMeta'];
 export type SeriesMetaOut = components['schemas']['SeriesMetaOut'];
@@ -9114,16 +9330,19 @@ export type SyntheticScenario = components['schemas']['SyntheticScenario'];
 export type SyntheticUniverseOut = components['schemas']['SyntheticUniverseOut'];
 export type TestColumn = components['schemas']['TestColumn'];
 export type ThresholdCell = components['schemas']['ThresholdCell'];
+export type ThresholdCellIn = components['schemas']['ThresholdCellIn'];
 export type ThresholdGrid = components['schemas']['ThresholdGrid'];
 export type ThresholdGridCell = components['schemas']['ThresholdGridCell'];
 export type ThresholdGridRequest = components['schemas']['ThresholdGridRequest'];
 export type ThresholdGridResult = components['schemas']['ThresholdGridResult'];
 export type ThresholdTuningRecord = components['schemas']['ThresholdTuningRecord'];
+export type ThresholdTuningRecordIn = components['schemas']['ThresholdTuningRecordIn'];
 export type ThresholdTuningTemplate = components['schemas']['ThresholdTuningTemplate'];
 export type Trade = components['schemas']['Trade'];
 export type TradeRebalance = components['schemas']['TradeRebalance'];
 export type UnitRootTest = components['schemas']['UnitRootTest'];
 export type UniverseCutDates = components['schemas']['UniverseCutDates'];
+export type UniverseCutDatesIn = components['schemas']['UniverseCutDatesIn'];
 export type UniverseGroupTruthOut = components['schemas']['UniverseGroupTruthOut'];
 export type UniverseRankConfig = components['schemas']['UniverseRankConfig'];
 export type UniverseRankConfigIn = components['schemas']['UniverseRankConfigIn'];
@@ -10051,7 +10270,7 @@ export interface operations {
                     "application/json": components["schemas"]["CorrelationOut"];
                 };
             };
-            /** @description Configuración o petición inválida */
+            /** @description Configuración o petición inválida. Códigos de la división: DIVISION_INVALIDA (analysis.split con proporciones de formación, validación y prueba que no suman 1). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10156,7 +10375,7 @@ export interface operations {
                     "application/json": components["schemas"]["AnalysisOut"];
                 };
             };
-            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; los demás rechazan la petición entera. */
+            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). Códigos de la división: DIVISION_INVALIDA (analysis.split con proporciones de formación, validación y prueba que no suman 1). En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; los demás rechazan la petición entera. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10330,7 +10549,7 @@ export interface operations {
                     "application/json": components["schemas"]["BacktestOut"];
                 };
             };
-            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; los demás rechazan la petición entera. */
+            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). Códigos de la división: DIVISION_INVALIDA (analysis.split con proporciones de formación, validación y prueba que no suman 1). En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; los demás rechazan la petición entera. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10435,7 +10654,7 @@ export interface operations {
                     "application/json": components["schemas"]["JobAccepted"];
                 };
             };
-            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; los demás rechazan la petición entera. */
+            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). Códigos de la división: DIVISION_INVALIDA (analysis.split con proporciones de formación, validación y prueba que no suman 1). En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; los demás rechazan la petición entera. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10504,7 +10723,7 @@ export interface operations {
                     "application/json": components["schemas"]["ThresholdGridResult"];
                 };
             };
-            /** @description Configuración o petición inválida. Códigos propios de la rejilla: REJILLA_INVALIDA (valores de la rejilla no válidos: de 1 a 8 entradas, de 1 a 6 salidas y de 1 a 4 stops; números finitos, entrada y stop mayores que 0 y salida mayor o igual que 0, sin duplicados y como mucho 192 combinaciones (details.campo nombra la lista); o ninguna combinación cumple salida < entrada < stop) y CONFIGURACION_ANALISIS_INVALIDA (la división no tiene validación (analysis.split.validation = 0 o frozen_split sin validación) o, con estos datos, la validación queda vacía: la rejilla solo mira la validación; o analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1). Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). PRUEBA_SOLO_EN_ESTUDIO, REJILLA_INVALIDA, la división sin validación y la configuración se comprueban antes de cargar ninguna serie. Una combinación de la rejilla que no cumple salida < entrada < stop no es un error: su celda se omite (omitted_code = UMBRALES_INCONSISTENTES) y no cuenta en K; UMBRALES_INCONSISTENTES como error se refiere a los umbrales actuales de config.strategy. */
+            /** @description Configuración o petición inválida. Códigos propios de la rejilla: REJILLA_INVALIDA (valores de la rejilla no válidos: de 1 a 8 entradas, de 1 a 6 salidas y de 1 a 4 stops; números finitos, entrada y stop mayores que 0 y salida mayor o igual que 0, sin duplicados y como mucho 192 combinaciones (details.campo nombra la lista); o ninguna combinación cumple salida < entrada < stop), CONFIGURACION_ANALISIS_INVALIDA (la división no tiene validación (analysis.split.validation = 0 o frozen_split sin validación) o, con estos datos, la validación queda vacía: la rejilla solo mira la validación; o analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y CONFIGURACION_ESTRATEGIA_INVALIDA (con recalibración de β, más de 1.000 recalibraciones en la validación (⌈n_validación / every⌉): la rejilla es síncrona y su coste se acota (decisión H54; details.every_minimo da el «every» mínimo que cabe); o strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana). Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). Códigos de la división: DIVISION_INVALIDA (analysis.split con proporciones de formación, validación y prueba que no suman 1). PRUEBA_SOLO_EN_ESTUDIO, REJILLA_INVALIDA, la división sin validación y la configuración se comprueban antes de cargar ninguna serie; la cota de recalibraciones, también si la configuración trae frozen_split (si no, después del análisis y antes de estimar ningún tramo). Una combinación de la rejilla que no cumple salida < entrada < stop no es un error: su celda se omite (omitted_code = UMBRALES_INCONSISTENTES) y no cuenta en K; UMBRALES_INCONSISTENTES como error se refiere a los umbrales actuales de config.strategy. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10609,7 +10828,7 @@ export interface operations {
                     "application/json": components["schemas"]["JobAccepted"];
                 };
             };
-            /** @description Configuración o petición inválida. Códigos propios del ranking: UNIVERSO_INSUFICIENTE (menos de 2 series), UNIVERSO_DUPLICADO (una serie repetida: mismo proveedor y símbolo), CONFIGURACION_ANALISIS_INVALIDA (analysis.direction fijada, cuando en el ranking la dirección es automática; analysis.fdr_family no nula, porque la familia la crea el ranking; o analysis.split.validation = 0, porque el ranking puntúa la validación), PESOS_INVALIDOS (algún peso negativo o no finito, o pesos que no suman 1 ± 1e-9), RANKING_EN_CURSO (ya hay un ranking pendiente o en curso: se calcula un ranking a la vez) y PRUEBA_SOLO_EN_ESTUDIO (include_test = true: el ranking nunca usa el periodo de prueba). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Con más de 30 series la petición no valida (422, lista demasiado larga). */
+            /** @description Configuración o petición inválida. Códigos propios del ranking: UNIVERSO_INSUFICIENTE (menos de 2 series), UNIVERSO_DUPLICADO (una serie repetida: mismo proveedor y símbolo), CONFIGURACION_ANALISIS_INVALIDA (analysis.direction fijada, cuando en el ranking la dirección es automática; analysis.fdr_family no nula, porque la familia la crea el ranking; o analysis.split.validation = 0, porque el ranking puntúa la validación), PESOS_INVALIDOS (algún peso negativo o no finito, o pesos que no suman 1 ± 1e-9), RANKING_EN_CURSO (ya hay un ranking pendiente o en curso: se calcula un ranking a la vez) y PRUEBA_SOLO_EN_ESTUDIO (include_test = true: el ranking nunca usa el periodo de prueba). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos de la división: DIVISION_INVALIDA (analysis.split con proporciones de formación, validación y prueba que no suman 1). Con más de 30 series la petición no valida (422, lista demasiado larga). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10678,7 +10897,7 @@ export interface operations {
                     "application/json": components["schemas"]["JobAccepted"];
                 };
             };
-            /** @description Configuración o petición inválida. Códigos propios de la reproducción: RANKING_CONFIG_VERSION_DESCONOCIDA (schema_version distinto de 1; se comprueba primero), RANKING_CONFIG_HASH_DISTINTO (ranking_hash no coincide con el recalculado: el archivo se modificó después de exportarlo), RANKING_CONFIG_INVALIDO (alguna serie o ejecutable sin snapshot_id: la reproducción exige las instantáneas fijadas), UNIVERSO_INSUFICIENTE (menos de 2 series), UNIVERSO_DUPLICADO (una serie repetida: mismo proveedor y símbolo), CONFIGURACION_ANALISIS_INVALIDA (analysis.direction fijada, cuando en el ranking la dirección es automática; analysis.fdr_family no nula, porque la familia la crea el ranking; o analysis.split.validation = 0, porque el ranking puntúa la validación), PESOS_INVALIDOS (algún peso negativo o no finito, o pesos que no suman 1 ± 1e-9) y RANKING_EN_CURSO (ya hay un ranking pendiente o en curso: se calcula un ranking a la vez). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). */
+            /** @description Configuración o petición inválida. Códigos propios de la reproducción: RANKING_CONFIG_VERSION_DESCONOCIDA (schema_version distinto de 1; se comprueba primero), RANKING_CONFIG_HASH_DISTINTO (ranking_hash no coincide con el recalculado: el archivo se modificó después de exportarlo), RANKING_CONFIG_INVALIDO (alguna serie o ejecutable sin snapshot_id: la reproducción exige las instantáneas fijadas), UNIVERSO_INSUFICIENTE (menos de 2 series), UNIVERSO_DUPLICADO (una serie repetida: mismo proveedor y símbolo), CONFIGURACION_ANALISIS_INVALIDA (analysis.direction fijada, cuando en el ranking la dirección es automática; analysis.fdr_family no nula, porque la familia la crea el ranking; o analysis.split.validation = 0, porque el ranking puntúa la validación), PESOS_INVALIDOS (algún peso negativo o no finito, o pesos que no suman 1 ± 1e-9) y RANKING_EN_CURSO (ya hay un ranking pendiente o en curso: se calcula un ranking a la vez). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos de la división: DIVISION_INVALIDA (analysis.split con proporciones de formación, validación y prueba que no suman 1). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10866,7 +11085,7 @@ export interface operations {
                     "application/json": components["schemas"]["JobAccepted"];
                 };
             };
-            /** @description Configuración o petición inválida. Códigos propios del avance: PRUEBA_SOLO_EN_ESTUDIO (include_test = true: el avance recorre solo formación y validación; la prueba se ejecuta una vez, dentro de un estudio), RECALIBRACION_NO_DISPONIBLE_EN_AVANCE (strategy.beta_recalibration no es null: el avance ya re-estima α y β en cada ventana) y CONFIGURACION_ANALISIS_INVALIDA (analysis.min_train_obs o analysis.stability_window mayores que 504: cada ventana estima con 504 observaciones y todas saldrían ⛔ o sin estabilidad; o analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Se comprueban antes de crear el trabajo y sin cargar ninguna serie. Los errores que dependen de los datos terminan el trabajo (ver la descripción de la ruta). */
+            /** @description Configuración o petición inválida. Códigos propios del avance: PRUEBA_SOLO_EN_ESTUDIO (include_test = true: el avance recorre solo formación y validación; la prueba se ejecuta una vez, dentro de un estudio), RECALIBRACION_NO_DISPONIBLE_EN_AVANCE (strategy.beta_recalibration no es null: el avance ya re-estima α y β en cada ventana) y CONFIGURACION_ANALISIS_INVALIDA (analysis.min_train_obs o analysis.stability_window mayores que 504: cada ventana estima con 504 observaciones y todas saldrían ⛔ o sin estabilidad; o analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos de la división: DIVISION_INVALIDA (analysis.split con proporciones de formación, validación y prueba que no suman 1). Se comprueban antes de crear el trabajo y sin cargar ninguna serie. Los errores que dependen de los datos terminan el trabajo (ver la descripción de la ruta). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10935,7 +11154,7 @@ export interface operations {
                     "application/zip": string;
                 };
             };
-            /** @description Configuración o petición inválida. Códigos propios del avance: PRUEBA_SOLO_EN_ESTUDIO (include_test = true: el avance recorre solo formación y validación; la prueba se ejecuta una vez, dentro de un estudio), RECALIBRACION_NO_DISPONIBLE_EN_AVANCE (strategy.beta_recalibration no es null: el avance ya re-estima α y β en cada ventana) y CONFIGURACION_ANALISIS_INVALIDA (analysis.min_train_obs o analysis.stability_window mayores que 504: cada ventana estima con 504 observaciones y todas saldrían ⛔ o sin estabilidad; o analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1). Códigos que dependen de los datos (aquí síncronos): PERIODO_DE_PRUEBA_RESERVADO (un estudio del mismo par, con la prueba aún sin ejecutar, reserva fechas de formación + validación de esta configuración: decisión F25), VENTANAS_INSUFICIENTES (el rango tiene menos de 504 + 126 = 630 observaciones comunes; el mensaje dice cuántas hay) y DIVISION_INCOHERENTE (config.frozen_split no coincide con las fechas del par: F39). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Los errores al cargar las series responden con su código HTTP habitual: SIMBOLO_SIN_DATOS y SNAPSHOT_NO_ENCONTRADO 404, SIN_DATOS_EN_RANGO y DATOS_INSUFICIENTES 422, PROVEEDOR_DESCONOCIDO 400, LIMITE_PETICIONES 429, ERROR_RED 503 y otros fallos del proveedor 502. */
+            /** @description Configuración o petición inválida. Códigos propios del avance: PRUEBA_SOLO_EN_ESTUDIO (include_test = true: el avance recorre solo formación y validación; la prueba se ejecuta una vez, dentro de un estudio), RECALIBRACION_NO_DISPONIBLE_EN_AVANCE (strategy.beta_recalibration no es null: el avance ya re-estima α y β en cada ventana) y CONFIGURACION_ANALISIS_INVALIDA (analysis.min_train_obs o analysis.stability_window mayores que 504: cada ventana estima con 504 observaciones y todas saldrían ⛔ o sin estabilidad; o analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1). Códigos que dependen de los datos (aquí síncronos): PERIODO_DE_PRUEBA_RESERVADO (un estudio del mismo par, con la prueba aún sin ejecutar, reserva fechas de formación + validación de esta configuración: decisión F25), VENTANAS_INSUFICIENTES (el rango tiene menos de 504 + 126 = 630 observaciones comunes; el mensaje dice cuántas hay) y DIVISION_INCOHERENTE (config.frozen_split no coincide con las fechas del par: F39). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos de la división: DIVISION_INVALIDA (analysis.split con proporciones de formación, validación y prueba que no suman 1). Los errores al cargar las series responden con su código HTTP habitual: SIMBOLO_SIN_DATOS y SNAPSHOT_NO_ENCONTRADO 404, SIN_DATOS_EN_RANGO y DATOS_INSUFICIENTES 422, PROVEEDOR_DESCONOCIDO 400, LIMITE_PETICIONES 429, ERROR_RED 503 y otros fallos del proveedor 502. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11069,7 +11288,7 @@ export interface operations {
                     "application/json": components["schemas"]["StudyOut"];
                 };
             };
-            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; los demás rechazan la petición entera. */
+            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). Códigos de la división: DIVISION_INVALIDA (analysis.split con proporciones de formación, validación y prueba que no suman 1). En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; los demás rechazan la petición entera. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11302,7 +11521,7 @@ export interface operations {
                     "application/json": components["schemas"]["StudyOut"];
                 };
             };
-            /** @description Configuración o petición inválida. Códigos propios: DIVISION_CONGELADA (se intentó cambiar analysis.split: la división está congelada), UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana), RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z) y CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1). FAMILIA_FDR_NO_COINCIDE no se comprueba aquí: aparece al ejecutar o exportar el estudio. */
+            /** @description Configuración o petición inválida. Códigos propios: DIVISION_CONGELADA (se intentó cambiar analysis.split: la división está congelada), UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana), RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z), CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1), FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos) y DIVISION_INVALIDA (analysis.split con proporciones de formación, validación y prueba que no suman 1). Un cambio del análisis que conserva analysis.fdr_family repite el análisis de formación con los datos fijados del estudio antes de guardar, la misma comprobación que al crearlo: si la familia ya no es la de este par con estos datos (o no lo fue nunca), responde FAMILIA_FDR_NO_COINCIDE y el estudio no cambia. Para analizar el par con su familia propia, envía analysis.fdr_family = null. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11379,7 +11598,7 @@ export interface operations {
                     "application/json": components["schemas"]["StudyTestOut"];
                 };
             };
-            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; los demás rechazan la petición entera. */
+            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). Códigos de la división: DIVISION_INVALIDA (analysis.split con proporciones de formación, validación y prueba que no suman 1). En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; los demás rechazan la petición entera. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11450,7 +11669,7 @@ export interface operations {
                     "application/zip": string;
                 };
             };
-            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; los demás rechazan la petición entera. */
+            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). Códigos de la división: DIVISION_INVALIDA (analysis.split con proporciones de formación, validación y prueba que no suman 1). En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; los demás rechazan la petición entera. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11509,7 +11728,7 @@ export interface operations {
                     "text/html": string;
                 };
             };
-            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; los demás rechazan la petición entera. */
+            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). Códigos de la división: DIVISION_INVALIDA (analysis.split con proporciones de formación, validación y prueba que no suman 1). En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; los demás rechazan la petición entera. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11569,7 +11788,7 @@ export interface operations {
                     "application/zip": string;
                 };
             };
-            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; los demás rechazan la petición entera. */
+            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). Códigos de la división: DIVISION_INVALIDA (analysis.split con proporciones de formación, validación y prueba que no suman 1). En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; los demás rechazan la petición entera. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11674,7 +11893,7 @@ export interface operations {
                     "text/html": string;
                 };
             };
-            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; los demás rechazan la petición entera. */
+            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). Códigos de la división: DIVISION_INVALIDA (analysis.split con proporciones de formación, validación y prueba que no suman 1). En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; los demás rechazan la petición entera. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11779,7 +11998,7 @@ export interface operations {
                     "application/zip": string;
                 };
             };
-            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; los demás rechazan la petición entera. */
+            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). Códigos de la división: DIVISION_INVALIDA (analysis.split con proporciones de formación, validación y prueba que no suman 1). En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; los demás rechazan la petición entera. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11857,7 +12076,7 @@ export interface operations {
                     "application/json": components["schemas"]["ReplayOut"];
                 };
             };
-            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; los demás rechazan la petición entera. */
+            /** @description Configuración o petición inválida. Códigos propios del periodo de prueba: PERIODO_DE_PRUEBA_RESERVADO (las fechas que se mostrarían incluyen la prueba, aún no ejecutada, de un estudio del mismo par: decisión F25), PRUEBA_YA_MOSTRADA (al crear un estudio: su prueba cae en fechas que otro estudio del par ya mostró como formación o validación), DIVISION_INCOHERENTE (frozen_split no coincide con los datos: F39) y PRUEBA_SOLO_EN_ESTUDIO (include_test fuera de un estudio). Códigos de la estrategia: UMBRALES_INCONSISTENTES (los umbrales no cumplen salida < entrada < stop), CONFIGURACION_ESTRATEGIA_INVALIDA (strategy.beta_recalibration fuera de rango: la ventana entre 60 y 2.520 observaciones y al menos max(60, 2·(maxlag + 2) + 31), y la frecuencia entre 1 y la ventana) y RECALIBRACION_CON_Z_MOVIL (strategy.beta_recalibration con zscore_mode = «movil»: con β recalibrado cada tramo tiene su propio z). Códigos del análisis: CONFIGURACION_ANALISIS_INVALIDA (analysis.fdr_family mal formada: ranking_hash de 64 caracteres hexadecimales y un número par de p-values en [0, 1], entre 4 y 870, con los del par en las posiciones 0 y 1) y FAMILIA_FDR_NO_COINCIDE (los p-values de las posiciones 0 y 1 de analysis.fdr_family no coinciden con los que da el análisis del par: la familia es de otro par o de otros datos). Códigos de la división: DIVISION_INVALIDA (analysis.split con proporciones de formación, validación y prueba que no suman 1). En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; los demás rechazan la petición entera. */
             400: {
                 headers: {
                     [name: string]: unknown;

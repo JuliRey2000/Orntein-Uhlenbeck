@@ -16,11 +16,13 @@ import pytest
 from pydantic import BaseModel, TypeAdapter
 from ranking_support import MemoryData, no_report, small_universe, universe_request
 
+import mrlab.api.jobs as jobs_module
 from mrlab.analysis.ranking import RankingResult, rank_universe
 from mrlab.api.errors import CONFLICT_CODES, lab_error_status
 from mrlab.api.jobs import (
     INTERNAL_ERROR_MESSAGE,
     MAX_RANKING_RESULTS,
+    MAX_WALKFORWARD_RESULTS,
     JobManager,
 )
 from mrlab.api.routers.backtest import CompareResult
@@ -740,4 +742,62 @@ def test_retencion_solo_cuenta_los_rankings_con_resultado():
 
 
 def test_la_api_usa_el_limite_de_resultados_de_ranking(app):
-    assert app.state.lab.jobs.max_results_by_kind == {"ranking": MAX_RANKING_RESULTS}
+    assert app.state.lab.jobs.max_results_by_kind == {
+        "ranking": MAX_RANKING_RESULTS,
+        "avance_por_ventanas": MAX_WALKFORWARD_RESULTS,
+    }
+
+
+def test_retencion_de_como_mucho_10_resultados_del_avance():
+    """Revisión de la fase 4 (H56): los resultados del avance (de 2,5 a 6,9 MB de JSON cada
+    uno) no tenían límite propio y se acumulaban hasta 200 trabajos. Ahora quedan los 10 más
+    recientes; el 404 del descartado dice cómo recuperarlo, también en GET /api/jobs/{id}."""
+    assert MAX_WALKFORWARD_RESULTS == 10
+    manager = JobManager(max_workers=2)
+    try:
+        ids = []
+        for i in range(11):
+            job = manager.submit("avance_por_ventanas", lambda report, i=i: {"n": i})
+            manager.wait(job.id, timeout=TIMEOUT)
+            ids.append(job.id)
+        with pytest.raises(DataError) as exc:
+            manager.get(ids[0])
+        assert exc.value.code == "TRABAJO_NO_ENCONTRADO"
+        assert "POST /api/walkforward" in exc.value.message
+        assert "misma configuración fijada" in exc.value.message
+        assert [manager.get(j).result for j in ids[1:]] == [{"n": i} for i in range(1, 11)]
+        assert sum(j.kind == "avance_por_ventanas" for j in manager.list()) == 10
+        # Un id que nunca existió sigue con el mensaje genérico.
+        with pytest.raises(DataError) as exc:
+            manager.get("0" * 32)
+        assert "walkforward" not in exc.value.message
+    finally:
+        manager.shutdown()
+
+
+def test_el_registro_de_descartados_esta_acotado(monkeypatch):
+    monkeypatch.setattr(jobs_module, "MAX_DROPPED_REMEMBERED", 3)
+    manager = JobManager(max_workers=1, max_results_by_kind={"avance_por_ventanas": 1})
+    try:
+        ids = []
+        for i in range(6):
+            job = manager.submit("avance_por_ventanas", lambda report, i=i: {"n": i})
+            manager.wait(job.id, timeout=TIMEOUT)
+            ids.append(job.id)
+        assert list(manager._dropped) == ids[2:5]
+    finally:
+        manager.shutdown()
+
+
+def test_la_api_devuelve_404_con_la_pista_del_avance(client, app):
+    jobs = app.state.lab.jobs
+    jobs.max_results_by_kind["avance_por_ventanas"] = 1
+    first = jobs.submit("avance_por_ventanas", lambda report: {"n": 1})
+    jobs.wait(first.id, timeout=TIMEOUT)
+    second = jobs.submit("avance_por_ventanas", lambda report: {"n": 2})
+    jobs.wait(second.id, timeout=TIMEOUT)
+    r = client.get(f"/api/jobs/{first.id}")
+    assert r.status_code == 404, r.text
+    err = r.json()["error"]
+    assert err["code"] == "TRABAJO_NO_ENCONTRADO"
+    assert "POST /api/walkforward/export" in err["message"]

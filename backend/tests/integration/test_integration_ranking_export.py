@@ -43,7 +43,7 @@ from mrlab.analysis.ranking import (
 )
 from mrlab.analysis.runner import FAMILY_NOTE, SELECTION_NOTE, run_pair
 from mrlab.data.providers.synthetic import generate_universe
-from mrlab.domain.errors import ConfigError
+from mrlab.domain.errors import ConfigError, DataError
 from mrlab.domain.models import DataOrigin, Segment
 from mrlab.reporting.export import ZIP_DATE_TIME
 from mrlab.reporting.ranking_export import (
@@ -408,6 +408,25 @@ def test_reproduccion_con_fechas_de_corte_incoherentes(universe, base_zip):
         replay_universe(content, MemoryData(shorter), None, no_report)
     assert info.value.code == "DIVISION_INCOHERENTE"
     assert "el universo empieza el" in info.value.message
+
+
+def test_reproduccion_con_una_serie_que_no_carga_se_detiene(universe, base_zip):
+    """H53: en la reproducción, una serie fijada que no se carga detiene el cálculo (el
+    ranking normal la manda a ``series_not_loaded`` y sigue): sin ella el universo, la familia
+    (m) y el hash serían otros. El error lleva el código del fallo y la lista de series."""
+    content = _zip_entries(base_zip)[CONFIG_FILE]
+    data = MemoryData(universe, fail={"XOM"})
+    with pytest.raises(DataError) as info:
+        replay_universe(content, data, None, no_report)
+    assert info.value.code == "SIN_DATOS"
+    assert "La reproducción del ranking se detuvo: 1 de las" in info.value.message
+    assert "«XOM»" in info.value.message
+    assert [s["symbol"] for s in info.value.details["series_no_cargadas"]] == ["XOM"]
+    # El ranking normal con los mismos datos sigue sin esa serie (H37).
+    config = load_ranking_config(content)
+    result = _rank(universe_request(SYMBOLS), data)
+    assert [s.symbol for s in result.series_not_loaded] == ["XOM"]
+    assert config.ranking_hash != result.config.ranking_hash
 
 
 # --------------------------------------------------------------------------- pesos aplicados

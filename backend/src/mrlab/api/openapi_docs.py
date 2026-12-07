@@ -6,6 +6,8 @@ este módulo completa el esquema OpenAPI al generarlo:
 
 1. Copia las descripciones de su versión documentada: el esquema ``X`` toma las de ``XIn`` o
    ``XOut`` si existen (``RunConfig`` ← ``RunConfigIn``, ``SeriesMeta`` ← ``SeriesMetaOut``…).
+   Al final, una entrada ``XIn`` que solo rechaza campos desconocidos (``SampleSplitIn``,
+   decisión H52) toma de ``X`` las que le falten.
 2. Añade las descripciones de ``CORE_FIELDS`` (y la ayuda de una línea de cada métrica,
    ``METRIC_HELP``), las de cada modelo (``CORE_SCHEMAS``) y las de cada enumeración
    (``ENUM_DESCRIPTIONS``). Completa con ``VALUE_NOTES`` la descripción de los campos de valores
@@ -455,6 +457,19 @@ def enrich_openapi(spec: dict[str, Any]) -> dict[str, Any]:
         for prop, title in FIELD_TITLES.get(name, {}).items():
             if prop in props:
                 props[prop]["title"] = title
+    # Entradas que solo rechazan campos desconocidos (``XIn``, decisión H52): toman de ``X``, ya
+    # completado, las descripciones que les falten.
+    for name, schema in schemas.items():
+        base = schemas.get(name[:-2]) if name.endswith("In") else None
+        if base is None:
+            continue
+        if not schema.get("description") and base.get("description"):
+            schema["description"] = base["description"]
+        base_props: dict[str, Any] = base.get("properties") or {}
+        for prop, info in (schema.get("properties") or {}).items():
+            text = base_props.get(prop, {}).get("description")
+            if text and not info.get("description"):
+                info["description"] = text
     return spec
 
 

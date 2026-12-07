@@ -99,6 +99,7 @@ Fase 4, recalibración de β (decisiones H18, H24 y H32; sección C):
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -117,7 +118,12 @@ from mrlab.data.service import DataService
 from mrlab.domain.errors import ConfigError, LabError
 from mrlab.domain.models import DataOrigin, PriceSeries, Segment
 from mrlab.model.ou import rolling_zscore
-from mrlab.model.recalibration import RecalibrationPath, recalibration_path, segments_summary
+from mrlab.model.recalibration import (
+    RecalibrationPath,
+    recalibration_count,
+    recalibration_path,
+    segments_summary,
+)
 from mrlab.model.spread import transform
 from mrlab.reporting.run_config import (
     PairSpec,
@@ -211,6 +217,10 @@ class RunResult:
     #: Notas de procedencia generadas por el servidor (``provenance_notes``: selección por un
     #: ranking, familia del universo y umbrales de la rejilla). Vacía sin esos registros.
     notes: list[str] = field(default_factory=list)
+    #: Tramos de la recalibración de β que usaron la validación y la prueba (None sin
+    #: recalibración o si no se llegó a calcular). Llega hasta el final del último segmento
+    #: simulado; la rejilla de umbrales la reutiliza en lugar de volver a calcularla.
+    recalibration: RecalibrationPath | None = None
 
     @property
     def data_origin(self) -> DataOrigin:
@@ -504,7 +514,42 @@ def _record_test_run(result: RunResult) -> None:
     result.config = cfg.model_copy(update={"test_history": history})
 
 
-def run_pair(config: RunConfig, data: DataService, include_test: bool | None = None) -> RunResult:
+def analyze_config(config: RunConfig, data: DataService) -> PairAnalysis:
+    """Solo el análisis de formación de una configuración (carga sus series y llama a
+    ``analyze_pair`` con su división fijada), sin backtests. Lanza los mismos errores que el
+    análisis de ``run_pair``: entre ellos, ``FAMILIA_FDR_NO_COINCIDE`` si ``analysis.fdr_family``
+    no es la de este par con estos datos. Lo usa ``StudyStore.update_config`` para comprobar
+    la familia antes de guardar un cambio del análisis (decisión H55)."""
+    refs = {
+        "a": config.pair.a,
+        "b": config.pair.b,
+        "exec_a": config.pair.exec_a,
+        "exec_b": config.pair.exec_b,
+    }
+    loaded = {role: _load(ref, data, role) for role, ref in refs.items() if ref is not None}
+    return analyze_pair(
+        loaded["a"],
+        loaded["b"],
+        config.analysis,
+        exec_a=loaded.get("exec_a"),
+        exec_b=loaded.get("exec_b"),
+        frozen_split=config.frozen_split,
+    )
+
+
+def run_pair(
+    config: RunConfig,
+    data: DataService,
+    include_test: bool | None = None,
+    *,
+    check_recalibrations: Callable[[PairAnalysis, int], None] | None = None,
+) -> RunResult:
+    """Análisis del par y backtests de formación, validación y (si se pide) prueba.
+
+    ``check_recalibrations(analysis, n)``, si se da, recibe el número de tramos de la
+    recalibración de β que se van a estimar (validación y, si se simula, prueba) ANTES de
+    estimarlos, y puede rechazar la petición con un ``ConfigError`` (que no se convierte en un
+    fallo del segmento). Lo usa la rejilla de umbrales para acotar su coste (decisión H54)."""
     refs = {
         "a": config.pair.a,
         "b": config.pair.b,
@@ -572,12 +617,18 @@ def run_pair(config: RunConfig, data: DataService, include_test: bool | None = N
     extra = ([banner] if banner else []) + ([ROLLING_Z_WARNING] if rolling else []) + result.notes
     late: list[Cause] = []  # razones de descarte que solo se conocen al simular
     segments = [Segment.TRAIN, Segment.VALIDATION] + ([Segment.TEST] if run_test else [])
+    if recal is not None and check_recalibrations is not None:
+        split = analysis.split
+        assert split is not None
+        n_rows = split.n_validation + (split.n_test if Segment.TEST in segments else 0)
+        check_recalibrations(analysis, recalibration_count(n_rows, recal.every))
     path: RecalibrationPath | None = None
     for segment in segments:
         try:
             if recal is not None and path is None and segment != Segment.TRAIN:
                 end = _recalibration_end(analysis, segments)
                 path = analysis_recalibration(analysis, recal, end=end)
+                result.recalibration = path
             inp = segment_input(analysis, z, segment, legs, origin, recalibration=path)
             if inp is None:
                 continue

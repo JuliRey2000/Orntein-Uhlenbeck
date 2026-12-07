@@ -126,9 +126,9 @@ RANGE_NOTE_NO_TEST = (
 )
 POWER_NOTE = (
     "Cada ventana estima con {e} observaciones, frente a {n_train} de la formación completa: la "
-    "prueba de Engle–Granger (y la validez del OU, que es la misma prueba, O7) tiene menos "
-    "potencia. Más ventanas de un par cointegrado de verdad saldrán «sin operar», y esto no "
-    "prueba que la relación se haya roto."
+    "prueba de Engle–Granger (y la regla de validez del OU, 0 < b < 1 y la ADF rechaza, que usa "
+    "esa misma prueba) tiene menos potencia. Más ventanas de un par cointegrado de verdad "
+    "saldrán «sin operar», y esto no prueba que la relación se haya roto."
 )
 SELECTION_REUSE_NOTE = (
     "Si elegiste este par (o sus umbrales) mirando estos mismos datos, el avance no lo corrige: "

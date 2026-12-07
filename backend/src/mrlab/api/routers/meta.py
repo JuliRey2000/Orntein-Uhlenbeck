@@ -278,10 +278,14 @@ PHASE4_TERMS: dict[str, GlossaryTermOut] = {
         term="Rebalanceo",
         definition=(
             "Ajuste de una posición abierta cuando β cambia en una recalibración: se mantiene la "
-            "cantidad de la pierna A y se compra o se vende la diferencia de la pierna B para "
-            "cubrir con el β nuevo. Cada rebalanceo paga comisión y slippage como cualquier "
-            "orden; esos costes forman parte de los de la operación y se muestran también aparte "
-            "para comparar el β fijo con el recalibrado."
+            "cantidad de la pierna dependiente (y, la que se explica en la dirección elegida en "
+            "la formación, que puede ser A o B) y se compra o se vende la diferencia de la "
+            "independiente (x) hasta cubrir con el β nuevo: q_x* = −β_k·q_y·P_y/P_x con spread "
+            "logarítmico (−β_k·q_y con precios). El ajuste se decide al cierre del primer día "
+            "del tramo nuevo y se ejecuta al cierre siguiente, como toda orden del motor. Cada "
+            "rebalanceo paga comisión y slippage como cualquier orden; esos costes forman parte "
+            "de los de la operación y se muestran también aparte para comparar el β fijo con el "
+            "recalibrado."
         ),
         related=["beta_recalibrado"],
     ),

@@ -92,7 +92,11 @@ Fase 4, WP4b (A.5–A.7; decisiones H7, H8, H9, H29 y H36):
   calcular el ranking con sus series fijadas, sus pesos, su ``threshold_tuning`` y sus fechas de
   corte CONGELADAS (``rank_universe(cut_dates=…)``; si no coinciden con las series →
   ``DIVISION_INCOHERENTE``). ``code_version`` y ``series_meta`` no intervienen; si
-  ``code_version`` es distinto de la versión actual, el resultado lleva una nota.
+  ``code_version`` es distinto de la versión actual, el resultado lleva una nota. A diferencia
+  de ``rank_universe``, una serie fijada que no se carga detiene la reproducción (decisión H53):
+  DataError con el código del primer fallo (en la práctica ``SNAPSHOT_NO_ENCONTRADO``) y la lista
+  de las series que faltan, en lugar de clasificar otro universo con otra familia (otro m) y
+  otro hash.
 """
 
 from __future__ import annotations
@@ -105,7 +109,7 @@ import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
-from typing import Any, Literal
+from typing import Any, Literal, NoReturn
 
 import numpy as np
 import pandas as pd
@@ -342,6 +346,15 @@ REPLAY_OTHER_VERSION_NOTE = (
 )
 #: Nombre con que los mensajes citan el archivo de configuración del ranking.
 RANKING_CONFIG_NAME = "ranking_config.json"
+#: Reproducción (H29, H53) en la que alguna serie fijada no se carga: se detiene.
+REPLAY_INCOMPLETE_MESSAGE = (
+    "La reproducción del ranking se detuvo: {missing} de las {total} series fijadas en "
+    f"{RANKING_CONFIG_NAME} no se pudieron cargar ({{listed}}). Sin ellas el universo, la familia "
+    "de la corrección por pruebas múltiples (m = 2 × pares) y el hash del ranking serían otros, "
+    "así que el resultado no reproduciría el ranking original. Copia en la caché las "
+    "instantáneas que faltan (por ejemplo, la carpeta de datos de quien exportó el ZIP) o calcula "
+    "un ranking nuevo con esas series."
+)
 
 
 # --------------------------------------------------------------------------- formato
@@ -2098,6 +2111,39 @@ def replay_request(config: UniverseRankConfig) -> RankingRequest:
     )
 
 
+def _replay_incomplete(not_loaded: list[SeriesNotLoaded], n_requested: int) -> NoReturn:
+    """Una reproducción con series fijadas que no se cargan no es la del archivo (H53):
+    DataError con el código del primer fallo y la lista de las series que faltan."""
+    shown = [
+        f"«{f.symbol}»"
+        + (f" (ejecutable «{f.exec_symbol}»)" if f.exec_symbol else "")
+        + f": {f.error.message.rstrip('.')}"
+        for f in not_loaded[:5]
+    ]
+    if len(not_loaded) > 5:
+        shown.append(f"y {len(not_loaded) - 5} más")
+    raise DataError(
+        REPLAY_INCOMPLETE_MESSAGE.format(
+            missing=len(not_loaded), total=n_requested, listed="; ".join(shown)
+        ),
+        code=not_loaded[0].error.code,
+        details={
+            "pedidas": n_requested,
+            "cargadas": n_requested - len(not_loaded),
+            "series_no_cargadas": [
+                {
+                    "provider": f.provider,
+                    "symbol": f.symbol,
+                    "exec_symbol": f.exec_symbol,
+                    "code": f.error.code,
+                    "message": f.error.message,
+                }
+                for f in not_loaded
+            ],
+        },
+    )
+
+
 def replay_universe(
     config_in: UniverseRankConfig | bytes | str | Mapping[str, Any],
     data: DataService | Any,
@@ -2117,7 +2163,12 @@ def replay_universe(
         else load_ranking_config(config_in)
     )
     result = rank_universe(
-        replay_request(config), data, studies, report, cut_dates=config.cut_dates
+        replay_request(config),
+        data,
+        studies,
+        report,
+        cut_dates=config.cut_dates,
+        require_all_series=True,
     )
     current = result.config.code_version
     if config.code_version is not None and config.code_version != current:
@@ -2133,9 +2184,12 @@ def rank_universe(
     report: ProgressCallback,
     *,
     cut_dates: UniverseCutDates | None = None,
+    require_all_series: bool = False,
 ) -> RankingResult:
     """Ranking de un universo (ver el CONTRATO del módulo). ``cut_dates``: división común
-    congelada (reproducción de un ``ranking_config.json``, H29)."""
+    congelada (reproducción de un ``ranking_config.json``, H29). ``require_all_series``
+    (reproducción, H53): una serie que no se carga detiene el trabajo en lugar de ir a
+    ``series_not_loaded``."""
     source = (
         FailFastDataService(data)
         if isinstance(data, DataService) and not isinstance(data, FailFastDataService)
@@ -2147,6 +2201,8 @@ def rank_universe(
 
     # Paso 0. Carga.
     loaded, not_loaded = _load_universe(specs, source, report)
+    if require_all_series and not_loaded:
+        _replay_incomplete(not_loaded, n_requested)
     if len(loaded) < MIN_UNIVERSE_SERIES:
         raise DataError(
             f"Solo se pudieron cargar {len(loaded)} de las {n_requested} series del universo: el "

@@ -442,7 +442,12 @@ al terminar) y `vite preview`, y ejecuta `frontend/e2e/flujo-completo.e2e.ts` en
 Chromium, con todos los hosts que no son locales bloqueados. Falla si la página intenta
 llegar a internet, si hay errores en la consola o si alguna petición pide el periodo de
 prueba fuera de un estudio. `make e2e-todo` añade las pruebas de navegador de cada
-pestaña. Puertos (si están ocupados): `E2E_API_PORT` (8765), `E2E_WEB_PORT` (4173) y
+pestaña (`frontend/src/tabs/**/*.e2e.ts`), la de humo (`frontend/e2e/humo.e2e.ts`) y
+las de la fase 4 (H51), a 1280 y a 768 px: `frontend/e2e/ranking.e2e.ts` (ranking del
+universo SINTÉTICO en la pestaña 3, con su familia m = 182, su ZIP y «Analizar este
+par»), `frontend/e2e/avance.e2e.ts` (avance por ventanas en la pestaña 6 y su ZIP) y
+`frontend/e2e/rejilla.e2e.ts` (rejilla de umbrales en la validación, pestaña 5); sus utilidades comunes están en
+`frontend/e2e/fase4.ts`. Puertos (si están ocupados): `E2E_API_PORT` (8765), `E2E_WEB_PORT` (4173) y
 `E2E_DEV_PORT` (5179); funciona aunque haya otra sesión de Vite abierta en el proyecto
 (`--bypass-lock`). Necesita Chromium para Playwright una vez:
 `cd frontend && npx playwright install chromium`.
@@ -1063,6 +1068,8 @@ variables con prefijo `MRLAB_` (ver `backend/src/mrlab/config.py`).
 │   ├── scripts/export_openapi.py  # lo regenera (make openapi)
 │   ├── scripts/vendor_swagger_ui.py  # copia Swagger UI (versión fija, SHA-256) para /docs sin internet
 │   ├── scripts/potencia_tramos.py # tabla de potencia de un tramo de 252 obs. (MATEMATICAS, 10.2)
+│   ├── scripts/gen_fixture_ranking.py  # fixture del ranking del frontend (Cointegracion/fixtures)
+│   ├── scripts/gen_fixture_rejilla.py  # fixtures de la rejilla del frontend (Estrategia/fixtures)
 │   ├── src/mrlab/
 │   │   ├── domain/                # modelos compartidos y errores (mensajes en español)
 │   │   ├── data/                  # proveedores (Yahoo, CSV, sintético y universo SINT-UNI), caché, validación, calendarios, proxies

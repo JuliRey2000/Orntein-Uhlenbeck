@@ -10,10 +10,13 @@
   primero), ``cancel(job_id)`` (solo si está pendiente; si ya corre, marca ``cancel_requested`` y
   el callback ``report`` lanza ``JobCancelled`` en la siguiente llamada).
 - Retención: guarda como máximo ``max_jobs`` (default 200) trabajos terminados; los más viejos se
-  descartan. Además, ``max_results_by_kind`` (default ``{"ranking": 10}``, decisión H11) limita
-  los resultados guardados de un tipo: al terminar un trabajo, si hay más trabajos completados de
-  ese tipo que el límite, se descartan los más antiguos (su consulta da 404
-  TRABAJO_NO_ENCONTRADO). Los trabajos de otros tipos no cuentan en ese límite. Thread-safe
+  descartan. Además, ``max_results_by_kind`` (default ``{"ranking": 10, "avance": 10}``,
+  decisiones H11 y H56) limita los resultados guardados de un tipo: al terminar un trabajo, si
+  hay más trabajos completados de ese tipo que el límite, se descartan los más antiguos (su
+  consulta da 404 TRABAJO_NO_ENCONTRADO). Los trabajos de otros tipos no cuentan en ese límite.
+  El gestor recuerda el tipo de los últimos trabajos descartados (``MAX_DROPPED_REMEMBERED``),
+  así que su 404 dice cómo recuperar el resultado (relanzar el avance, reproducir el ranking)
+  también en ``GET /api/jobs/{id}``. Thread-safe
   (lock). ``shutdown()`` cancela los pendientes y pide detener los activos (se detienen en su
   siguiente punto de control).
 - Un trabajo a la vez por tipo (decisión H36): ``submit(kind, fn, *, title, exclusive_kind)``
@@ -58,9 +61,18 @@ _ACTIVE = frozenset({"pendiente", "en_curso"})
 COMPARE_KIND = "comparacion"
 JOB_KINDS = (COMPARE_KIND, RANKING_KIND, WALKFORWARD_KIND)
 
-#: Resultados de ranking que se guardan en memoria (≈ 0,8 MB cada uno; decisión H11).
+#: Resultados de ranking que se guardan en memoria (hasta ≈ 2 MB cada uno; decisiones H11 y H42).
 MAX_RANKING_RESULTS = 10
-DEFAULT_MAX_RESULTS_BY_KIND: dict[str, int] = {RANKING_KIND: MAX_RANKING_RESULTS}
+#: Resultados del avance por ventanas que se guardan en memoria (decisión H56): de 2,5 a 6,9 MB
+#: de JSON cada uno con 7.560 a 20.000 observaciones (≈ 20 MB de memoria del proceso con
+#: 20.000). Antes no tenían límite propio y podían acumularse hasta ``max_jobs`` = 200.
+MAX_WALKFORWARD_RESULTS = 10
+DEFAULT_MAX_RESULTS_BY_KIND: dict[str, int] = {
+    RANKING_KIND: MAX_RANKING_RESULTS,
+    WALKFORWARD_KIND: MAX_WALKFORWARD_RESULTS,
+}
+#: Trabajos descartados cuyo tipo se recuerda para el mensaje del 404 (solo id → tipo).
+MAX_DROPPED_REMEMBERED = 1_000
 
 
 class KindText(NamedTuple):
@@ -81,7 +93,14 @@ KIND_TEXTS: dict[str, KindText] = {
         "Vuelve a calcular el ranking enviando ranking_config.json a "
         "POST /api/universe/rank/replay.",
     ),
-    WALKFORWARD_KIND: KindText("avance por ventanas", "el avance por ventanas", "lo"),
+    WALKFORWARD_KIND: KindText(
+        "avance por ventanas",
+        "el avance por ventanas",
+        "lo",
+        "El servidor solo guarda los últimos resultados del avance por ventanas: vuelve a "
+        "calcularlo con POST /api/walkforward y la misma configuración fijada (el resultado es "
+        "el mismo), o descarga su ZIP con POST /api/walkforward/export.",
+    ),
 }
 
 #: Código y mensaje del 400 cuando ya hay un trabajo de un tipo exclusivo (decisión H36).
@@ -159,6 +178,8 @@ class JobManager:
         )
         self._lock = threading.Lock()
         self._jobs: dict[str, Job] = {}
+        #: id → tipo de los últimos trabajos descartados (para el 404; los más viejos salen).
+        self._dropped: dict[str, str] = {}
         self._futures: dict[str, Future] = {}
         self._executor = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="mrlab-job")
 
@@ -171,8 +192,12 @@ class JobManager:
                 self._jobs[job_id] = job.model_copy(update=changes)
 
     def _drop(self, job_id: str) -> None:
-        self._jobs.pop(job_id, None)
+        job = self._jobs.pop(job_id, None)
         self._futures.pop(job_id, None)
+        if job is not None:
+            self._dropped[job_id] = job.kind
+            while len(self._dropped) > MAX_DROPPED_REMEMBERED:
+                del self._dropped[next(iter(self._dropped))]
 
     def _prune(self) -> None:
         """Descarta los trabajos terminados que sobran (llamar con el lock tomado)."""
@@ -321,8 +346,10 @@ class JobManager:
     def get(self, job_id: str) -> Job:
         with self._lock:
             job = self._jobs.get(job_id)
+            dropped = self._dropped.get(job_id)
         if job is None:
-            raise self._not_found(job_id)
+            # Si se descartó por la retención, el mensaje dice cómo recuperarlo (H56).
+            raise self._not_found(job_id, dropped)
         return job
 
     def finished_result(self, job_id: str, kind: str) -> Any:

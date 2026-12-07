@@ -364,10 +364,14 @@ SINT-UNI-06**.
   (formación hasta 2021-06-11, validación de 2021-06-14 a 2022-08-05), la familia del
   universo (m = 182: su estado es el mismo que en el ranking) y el **registro de
   selección** (puesto 1 de 91 pares).
-- Tras analizarlo, la nota: «La validación de este par ya se usó para elegirlo en un
-  ranking de 91 pares (puntaje con Sharpe de validación): es optimista. Solo la prueba
-  de un estudio es una medida honesta.» La verás también en el backtest, en el avance
-  por ventanas y en la rejilla de este par.
+- Tras analizarlo, la pestaña 3 lo recuerda: «Este par se eligió en un ranking de 91
+  pares (puesto 1): su validación ya se usó para elegirlo, así que es optimista. Solo la
+  prueba de un estudio es una medida honesta.» El backtest y el avance por ventanas de
+  este par lo dicen con otras palabras («La validación de este par ya se usó para
+  elegirlo en un ranking de 91 pares (puntaje con Sharpe de validación): es
+  optimista…»), y la rejilla añade que el sesgo se acumula: «Además, esta validación ya
+  se usó para elegir el par en un ranking de 91 pares: la rejilla vuelve a usarla, y el
+  sesgo se acumula.»
 - Su vida media es de 6,0 días y su Sharpe de validación, 1,97 con 6 operaciones:
   muestra insuficiente.
 
@@ -441,6 +445,12 @@ salidas con el stop en 3,5: K = 20 celdas.
 validación vuelve optimista esa misma validación, y este par ya se había elegido por
 su validación en el ranking: los dos sesgos se suman. Solo la prueba de un estudio, que
 la rejilla nunca usa, puede medirlos sin ese sesgo.
+
+**Si activas la recalibración de β**, la rejilla vuelve a estimar β en cada tramo de la
+validación. Como la respuesta se espera sin barra de progreso, admite como mucho 1.000
+recalibraciones: si pides más (por ejemplo, «Recalibrar cada» 1 con una validación de
+1.512 sesiones), el mensaje dice cuántas serían y a partir de qué valor de «Recalibrar
+cada» se puede calcular.
 
 ### 3.5 β fijo frente a recalibrado (30 segundos)
 

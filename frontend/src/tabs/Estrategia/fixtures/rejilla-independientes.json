@@ -145,7 +145,7 @@
       }
     ],
     "test_history": [],
-    "code_version": "afcf8b5e54f9e4302f073b4a69eb76669a163ec7",
+    "code_version": "fixture-rejilla",
     "config_hash": "7c7ddcf5decc6a70bfc7d011958ab74a330292df8c700e2b8ca7b6288f658c9b",
     "threshold_tuning": null,
     "selection_record": null
@@ -196,7 +196,7 @@
   "tuning_record": null,
   "selection_bias_note": "Elegir el mayor de K resultados sobreajusta a la validación. Con K = 20 combinaciones y un error estándar del Sharpe de 0,92 (1,2 años de validación), el máximo esperado por azar, si las combinaciones fueran independientes, es ≈ 1,87 × 0,92 ≈ 1,7. Las celdas vecinas están muy correlacionadas, así que es una cota superior orientativa. La única medida honesta es la prueba de un estudio.",
   "notes": ["La rejilla no se calcula: la estrategia está bloqueada para este par."],
-  "note": "Cada celda simula la VALIDACIÓN con esos umbrales y los parámetros estimados en formación (el z no cambia entre celdas); la prueba nunca se simula. Las celdas siguen el orden de la rejilla (entrada → salida → stop, cada lista en el orden enviado). La celda señalada es el «mayor Sharpe de validación en la rejilla» entre las que tienen al menos 10 operaciones cerradas, no un umbral «correcto»: elegirla sobreajusta a la validación. La rejilla no aplica nada; usar unos umbrales es una decisión tuya, que se registra como procedencia (threshold_tuning).",
+  "note": "Cada celda simula la VALIDACIÓN con esos umbrales y los parámetros estimados en formación (el z no cambia entre celdas); la prueba nunca se simula. Las celdas siguen el orden de la rejilla (entrada → salida → stop, cada lista en el orden enviado). La celda señalada es el «mayor Sharpe de validación en la rejilla» entre las que tienen al menos 10 operaciones cerradas, no un umbral «correcto»: elegirla sobreajusta a la validación. La rejilla no aplica nada; usar unos umbrales es una decisión tuya, que queda registrada como procedencia de los umbrales.",
   "metric_help": {
     "n_trades": "Operaciones cerradas en el segmento (no incluye la que quede abierta al final).",
     "sharpe": "Rendimiento medio diario neto dividido por su volatilidad, anualizado (tasa libre de riesgo 0).",

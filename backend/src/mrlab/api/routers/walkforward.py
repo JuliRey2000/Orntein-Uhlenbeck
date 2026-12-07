@@ -52,6 +52,7 @@ from mrlab.api.routers.exports import ZIP_MEDIA_TYPE, content_disposition
 from mrlab.api.schemas import (
     ANALYSIS_CODES,
     ERROR_RESPONSES,
+    SPLIT_CODES,
     STRATEGY_CODES,
     bad_request,
     codes_text,
@@ -121,8 +122,8 @@ WALKFORWARD_JOB_CODES: dict[str, str] = {
 
 FIXED_WINDOWS_NOTE = (
     f"Las ventanas son fijas ({E} observaciones de estimación y {V} de evaluación, paso {V}): "
-    "un cuerpo con estimation_obs, evaluation_obs, step, E o V (también dentro de config) "
-    "responde 422."
+    "un cuerpo con estimation_obs, evaluation_obs, step, E o V en cualquier nivel (la raíz, "
+    "config o un objeto anidado como config.costs) responde 422."
 )
 
 WALKFORWARD_RESPONSES = {
@@ -130,6 +131,7 @@ WALKFORWARD_RESPONSES = {
     400: bad_request(
         ("Códigos propios del avance", WALKFORWARD_CODES),
         ("Códigos de la estrategia", STRATEGY_CODES),
+        ("Códigos de la división", SPLIT_CODES),
         note=(
             "Se comprueban antes de crear el trabajo y sin cargar ninguna serie. Los errores que "
             "dependen de los datos terminan el trabajo (ver la descripción de la ruta)."
@@ -152,6 +154,7 @@ EXPORT_RESPONSES = {
         ("Códigos propios del avance", WALKFORWARD_CODES),
         ("Códigos que dependen de los datos (aquí síncronos)", WALKFORWARD_DATA_CODES),
         ("Códigos de la estrategia", STRATEGY_CODES),
+        ("Códigos de la división", SPLIT_CODES),
         note=(
             "Los errores al cargar las series responden con su código HTTP habitual: "
             "SIMBOLO_SIN_DATOS y SNAPSHOT_NO_ENCONTRADO 404, SIN_DATOS_EN_RANGO y "

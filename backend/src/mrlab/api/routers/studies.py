@@ -22,6 +22,11 @@ Precisiones de la implementación:
 - PUT /studies/{id}/config cambia SOLO los campos enviados de cada sección (los demás conservan
   su valor actual) y valida la sección completa resultante; los datos del par, las instantáneas
   y la división no cambian (cambiar «analysis.split» → 400 DIVISION_CONGELADA).
+- Revisión de la fase 4 (decisión H55): la mezcla con la configuración guardada ocurre DENTRO
+  del lock del estudio (``StudyStore.apply_config_update``), así que dos PUT simultáneos de la
+  misma sección no se pisan; y un cambio del análisis que conserva ``analysis.fdr_family``
+  repite el análisis de formación con los datos fijados antes de guardar (400
+  FAMILIA_FDR_NO_COINCIDE y el estudio no cambia), la misma comprobación que POST /studies.
 - StudyOut lleva ``contamination_text`` (texto veraz para la interfaz) y, en las respuestas a un
   cambio de PARÁMETROS hecho después de ver la prueba (última entrada del historial con
   ``after_test`` y ``kind = "parametros"``), ``warning`` con el aviso de contaminación.
@@ -53,6 +58,7 @@ from mrlab.api.dto import (
     CostParamsIn,
     RunConfigIn,
     StrategyParamsIn,
+    ThresholdTuningRecordIn,
     backtest_out,
     core_config,
     to_core,
@@ -166,20 +172,22 @@ def _partial(model: type[BaseModel], name: str, doc: str, extra: dict[str, str])
     )
 
 
+# Los parches parten de las entradas de la API (``*In``): un campo desconocido, también dentro de
+# un objeto anidado (p. ej. «strategy.beta_recalibration.windw»), responde 422 (decisión H52).
 StrategyPatch = _partial(
-    StrategyParams,
+    StrategyParamsIn,
     "StrategyPatch",
     "Cambios de la estrategia: solo los campos enviados; los demás conservan su valor.",
     STRATEGY_EXTRA_FIELDS,
 )
 CostsPatch = _partial(
-    CostParams,
+    CostParamsIn,
     "CostsPatch",
     "Cambios de los costes: solo los campos enviados; los demás conservan su valor.",
     {},
 )
 AnalysisPatch = _partial(
-    AnalysisConfig,
+    AnalysisConfigIn,
     "AnalysisPatch",
     "Cambios del análisis: solo los campos enviados (la división «split» está congelada).",
     ANALYSIS_FIELDS,
@@ -222,7 +230,7 @@ class StudyUpdate(BaseModel):
     analysis: AnalysisPatch | None = Field(  # type: ignore[valid-type]
         None, description="Cambios del análisis."
     )
-    threshold_tuning: ThresholdTuningRecord | None = Field(
+    threshold_tuning: ThresholdTuningRecordIn | None = Field(
         None, description=THRESHOLD_TUNING_DESCRIPTION
     )
 
@@ -351,7 +359,10 @@ def get_study(study_id: str = STUDY_ID, state: AppState = Depends(get_state)) ->
         "(también en las exportaciones), aunque después se vuelva a la configuración original. "
         "threshold_tuning sustituye la procedencia de los umbrales (null la borra; si no se "
         "envía, se conserva): por sí sola no es un cambio de parámetros, no contamina la prueba "
-        "y se anota en el historial como «procedencia de los umbrales actualizada»."
+        "y se anota en el historial como «procedencia de los umbrales actualizada». Un cambio "
+        "del análisis que conserva analysis.fdr_family se comprueba con los datos fijados del "
+        "estudio antes de guardarlo, como al crearlo (400 FAMILIA_FDR_NO_COINCIDE; el estudio no "
+        "cambia). Dos cambios simultáneos se aplican uno detrás de otro, sin perder ninguno."
     ),
     response_description=OK,
     responses={**STUDY_RESPONSES, 400: STUDY_CONFIG_400},
@@ -359,28 +370,40 @@ def get_study(study_id: str = STUDY_ID, state: AppState = Depends(get_state)) ->
 def update_study(
     req: StudyUpdate, study_id: str = STUDY_ID, state: AppState = Depends(get_state)
 ) -> StudyOut:
-    before = state.studies.get(study_id)
-    current = before.config
-    strategy = _merge("strategy", current.strategy, req.strategy, StrategyParamsIn, StrategyParams)
-    costs = _merge("costs", current.costs, req.costs, CostParamsIn, CostParams)
-    analysis = _merge("analysis", current.analysis, req.analysis, AnalysisConfigIn, AnalysisConfig)
+    def sections(current: RunConfig) -> dict[str, Any]:
+        # Se mezcla con la configuración guardada DENTRO del lock del estudio (H55): dos PUT
+        # simultáneos de la misma sección ya no se pisan.
+        return {
+            "strategy": _merge(
+                "strategy", current.strategy, req.strategy, StrategyParamsIn, StrategyParams
+            ),
+            "costs": _merge("costs", current.costs, req.costs, CostParamsIn, CostParams),
+            "analysis": _merge(
+                "analysis", current.analysis, req.analysis, AnalysisConfigIn, AnalysisConfig
+            ),
+        }
+
     # threshold_tuning: sin enviar → se conserva (KEEP); null explícito → se borra; un registro
     # → lo sustituye.
     sent = "threshold_tuning" in req.model_fields_set
-    study = state.studies.update_config(
+    record = req.threshold_tuning
+    study, change = state.studies.apply_config_update(
         study_id,
-        strategy=strategy,
-        costs=costs,
-        analysis=analysis,
-        threshold_tuning=req.threshold_tuning if sent else KEEP,
+        sections,
+        threshold_tuning=(
+            (to_core(record, ThresholdTuningRecord) if record is not None else None)
+            if sent
+            else KEEP
+        ),
+        # Un cambio del análisis que conserva analysis.fdr_family se comprueba con los datos
+        # fijados del estudio, como al crearlo (FAMILIA_FDR_NO_COINCIDE, H55).
+        data=state.data,
     )
+    # Solo un cambio de PARÁMETROS después de ver la prueba la contamina: actualizar solo la
+    # procedencia de los umbrales (kind = «procedencia») no da el aviso.
     warning = None
-    if len(study.changes) > len(before.changes):
-        last = study.changes[-1]
-        # Solo un cambio de PARÁMETROS después de ver la prueba la contamina: actualizar solo la
-        # procedencia de los umbrales (kind = «procedencia») no da el aviso.
-        if last.after_test and last.kind == "parametros":
-            warning = CONTAMINATION_WARNING
+    if change is not None and change.after_test and change.kind == "parametros":
+        warning = CONTAMINATION_WARNING
     return study_out(study, warning)
 
 

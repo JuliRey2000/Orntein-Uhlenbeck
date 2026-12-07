@@ -1217,8 +1217,8 @@ serie que resulta de pegar los tramos no tiene una vida media, unas bandas ni un
 precios):
 
 ```text
-Malla:        t_k = último día de formación + k·every            (every = 21 por defecto)
-Estimación:   MCO de f(y) sobre f(x) en [t_k − window + 1, t_k]  → α_k, β_k   (window = 252)
+Malla:        t_k = último día de formación + k·c       (c = «cada», 21 por defecto; campo every)
+Estimación:   MCO de f(y) sobre f(x) en [t_k − w + 1, t_k]  → α_k, β_k   (w = ventana, 252; campo window)
               OU del residuo de esa misma regresión                → b̂_k, μ_k, σ_eq,k, λ_k
 Validez:      0 < b̂_k < 1 y datos suficientes                     (sección 10.2)
 Uso, para t_k < t ≤ t_{k+1}:
@@ -1233,10 +1233,15 @@ Uso, para t_k < t ≤ t_{k+1}:
 - La vida media, las bandas y σ_eq de la pestaña 4 son las del spread con β fijo
   de formación; no describen el spread recalibrado. La formación (ilustrativa)
   usa siempre el β fijo.
-- El primer día de un tramo nuevo con una posición abierta se mantiene `q_y` y se
-  ajusta la pierna x al β nuevo (rebalanceo): `q_x* = −β_k·q_y·P_y/P_x` con spread
-  logarítmico y `q_x* = −β_k·q_y` con spread en precios. Cada ajuste paga
-  comisión y slippage sobre `|Δq_x|·P_x` (sección 15.1).
+- Con una posición abierta, al cierre del primer día de un tramo nuevo (t_k + 1)
+  se decide el ajuste, que se ejecuta al cierre siguiente, como toda orden del
+  motor (rebalanceo): se mantiene `q_y` y la pierna x va a `q_x* = −β_k·q_y·P_y/P_x`
+  con spread logarítmico y `q_x* = −β_k·q_y` con spread en precios, con los
+  precios del cierre de la ejecución. Ese primer día, z ya se mide con β_k pero la
+  cobertura sigue siendo la de β_{k−1}: un día de retraso, sin información futura.
+  Por eso la fecha de `rebalanceos.csv` es la sesión siguiente a «aplica desde» de
+  `recalibraciones.csv`. Cada ajuste paga comisión y slippage sobre `|Δq_x|·P_x`
+  (sección 15.1).
 
 El laboratorio lo muestra con este texto:
 
@@ -1574,8 +1579,9 @@ cierra: no se deciden entradas en las 3 últimas observaciones y la salida
 13.2).
 
 **Potencia con 504 observaciones.** Con menos observaciones, la prueba de
-Engle–Granger y la validez del OU (O7, que es la misma prueba) tienen menos
-potencia. Fracción de réplicas que pasan O7 completo para un OU verdadero con
+Engle–Granger y la regla de validez del OU (0 < b < 1 y la ADF rechaza, sección
+8.5, decisión O7), que usa esa misma prueba, tienen menos potencia. Fracción de
+réplicas que cumplen esa regla completa para un OU verdadero con
 λ = 0,05 (vida media 13,9 días), con el cálculo de la sección 10.2 (semilla
 20261206, 300 réplicas, datos SIMULADOS):
 
@@ -1597,9 +1603,10 @@ El laboratorio lo explica con este texto (con el tamaño real de la formación d
 la configuración):
 
 > «Cada ventana estima con 504 observaciones, frente a 900 de la formación
-> completa: la prueba de Engle–Granger (y la validez del OU, que es la misma
-> prueba, O7) tiene menos potencia. Más ventanas de un par cointegrado de verdad
-> saldrán «sin operar», y esto no prueba que la relación se haya roto.»
+> completa: la prueba de Engle–Granger (y la regla de validez del OU, 0 < b < 1 y
+> la ADF rechaza, que usa esa misma prueba) tiene menos potencia. Más ventanas de
+> un par cointegrado de verdad saldrán «sin operar», y esto no prueba que la
+> relación se haya roto.»
 
 **Métricas del agregado** (decisión H30). Cada ventana opera con el capital
 inicial C₀ fijo: lo ganado en una ventana no se reinvierte en la siguiente. Por

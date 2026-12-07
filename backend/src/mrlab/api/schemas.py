@@ -80,6 +80,14 @@ STRATEGY_CODES: dict[str, str] = {
     ),
 }
 
+#: Códigos de la división (desde la fase 1; documentados en los 400 desde la revisión de la
+#: fase 4): toda ruta que recibe ``analysis.split``.
+SPLIT_CODES: dict[str, str] = {
+    "DIVISION_INVALIDA": (
+        "analysis.split con proporciones de formación, validación y prueba que no suman 1"
+    ),
+}
+
 #: Códigos del análisis: familia del ranking en el análisis de un par (decisiones H9 y H25).
 ANALYSIS_CODES: dict[str, str] = {
     "CONFIGURACION_ANALISIS_INVALIDA": (
@@ -143,6 +151,7 @@ RUN_400: dict[str, Any] = bad_request(
     ("Códigos propios del periodo de prueba", TEST_PERIOD_CODES),
     ("Códigos de la estrategia", STRATEGY_CODES),
     ("Códigos del análisis", ANALYSIS_CODES),
+    ("Códigos de la división", SPLIT_CODES),
     note=(
         "En /backtest/compare, los errores que dependen de los datos (PERIODO_DE_PRUEBA_RESERVADO, "
         "DIVISION_INCOHERENTE y FAMILIA_FDR_NO_COINCIDE) llegan en el campo error de cada fila; "
@@ -150,18 +159,24 @@ RUN_400: dict[str, Any] = bad_request(
     ),
 )
 
-#: 400 de PUT /studies/{id}/config: cambios de la estrategia y del análisis (sin datos).
+#: 400 de PUT /studies/{id}/config: cambios de la estrategia y del análisis. La familia del
+#: ranking se comprueba con los datos fijados del estudio, como al crearlo (decisión H55).
 STUDY_CONFIG_400: dict[str, Any] = bad_request(
     (
         "Códigos propios",
         {
             "DIVISION_CONGELADA": "se intentó cambiar analysis.split: la división está congelada",
             **STRATEGY_CODES,
-            "CONFIGURACION_ANALISIS_INVALIDA": ANALYSIS_CODES["CONFIGURACION_ANALISIS_INVALIDA"],
+            **ANALYSIS_CODES,
+            **SPLIT_CODES,
         },
     ),
     note=(
-        "FAMILIA_FDR_NO_COINCIDE no se comprueba aquí: aparece al ejecutar o exportar el estudio."
+        "Un cambio del análisis que conserva analysis.fdr_family repite el análisis de "
+        "formación con los datos fijados del estudio antes de guardar, la misma comprobación "
+        "que al crearlo: si la familia ya no es la de este par con estos datos (o no lo fue "
+        "nunca), responde FAMILIA_FDR_NO_COINCIDE y el estudio no cambia. Para analizar el par "
+        "con su familia propia, envía analysis.fdr_family = null."
     ),
 )
 

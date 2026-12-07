@@ -202,6 +202,13 @@ terminados en memoria. Hay tres tipos (`kind`): `comparacion`, `ranking` y
   su `GET /jobs/{id}` y su exportación responden 404 `TRABAJO_NO_ENCONTRADO`, cuyo mensaje
   propone recalcularlo enviando `ranking_config.json` a `/universe/rank/replay`. Los trabajos
   viven en memoria: reiniciar la API los borra todos.
+- **Retención de 10 avances** (H56, revisión de la fase 4). Igual con los resultados del
+  avance por ventanas, que antes no tenían límite propio: cada uno ocupa de 2,5 a 6,9 MB de
+  JSON (7.560 a 20.000 observaciones; ≈ 20 MB de memoria del proceso con 20.000), y podían
+  acumularse hasta los 200 trabajos. El 404 de uno descartado propone relanzarlo con
+  `POST /walkforward` y la misma configuración fijada (mismo resultado) o descargar su ZIP con
+  `POST /walkforward/export`. El gestor recuerda el tipo de los últimos 1.000 trabajos
+  descartados para que ese mensaje llegue también a `GET /jobs/{id}`.
 - **Resultado discriminado por `kind`** (H12). `JobOut.result` es `CompareResult`
   (`kind = "comparacion"`), `RankingResult` (`"ranking"`) o `WalkForwardResult`
   (`"avance_por_ventanas"`), y `null` mientras el trabajo no termina. En OpenAPI es un `oneOf`
@@ -244,6 +251,20 @@ terminados en memoria. Hay tres tipos (`kind`): `comparacion`, `ranking` y
   contaminado como siempre (`kind = "parametros"`, con `warning`). Antes de guardar se valida
   el `RunConfig` completo: una regla que cruza secciones (por ejemplo, la ventana mínima de
   la recalibración, que depende de `analysis.maxlag`) responde 400 y el estudio no cambia.
+- **`PUT /studies/{id}/config`** (H55, revisión de la fase 4): la mezcla de los campos
+  enviados con la configuración guardada ocurre dentro del lock del estudio
+  (`StudyStore.apply_config_update`), así que dos cambios simultáneos de la misma sección se
+  aplican uno detrás de otro. Un cambio del análisis que conserva `analysis.fdr_family` repite
+  el análisis de formación con los datos fijados del estudio antes de guardar (la misma
+  comprobación que `POST /studies`): `FAMILIA_FDR_NO_COINCIDE` y el estudio no cambia.
+- **Campos desconocidos en cualquier nivel** (H52, revisión de la fase 4): todas las entradas
+  de la API (`RunConfigIn` y sus submodelos, también `fdr_family`, `beta_recalibration`,
+  `frozen_split`, `threshold_tuning` y `selection_record`, las peticiones del ranking, del
+  avance y de la rejilla, y los parches de `PUT /studies/{id}/config`) responden 422
+  «campo no permitido» con la ruta completa (p. ej. `config.costs.slipage_bps_equity`). Solo
+  los metadatos informativos (`series`, `series_meta`) y `seeds` admiten claves que no
+  conocen. Los `run_config.json` de `/runs/replay` y los estudios guardados se leen con los
+  modelos del núcleo, como antes.
 
 ### 3.3 Códigos de error de la fase 4
 
@@ -277,8 +298,10 @@ Todos los mensajes van en español y dicen qué hacer.
 | `TRABAJO_NO_TERMINADO` | 409 | `/universe/rank/{job_id}/export` | el ranking aún está pendiente o en curso (el mensaje da el progreso) |
 | `TRABAJO_SIN_RESULTADO` | 409 | `/universe/rank/{job_id}/export` | el ranking se canceló o terminó con error (`details.error_code`) |
 | `VENTANAS_INSUFICIENTES` | error del trabajo en `/walkforward`; 400 en `/walkforward/export` | `/walkforward`, `/walkforward/export` | el rango tiene menos de 504 + 126 = 630 observaciones comunes; el mensaje dice cuántas hay |
-| `FAMILIA_FDR_NO_COINCIDE` | 400 | rutas que analizan un `RunConfig`: análisis, backtest, comparación, rejilla, estudios (crear, ejecutar la prueba, exportar, informe), exportación, informe y reproducción | los p-values de las posiciones 0 y 1 de `analysis.fdr_family` no son los del par: la familia es de otro par o de otros datos. `PUT /studies/{id}/config` no lo comprueba: aparece al ejecutar o exportar el estudio |
-| `DIVISION_INVALIDA` | 400 | toda ruta con `analysis.split` | proporciones de formación, validación y prueba que no suman 1 (desde la fase 1; las descripciones de OpenAPI no lo listan). En la fase 4, también unas fechas de corte con el final de la validación anterior al de la formación: es una guarda del núcleo (`CutDates`), y en `/universe/rank/replay` esas fechas dan antes `DIVISION_INCOHERENTE` |
+| `FAMILIA_FDR_NO_COINCIDE` | 400 | rutas que analizan un `RunConfig`: análisis, backtest, comparación, rejilla, estudios (crear, cambiar la configuración, ejecutar la prueba, exportar, informe), exportación, informe y reproducción | los p-values de las posiciones 0 y 1 de `analysis.fdr_family` no son los del par: la familia es de otro par o de otros datos. `PUT /studies/{id}/config` lo comprueba antes de guardar un cambio del análisis que conserva la familia (H55) |
+| `DIVISION_INVALIDA` | 400 | toda ruta con `analysis.split` (o `split`): correlaciones, análisis, backtest, comparación, rejilla, estudios (crear y cambiar la configuración), exportación, informe, reproducción de una ejecución y de un ranking (antes de comprobar el hash), ranking y avance | proporciones de formación, validación y prueba que no suman 1 (desde la fase 1; las descripciones de OpenAPI lo listan desde la revisión de la fase 4, en «Códigos de la división»). En la fase 4, también unas fechas de corte con el final de la validación anterior al de la formación: es una guarda del núcleo (`CutDates`), y en `/universe/rank/replay` esas fechas dan antes `DIVISION_INCOHERENTE` |
+| `SNAPSHOT_NO_ENCONTRADO` (u otro error de carga) | error del trabajo | `/universe/rank/replay` | una serie fijada en `ranking_config.json` no se puede cargar: la reproducción se detiene (H53) en lugar de seguir con un universo menor, y `details` lista las que faltan (`series_no_cargadas`), `pedidas` y `cargadas` |
+| `CONFIGURACION_ESTRATEGIA_INVALIDA` (cota de la rejilla) | 400 | `/backtest/thresholds` | con recalibración de β, más de 1.000 recalibraciones en la validación (⌈n_validación / every⌉); `details.every_minimo` da el «every» que cabe (H54). Con `frozen_split` se comprueba sin leer datos |
 
 **Códigos que ya existían, con usos nuevos:**
 
@@ -289,7 +312,7 @@ Todos los mensajes van en español y dicen qué hacer.
 | `DIVISION_INCOHERENTE` | **error del trabajo** en `/walkforward` y `/universe/rank/replay`; **400 directo** en `/walkforward/export` y `/backtest/thresholds` |
 | `PRUEBA_SOLO_EN_ESTUDIO` | 400 en todas las rutas nuevas con `include_test = true` (ver arriba) |
 | `TRABAJO_NO_ENCONTRADO` | 404 también al exportar un ranking descartado por la retención (el mensaje propone `/universe/rank/replay`) |
-| `PETICION_INVALIDA` | 422 con más de 30 series en el universo y con `estimation_obs`, `evaluation_obs`, `step`, `E` o `V` en el cuerpo del avance (también dentro de `config`, `config.analysis` o `config.strategy`), con un mensaje que explica que los tamaños son fijos (H13) |
+| `PETICION_INVALIDA` | 422 con más de 30 series en el universo y con `estimation_obs`, `evaluation_obs`, `step`, `E` o `V` en el cuerpo del avance (en cualquier nivel: la raíz, `config` o un objeto anidado como `config.costs`, H52), con un mensaje que explica que los tamaños son fijos (H13) |
 | Errores de carga (`SIMBOLO_SIN_DATOS`, `SIN_DATOS_EN_RANGO`, `SNAPSHOT_NO_ENCONTRADO`, `PROVEEDOR_DESCONOCIDO`, `DATOS_INSUFICIENTES`, `ERROR_RED`, `LIMITE_PETICIONES`) | errores del trabajo en `/walkforward`; en `/walkforward/export` y `/backtest/thresholds` conservan su HTTP habitual (404, 422, 400, 429, 503 o 502). En el ranking, una serie que no carga no es un error: va a `series_not_loaded` y sus pares salen de la familia con `SERIE_NO_CARGADA` (H37) |
 
 **Motivos, no errores.** Exclusiones de la familia del ranking (`family.excluded`):
@@ -311,11 +334,16 @@ celda omitida de la rejilla, en `omitted_code` (`UMBRALES_INCONSISTENTES` o
   tarda lo mismo que el trabajo, unos 0,1 s por ventana con los datos en caché, más la carga
   de los datos si la caché está vacía. `/universe/rank/{job_id}/export`, en cambio, solo lee
   el resultado retenido.
-- **Campos anidados desconocidos.** Los submodelos de `RunConfigIn` (`AnalysisConfigIn`,
-  `StrategyParamsIn`, `CostParamsIn`) ignoran en silencio los campos que no conocen (así era
-  ya en la fase 3): por ejemplo, `analysis.zscore_mode` se ignora porque `zscore_mode` va en
-  `strategy`. Solo el primer nivel, y las claves de tamaño del avance, responden 422.
-  Cambiarlo sería un cambio de contrato aparte.
+- **Rejilla de umbrales síncrona** (H54). Medido con 192 combinaciones: unos 3 s con β fijo y
+  1.512 observaciones de validación, unos 15 s con 12.000 y, con la recalibración de β en su
+  cota (1.000 recalibraciones de la validación, ventana 2.520), unos 34 s. Los tramos de la
+  recalibración se estiman una sola vez (`run_pair` los deja en `RunResult.recalibration`).
+  Detrás de nginx (`proxy_read_timeout 300s`), una respuesta que tarda más llega como 504
+  `API_TIEMPO_AGOTADO` (el cálculo puede seguir en el servidor), no como «API no disponible».
+  `POST /backtest` con recalibración no tiene cota (estima los tramos una sola vez): con
+  «every» = 1, la ventana máxima (2.520) y 8.000 observaciones de validación y prueba (20.000
+  en total), se midieron unos 127 s (≈ 16 ms por recalibración), por debajo del límite del
+  proxy.
 - **Ranking secuencial.** Un solo hilo dentro del trabajo, ≈ 1,1·10⁻⁴ s × n por par (n =
   observaciones del par): 66 s con n = 1.500 y 435 pares, medido al diseñar la fase 4; el
   universo SINTÉTICO (91 pares) tarda unos 12–14 s. El cliente estima la duración y pide

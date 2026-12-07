@@ -4431,13 +4431,13 @@
     },
     "notes": [
       "Las ventanas recorren solo formación y validación; el periodo de prueba sigue reservado.",
-      "Cada ventana estima con 504 observaciones, frente a 720 de la formación completa: la prueba de Engle–Granger (y la validez del OU, que es la misma prueba, O7) tiene menos potencia. Más ventanas de un par cointegrado de verdad saldrán «sin operar», y esto no prueba que la relación se haya roto.",
+      "Cada ventana estima con 504 observaciones, frente a 720 de la formación completa: la prueba de Engle–Granger (y la regla de validez del OU, 0 < b < 1 y la ADF rechaza, que usa esa misma prueba) tiene menos potencia. Más ventanas de un par cointegrado de verdad saldrán «sin operar», y esto no prueba que la relación se haya roto.",
       "Si elegiste este par (o sus umbrales) mirando estos mismos datos, el avance no lo corrige: evalúa la re-estimación de α, β y el OU con reglas fijas, no el proceso completo de selección.",
       "Las 78 observaciones más antiguas del rango (2018-01-01 a 2018-04-18) no se usan: las ventanas se anclan al final del rango para cubrir las fechas más recientes.",
       "Datos SINTÉTICOS: el par fue generado por el laboratorio con parámetros conocidos; no son precios históricos.",
       "La validación de este par ya se usó para elegirlo en un ranking de 91 pares (puntaje con Sharpe de validación): es optimista. Solo la prueba de un estudio es una medida honesta."
     ],
-    "note": "Cada ventana decide con sus 504 observaciones de estimación: vuelve a elegir la dirección (salvo que la configuración la fije) y re-estima α, β, el spread y el OU. El tramo de evaluación siguiente (126 observaciones) se simula con esos parámetros fijos: ningún dato del tramo interviene en la decisión. Cada tramo empieza sin posición y con el capital inicial y cierra la posición abierta su último día (motivo «fin_de_ventana»); la curva agregada suma el PnL neto de los tramos sin reinvertir. Una ventana sin operar dice por qué y aporta días con PnL 0.",
+    "note": "Cada ventana decide con sus 504 observaciones de estimación: vuelve a elegir la dirección (salvo que la configuración la fije) y re-estima α, β, el spread y el OU. El tramo de evaluación siguiente (126 observaciones) se simula con esos parámetros fijos: ningún dato del tramo interviene en la decisión. Cada tramo empieza sin posición y con el capital inicial y cierra la posición abierta su último día (motivo «fin de ventana»); la curva agregada suma el PnL neto de los tramos sin reinvertir. Una ventana sin operar dice por qué y aporta días con PnL 0.",
     "metric_help": {
       "initial_capital": "Capital asignado al par al inicio del segmento.",
       "final_equity": "Capital al último cierre del segmento, incluido el resultado no realizado.",

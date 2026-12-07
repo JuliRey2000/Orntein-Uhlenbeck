@@ -27,13 +27,18 @@ Precisiones de la implementación:
 
 Rejilla de umbrales (fase 4, WP8d; sección D.1 y decisiones H20, H28 y H33):
 - POST /backtest/thresholds  ThresholdGridRequest {config: RunConfigIn, entry_values,
-  exit_values, stop_values} → 200 ThresholdGridResult (síncrono; unos 1,5 s con 192
-  combinaciones). ``run_threshold_grid`` comprueba primero lo que no depende de los datos
+  exit_values, stop_values} → 200 ThresholdGridResult (síncrono; medido con 192 combinaciones:
+  unos 3 s con β fijo y 1.512 observaciones de validación, unos 15 s con 12.000 y, con la
+  recalibración de β en su cota, unos 34 s en el peor caso; decisión H54).
+  ``run_threshold_grid`` comprueba primero lo que no depende de los datos
   (``check_grid_config``: PRUEBA_SOLO_EN_ESTUDIO, división sin validación →
-  CONFIGURACION_ANALISIS_INVALIDA, ninguna combinación coherente → REJILLA_INVALIDA) sin cargar
-  ninguna serie; los valores mal formados dan REJILLA_INVALIDA al leer la petición. Después
-  ``run_pair`` sin la prueba, la guarda F25 (PERIODO_DE_PRUEBA_RESERVADO) y cada combinación
-  simulada SOLO en la validación.
+  CONFIGURACION_ANALISIS_INVALIDA, ninguna combinación coherente → REJILLA_INVALIDA y, con
+  frozen_split, más de 1.000 recalibraciones de β → CONFIGURACION_ESTRATEGIA_INVALIDA) sin
+  cargar ninguna serie; los valores mal formados dan REJILLA_INVALIDA al leer la petición.
+  Después ``run_pair`` sin la prueba (sin frozen_split, la cota de recalibraciones se comprueba
+  tras el análisis y antes de estimar ningún tramo), la guarda F25
+  (PERIODO_DE_PRUEBA_RESERVADO) y cada combinación simulada SOLO en la validación, con los
+  tramos de la recalibración que ya calculó ``run_pair``.
 - Con la estrategia bloqueada: 200 con ``strategy_allowed = false``, ``blocking_causes`` y
   ``cells = []`` (el mismo contrato que POST /backtest, que tampoco es un error HTTP).
 - Nunca aplica nada: la configuración devuelta es la evaluada y ``tuning_record`` es solo la
@@ -50,7 +55,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from mrlab.analysis.pair_pipeline import Cause, PairStatus
 from mrlab.analysis.runner import run_pair
-from mrlab.analysis.thresholds import run_threshold_grid
+from mrlab.analysis.thresholds import MAX_GRID_RECALIBRATIONS, run_threshold_grid
 from mrlab.api.dto import (
     BacktestOut,
     RunConfigIn,
@@ -74,6 +79,7 @@ from mrlab.api.schemas import (
     ANALYSIS_CODES,
     ERROR_RESPONSES,
     RUN_400,
+    SPLIT_CODES,
     STRATEGY_CODES,
     TEST_PERIOD_CODES,
     ErrorBody,
@@ -330,6 +336,12 @@ def compare(req: CompareRequest, state: AppState = Depends(get_state)) -> JobAcc
 
 # --------------------------------------------------------------------------- rejilla de umbrales
 
+
+def _int(n: int) -> str:
+    """Entero con separador de miles (1.000)."""
+    return f"{n:,}".replace(",", ".")
+
+
 #: Códigos propios de la rejilla (F45, H25). Los del periodo de prueba, la estrategia y la familia
 #: del ranking son los de RUN_400.
 THRESHOLDS_CODES: dict[str, str] = {
@@ -344,18 +356,30 @@ THRESHOLDS_CODES: dict[str, str] = {
         "validación) o, con estos datos, la validación queda vacía: la rejilla solo mira la "
         "validación; o " + ANALYSIS_CODES["CONFIGURACION_ANALISIS_INVALIDA"]
     ),
+    "CONFIGURACION_ESTRATEGIA_INVALIDA": (
+        f"con recalibración de β, más de {_int(MAX_GRID_RECALIBRATIONS)} recalibraciones en la "
+        "validación (⌈n_validación / every⌉): la rejilla es síncrona y su coste se acota "
+        "(decisión H54; details.every_minimo da el «every» mínimo que cabe); o "
+        + STRATEGY_CODES["CONFIGURACION_ESTRATEGIA_INVALIDA"]
+    ),
 }
 THRESHOLDS_400 = bad_request(
     ("Códigos propios de la rejilla", THRESHOLDS_CODES),
     ("Códigos propios del periodo de prueba", TEST_PERIOD_CODES),
-    ("Códigos de la estrategia", STRATEGY_CODES),
+    (
+        "Códigos de la estrategia",
+        {k: v for k, v in STRATEGY_CODES.items() if k not in THRESHOLDS_CODES},
+    ),
     (
         "Códigos del análisis",
         {k: v for k, v in ANALYSIS_CODES.items() if k not in THRESHOLDS_CODES},
     ),
+    ("Códigos de la división", SPLIT_CODES),
     note=(
         "PRUEBA_SOLO_EN_ESTUDIO, REJILLA_INVALIDA, la división sin validación y la "
-        "configuración se comprueban antes de cargar ninguna serie. Una combinación de la "
+        "configuración se comprueban antes de cargar ninguna serie; la cota de "
+        "recalibraciones, también si la configuración trae frozen_split (si no, después del "
+        "análisis y antes de estimar ningún tramo). Una combinación de la "
         "rejilla que no cumple salida < entrada < stop no es un error: su celda se omite "
         "(omitted_code = UMBRALES_INCONSISTENTES) y no cuenta en K; UMBRALES_INCONSISTENTES "
         "como error se refiere a los umbrales actuales de config.strategy."
@@ -381,7 +405,10 @@ THRESHOLDS_RESPONSES: dict[int | str, dict[str, Any]] = {**ANALYSIS_RESPONSES, 4
         "procedencia (threshold_tuning). Si la estrategia está bloqueada para el par (p. ej. "
         "OU no válido), responde 200 con strategy_allowed = false, las causas en "
         "blocking_causes y sin celdas. Un estudio del mismo par con la prueba pendiente en "
-        "estas fechas responde 400 (PERIODO_DE_PRUEBA_RESERVADO)."
+        "estas fechas responde 400 (PERIODO_DE_PRUEBA_RESERVADO). Es síncrona: con "
+        "recalibración de β admite como mucho "
+        f"{_int(MAX_GRID_RECALIBRATIONS)} recalibraciones en la validación "
+        "(CONFIGURACION_ESTRATEGIA_INVALIDA si no, con el «every» mínimo)."
     ),
     response_description=OK,
     responses=THRESHOLDS_RESPONSES,

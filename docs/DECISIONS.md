@@ -3964,7 +3964,10 @@ prueba estadística como ADF o Engle–Granger).
   queda en la configuración (H33).
 - **Alternativas:** un trabajo en segundo plano; el puntaje R1 como objetivo; aplicar el
   máximo automáticamente.
-- **Justificación:** §8.1 y §17. Unos 1,5 s en el peor caso, medido al diseñar la fase 4.
+- **Justificación:** §8.1 y §17. Unos 1,5 s en el peor caso con β fijo, medido al diseñar la
+  fase 4. La revisión de la fase 4 midió más (unos 3 s con 1.512 observaciones de validación
+  y 192 combinaciones, unos 15 s con 12.000) y, con la recalibración de β, minutos: la
+  rejilla sigue síncrona con una cota y un 504 propio (H54).
 - **Concreción al implementar:**
   - Una rejilla sin ninguna combinación con salida < entrada < stop se rechaza con
     `REJILLA_INVALIDA` antes de leer datos (no se evaluaría nada y el registro necesita K ≥ 1).
@@ -4758,4 +4761,113 @@ prueba estadística como ADF o Engle–Granger).
 - **Alternativas:** una prueba única para toda la fase; comprobar solo el escritorio.
 - **Justificación:** cada flujo falla por separado y con su mensaje; 768 px es el ancho mínimo
   de F.5. La cifra la fija el generador definitivo (H21), no el diseño.
+- **Fecha:** 2026-12-06
+
+### H52 — Campos desconocidos rechazados en cualquier nivel (revisión de la fase 4; precisa H13)
+- **Decisión:** todas las entradas de la API (`RunConfigIn` y sus submodelos, también
+  `fdr_family`, `beta_recalibration`, `frozen_split`, `threshold_tuning` y `selection_record`;
+  las peticiones del ranking, del avance y de la rejilla, y los parches de
+  `PUT /studies/{id}/config`) usan `extra="forbid"` en todos los niveles: una clave que no
+  conocen responde 422 `PETICION_INVALIDA` «campo no permitido» con la ruta completa (por
+  ejemplo, `config.costs.slipage_bps_equity`), sin crear trabajos ni cargar datos. Solo los
+  metadatos informativos (`series`, `series_meta`) y `seeds` admiten claves nuevas. `E`, `V`,
+  `step`, `estimation_obs` y `evaluation_obs` del avance responden con el mensaje de H13 en
+  cualquier nivel, no solo en la raíz, `config`, `config.analysis` y `config.strategy`. Los
+  `run_config.json` de `/runs/replay` y los estudios guardados se siguen leyendo con los
+  modelos del núcleo.
+- **Alternativas:** seguir ignorando las claves anidadas (el comportamiento de pydantic por
+  defecto); avisar en `notes` sin rechazar; rechazar solo en las rutas de la fase 4.
+- **Justificación:** antes, `"analysis": {"fdr_metod": "by"}` calculaba con BH y
+  `"costs": {"slipage_bps_equity": 50}` con 5 pb, con el mismo hash que la petición por
+  defecto: el alumno creía haber cambiado un parámetro que no cambió. Rechazar no rompe ningún
+  uso legítimo: ningún campo se ha eliminado nunca de los modelos (historia de git), las 59
+  configuraciones de los fixtures de las fases 3 y 4 validan, toda configuración que devuelve
+  el laboratorio se puede reenviar tal cual (probado) y el frontend no envía claves
+  desconocidas (comprobación de tipos y pruebas de navegador). Pruebas:
+  `tests/api/test_api_campos_desconocidos.py`.
+- **Fecha:** 2026-12-06
+
+### H53 — La reproducción de un ranking se detiene si falta una serie fijada (revisión de la fase 4; precisa H29)
+- **Decisión:** `POST /universe/rank/replay` carga TODAS las series fijadas en
+  `ranking_config.json`. Si alguna no se carga (en la práctica, una instantánea que no está en
+  la caché), el trabajo termina en «error» con el código de ese fallo
+  (`SNAPSHOT_NO_ENCONTRADO`), un mensaje que nombra las series que faltan y explica cómo
+  recuperarlas, y `details` con `pedidas`, `cargadas` y `series_no_cargadas`. Un ranking
+  nuevo (`POST /universe/rank`) sigue tolerando series que no cargan (`series_not_loaded`).
+- **Alternativas:** completar la reproducción con las series disponibles y una nota; avisar
+  solo en la interfaz.
+- **Justificación:** con una instantánea de menos, la reproducción terminaba «completado» con
+  otro universo, otra familia de la corrección por pruebas múltiples (m de 182 a 156 en el caso
+  medido) y otro hash: no reproducía el ranking del archivo y no lo decía. Una reproducción
+  que no puede ser fiel debe fallar con su motivo.
+- **Fecha:** 2026-12-06
+
+### H54 — Coste acotado de la rejilla con recalibración de β y 504 propio (revisión de la fase 4; precisa H20)
+- **Decisión:**
+  - La rejilla sigue siendo síncrona. Los tramos de la recalibración de β se estiman una sola
+    vez por petición (`run_pair` los deja en `RunResult.recalibration` y la validación de la
+    rejilla los reutiliza); antes se estimaban dos veces.
+  - Con recalibración, la rejilla admite como mucho 1.000 recalibraciones en la validación
+    (⌈n_validación / every⌉). Si hay más, responde 400 `CONFIGURACION_ESTRATEGIA_INVALIDA`
+    antes de estimar ningún tramo (con `frozen_split`, sin leer datos), con el tiempo
+    estimado y el «every» mínimo que cabe (`details.every_minimo`). `POST /backtest` no tiene
+    esa cota: estima los tramos una sola vez.
+  - nginx traduce el 504 por `proxy_read_timeout` (300 s) a un JSON propio,
+    `API_TIEMPO_AGOTADO` («La API del laboratorio no respondió en 300 s…»,
+    `details.limite_s = 300`), en lugar del 503 `API_NO_DISPONIBLE` que culpaba a una API
+    caída.
+- **Alternativas:** convertir la rejilla con recalibración en un trabajo con progreso y
+  cancelación (como el avance); exigir un «every» mínimo fijo (por ejemplo, 5); prohibir la
+  recalibración en la rejilla.
+- **Justificación:** la revisión midió, con 192 combinaciones, 16 s (7.560 observaciones,
+  ventana 60, «every» 1), 53 s (ventana 2.520), 162 s (validación del 60 %) y 559 s (20.000
+  observaciones, validación del 80 %); pasados 300 s nginx cortaba con un 503 engañoso y el
+  cálculo seguía en el servidor. Cada recalibración cuesta unos 3 + 0,0055·w ms (w =
+  ventana): unos 17 ms con 2.520, y la rejilla la pagaba dos veces. Con la reutilización, el
+  caso de 53 s baja a 28 s y el de 16 s a 10 s; con la cota, el peor caso admitido (12.000
+  observaciones de validación, ventana 2.520, «every» 12) tarda unos 34 s y el peor con β
+  fijo, unos 15 s. Una cota en recalibraciones, y no un «every» mínimo, admite «every» = 1
+  con validaciones cortas, que es el uso educativo habitual. Convertirla en trabajo cambiaría
+  el contrato y la interfaz de la pestaña 5 para un caso que la cota ya resuelve. El backtest
+  del par con «every» = 1, ventana 2.520 y 8.000 observaciones de validación y prueba tarda
+  unos 127 s, por debajo del límite del proxy.
+- **Fecha:** 2026-12-06
+
+### H55 — `PUT /studies/{id}/config` comprueba la familia y aplica los cambios bajo el lock (revisión de la fase 4)
+- **Decisión:** `StudyStore.apply_config_update` mezcla los campos enviados con la
+  configuración guardada DENTRO del lock del estudio, y el aviso de contaminación se calcula
+  con el cambio que realmente se registró. Si cambia `analysis` y la configuración nueva
+  conserva `analysis.fdr_family`, antes de guardar repite el análisis de formación con los
+  datos fijados del estudio (la misma comprobación que `POST /studies`): si la familia ya no
+  coincide, 400 `FAMILIA_FDR_NO_COINCIDE` y el estudio no cambia (ni se marca como
+  contaminado). Para cambiar el análisis de un estudio con familia hay que enviar también
+  `analysis.fdr_family = null`. Un cambio solo de la estrategia o de los costes no vuelve a
+  analizar.
+- **Alternativas:** quitar la familia automáticamente con una nota; comprobarla solo al
+  ejecutar o exportar (lo que hacía hasta ahora, documentado en ARQUITECTURA §3.3); un lock
+  global en el router.
+- **Justificación:** el PUT aceptaba con 200 un cambio (p. ej. `spread_type` = «precio») que
+  dejaba el estudio inservible: después la prueba, el informe y la exportación respondían 400,
+  y si la prueba ya se había visto el estudio quedaba contaminado para siempre por un cambio
+  inutilizable. También aceptaba una familia inventada que `POST /studies` rechaza. Con la
+  mezcla fuera del lock, dos PUT simultáneos sobre campos distintos de la misma sección
+  perdían uno de los dos (4 de 30 intentos en la revisión) aunque ambos respondían 200.
+  Quitar la familia en silencio cambiaría la corrección por pruebas múltiples sin que el
+  alumno lo pidiera. Pruebas: `tests/api/test_api_estudios_config.py`.
+- **Fecha:** 2026-12-06
+
+### H56 — Retención de 10 resultados del avance por ventanas (revisión de la fase 4; precisa H42)
+- **Decisión:** el gestor de trabajos guarda como mucho los 10 resultados más recientes del
+  avance por ventanas («completado»), como los del ranking (`MAX_WALKFORWARD_RESULTS`). Al
+  descartar uno, su `GET /jobs/{id}` responde 404 `TRABAJO_NO_ENCONTRADO` con un mensaje que
+  propone relanzarlo con `POST /walkforward` y la misma configuración fijada (el resultado es
+  el mismo) o descargar su ZIP con `POST /walkforward/export`. El gestor recuerda el tipo de
+  los últimos 1.000 trabajos descartados para dar esa pista.
+- **Alternativas:** dejar el límite general de 200 trabajos; guardar solo el resumen de cada
+  ventana; un límite por memoria.
+- **Justificación:** cada resultado lleva el diario y las operaciones de todas las ventanas:
+  de 2,5 MB (7.560 observaciones) a 6,9 MB de JSON (20.000), unos 20 MB de memoria del
+  proceso en el segundo caso. Doscientos avances largos serían del orden de 4 GB. Con 10, el
+  peor caso ronda los 200 MB, y el avance es determinista con la configuración fijada, así que
+  recalcularlo da lo mismo.
 - **Fecha:** 2026-12-06

@@ -39,9 +39,10 @@ Universo (fase 4, WP8b; sección «universo» al final del módulo):
 Avance por ventanas (fase 4, WP8c; sección «avance por ventanas» al final del módulo):
 - ``WalkForwardRequest`` (POST /walkforward) y ``WalkForwardExportRequest`` (más ``excel_es``):
   la configuración base. ``extra="forbid"``: las ventanas son fijas (504/126, H13) y un cuerpo
-  con E o V (``estimation_obs``, ``evaluation_obs``, ``step``, «E», «V») responde 422, también
-  dentro de ``config``. ``core_config()`` → ``RunConfig`` del núcleo tras
-  ``check_walkforward_config`` (los 400 síncronos de B.1 y B.6, sin cargar datos).
+  con E o V (``estimation_obs``, ``evaluation_obs``, ``step``, «E», «V») responde 422 en
+  cualquier nivel (la raíz, ``config`` o un objeto anidado, H52). ``core_config()`` →
+  ``RunConfig`` del núcleo tras ``check_walkforward_config`` (los 400 síncronos de B.1 y B.6,
+  sin cargar datos).
 - ``walkforward_result(run)`` → ``WalkForwardResult`` (``JobOut.result`` cuando
   ``kind = «avance_por_ventanas»``): no pasa por ``backtest_segment_out`` ni por
   ``SEGMENT_LABELS`` (el tramo tiene ``segment = None``, H34) y no expone ``segment``.
@@ -86,6 +87,7 @@ from mrlab.analysis.pair_pipeline import (
     STRATEGY_BLOCKING_CODES,
     AnalysisConfig,
     Cause,
+    FdrFamily,
     PairAnalysis,
     PairStatus,
 )
@@ -170,6 +172,7 @@ from mrlab.reporting.run_config import (
     MAX_GRID_STOP_VALUES,
     PairSpec,
     RunConfig,
+    SelectionRecord,
     SeriesRef,
     ThresholdCell,
     ThresholdTuningRecord,
@@ -182,7 +185,7 @@ from mrlab.stats.cointegration import (
     EGStability,
 )
 from mrlab.stats.integration import IntegrationResult
-from mrlab.strategy.params import CostParams, StrategyParams
+from mrlab.strategy.params import BetaRecalibration, CostParams, StrategyParams
 
 SEGMENT_LABELS = {
     Segment.TRAIN: "formación",
@@ -275,9 +278,15 @@ def _safe_report(report: ValidationReport) -> ValidationReportOut:
 # --------------------------------------------------------------------------- entradas (/docs)
 #
 # Subclases de los modelos del núcleo que SOLO añaden descripciones en español al esquema
-# OpenAPI (mismos campos, tipos, valores por defecto y validadores). Antes de usarlas en el
-# núcleo se convierten con ``core_config``/``to_core``: el núcleo compara modelos por tipo y la
-# identidad (``config_hash``) se calcula sobre el ``RunConfig`` del núcleo.
+# OpenAPI (mismos campos, tipos, valores por defecto y validadores) y rechazan los campos
+# desconocidos (``extra="forbid"``, decisión H52): una clave mal escrita en cualquier nivel
+# (p. ej. ``config.costs.slipage_bps_equity`` o ``analysis.fdr_metod``) responde 422 «campo no
+# permitido» con su ruta, en lugar de calcular en silencio con el valor por defecto. Solo los
+# metadatos informativos (``series``, ``series_meta``: los rellena el laboratorio y no
+# intervienen en el cálculo) y ``seeds`` (claves libres) admiten claves que no conocen. Antes
+# de usarlas en el núcleo se convierten con ``core_config``/``to_core``: el núcleo compara
+# modelos por tipo y la identidad (``config_hash``) se calcula sobre el ``RunConfig`` del
+# núcleo.
 
 SERIES_REF_FIELDS = {
     "provider": "Proveedor de datos (p. ej. «yahoo», «csv», «synthetic»).",
@@ -416,7 +425,7 @@ HashText = Annotated[str, StringConstraints(max_length=MAX_HASH_CHARS)]
 class SeriesRefIn(SeriesRef):
     """Referencia a una serie: instantánea de la caché o proveedor + símbolo + rango."""
 
-    model_config = ConfigDict(json_schema_extra=describe(SERIES_REF_FIELDS))
+    model_config = ConfigDict(extra="forbid", json_schema_extra=describe(SERIES_REF_FIELDS))
 
     provider: str = Field(min_length=1, max_length=MAX_PROVIDER_CHARS)
     symbol: str = Field(min_length=1, max_length=MAX_SYMBOL_CHARS)
@@ -456,7 +465,7 @@ class SeriesRefIn(SeriesRef):
 class PairSpecIn(PairSpec):
     """Par analizado y sus instrumentos ejecutables (proxies) opcionales."""
 
-    model_config = ConfigDict(json_schema_extra=describe(PAIR_FIELDS))
+    model_config = ConfigDict(extra="forbid", json_schema_extra=describe(PAIR_FIELDS))
 
     a: SeriesRefIn
     b: SeriesRefIn
@@ -471,35 +480,93 @@ class PairSpecIn(PairSpec):
 class SplitConfigIn(SplitConfig):
     """Proporciones de la división cronológica (deben sumar 1)."""
 
-    model_config = ConfigDict(allow_inf_nan=False, json_schema_extra=describe(SPLIT_FIELDS))
+    model_config = ConfigDict(
+        extra="forbid", allow_inf_nan=False, json_schema_extra=describe(SPLIT_FIELDS)
+    )
+
+
+class SampleSplitIn(SampleSplit):
+    """Fechas de corte congeladas de la división (las devuelve el laboratorio ya fijadas)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class FdrFamilyIn(FdrFamily):
+    """Familia de p-values del ranking del que se abrió el par (H9)."""
+
+    model_config = ConfigDict(extra="forbid")
 
 
 class AnalysisConfigIn(AnalysisConfig):
     """Parámetros del análisis estadístico del par."""
 
-    model_config = ConfigDict(allow_inf_nan=False, json_schema_extra=describe(ANALYSIS_FIELDS))
+    model_config = ConfigDict(
+        extra="forbid", allow_inf_nan=False, json_schema_extra=describe(ANALYSIS_FIELDS)
+    )
 
     split: SplitConfigIn = SplitConfigIn()
+    fdr_family: FdrFamilyIn | None = Field(
+        None, description=AnalysisConfig.model_fields["fdr_family"].description
+    )
+
+
+class BetaRecalibrationIn(BetaRecalibration):
+    """Recalibración móvil de β: ventana y frecuencia, en observaciones."""
+
+    model_config = ConfigDict(extra="forbid")
 
 
 class StrategyParamsIn(StrategyParams):
     """Parámetros de la estrategia (sección 7.1)."""
 
     model_config = ConfigDict(
-        allow_inf_nan=False, json_schema_extra=describe(STRATEGY_EXTRA_FIELDS)
+        extra="forbid", allow_inf_nan=False, json_schema_extra=describe(STRATEGY_EXTRA_FIELDS)
+    )
+
+    beta_recalibration: BetaRecalibrationIn | None = Field(
+        None, description=StrategyParams.model_fields["beta_recalibration"].description
     )
 
 
 class CostParamsIn(CostParams):
     """Costes (sección 9). Comisión y slippage en puntos básicos del nocional operado."""
 
-    model_config = ConfigDict(allow_inf_nan=False)
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+
+class ThresholdCellIn(ThresholdCell):
+    """Umbrales en z de una celda de la rejilla (entrada, salida y stop)."""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+
+class ThresholdTuningRecordIn(ThresholdTuningRecord):
+    """Procedencia de unos umbrales elegidos con la rejilla de la VALIDACIÓN (H20 y H33)."""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    chosen: ThresholdCellIn = Field(
+        description=ThresholdTuningRecord.model_fields["chosen"].description
+    )
+    previous: ThresholdCellIn = Field(
+        description=ThresholdTuningRecord.model_fields["previous"].description
+    )
+    applied: ThresholdCellIn = Field(
+        description=ThresholdTuningRecord.model_fields["applied"].description
+    )
+
+
+class SelectionRecordIn(SelectionRecord):
+    """Procedencia de un par elegido en un ranking (H28)."""
+
+    model_config = ConfigDict(extra="forbid")
 
 
 class RunConfigIn(RunConfig):
     """Configuración completa y reproducible de una ejecución (``run_config.json``)."""
 
     model_config = ConfigDict(
+        extra="forbid",
         allow_inf_nan=False,
         json_schema_extra=_with_example(RUN_CONFIG_FIELDS, RUN_CONFIG_EXAMPLE),
     )
@@ -508,9 +575,16 @@ class RunConfigIn(RunConfig):
     analysis: AnalysisConfigIn = AnalysisConfigIn()
     strategy: StrategyParamsIn = StrategyParamsIn()
     costs: CostParamsIn = CostParamsIn()
+    frozen_split: SampleSplitIn | None = None
     seeds: dict[str, int] = Field(default_factory=dict, max_length=MAX_SEEDS)
     series: list[SeriesMeta] = Field(default_factory=list, max_length=MAX_SERIES_META)
     test_history: list[HashText] = Field(default_factory=list, max_length=MAX_TEST_HISTORY)
+    threshold_tuning: ThresholdTuningRecordIn | None = Field(
+        None, description=RunConfig.model_fields["threshold_tuning"].description
+    )
+    selection_record: SelectionRecordIn | None = Field(
+        None, description=RunConfig.model_fields["selection_record"].description
+    )
 
 
 def to_core(model: BaseModel, cls: type[BaseModel]) -> Any:
@@ -1174,7 +1248,7 @@ class UniverseRankRequest(BaseModel):
     strategy: StrategyParamsIn = Field(default_factory=StrategyParamsIn)
     costs: CostParamsIn = Field(default_factory=CostParamsIn)
     weights: ScoreWeights = Field(default_factory=ScoreWeights)
-    threshold_tuning: ThresholdTuningRecord | None = None
+    threshold_tuning: ThresholdTuningRecordIn | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -1186,6 +1260,12 @@ class UniverseRankRequest(BaseModel):
         español (400): UNIVERSO_INSUFICIENTE, UNIVERSO_DUPLICADO,
         CONFIGURACION_ANALISIS_INVALIDA y CONFIGURACION_ESTRATEGIA_INVALIDA."""
         return RankingRequest.model_validate(self.model_dump())
+
+
+class UniverseCutDatesIn(UniverseCutDates):
+    """División común congelada del universo (H3): rango y fechas de corte."""
+
+    model_config = ConfigDict(extra="forbid")
 
 
 class UniverseRankConfigIn(UniverseRankConfig):
@@ -1203,10 +1283,10 @@ class UniverseRankConfigIn(UniverseRankConfig):
     strategy: StrategyParamsIn
     costs: CostParamsIn
     weights: ScoreWeights
-    cut_dates: UniverseCutDates
+    cut_dates: UniverseCutDatesIn
     code_version: str | None = Field(None, max_length=MAX_CODE_VERSION_CHARS)
     series_meta: list[SeriesMeta] = Field(default_factory=list, max_length=MAX_UNIVERSE_SERIES_META)
-    threshold_tuning: ThresholdTuningRecord | None = None
+    threshold_tuning: ThresholdTuningRecordIn | None = None
     ranking_hash: HashText | None = None
 
     @model_validator(mode="before")
@@ -1381,9 +1461,13 @@ def synthetic_universe_out() -> SyntheticUniverseOut:
 # «prueba», que es solo el periodo reservado a los estudios.
 
 #: Campos de los tamaños de ventana que la petición NO admite (fijos en la v1, H13): un cuerpo
-#: que los trae responde 422, también dentro de ``config``, ``config.analysis`` o
-#: ``config.strategy``.
+#: que los trae responde 422 con el mensaje de H13 en CUALQUIER nivel (la raíz, ``config`` y
+#: cualquier objeto anidado, p. ej. ``config.costs`` o ``config.pair.a``), salvo dentro de los
+#: metadatos informativos y las semillas (``WALKFORWARD_FREE_KEYS``), que no son parámetros.
 WALKFORWARD_FIXED_FIELDS = ("estimation_obs", "evaluation_obs", "step", "E", "V")
+#: Claves cuyos valores no son parámetros (metadatos y semillas con claves libres): no se
+#: recorren al buscar los tamaños de ventana (H52).
+WALKFORWARD_FREE_KEYS = frozenset({"series", "seeds"})
 WALKFORWARD_FIXED_MESSAGE = (
     "«{field}» no se admite: el avance por ventanas usa siempre {e} observaciones de estimación "
     "y {v} de evaluación (paso {v}). Son fijos en esta versión para que nadie pruebe tamaños de "
@@ -1412,7 +1496,7 @@ WALKFORWARD_NOTE = (
     "(salvo que la configuración la fije) y re-estima α, β, el spread y el OU. El tramo de "
     "evaluación siguiente (126 observaciones) se simula con esos parámetros fijos: ningún dato "
     "del tramo interviene en la decisión. Cada tramo empieza sin posición y con el capital "
-    "inicial y cierra la posición abierta su último día (motivo «fin_de_ventana»); la curva "
+    "inicial y cierra la posición abierta su último día (motivo «fin de ventana»); la curva "
     "agregada suma el PnL neto de los tramos sin reinvertir. Una ventana sin operar dice por "
     "qué y aporta días con PnL 0."
 )
@@ -1461,6 +1545,29 @@ WALKFORWARD_TRADE_FIELDS = {
 }
 
 
+def _fixed_window_field(value: Any, depth: int = 0) -> str | None:
+    """Ruta (p. ej. «config.costs.E») del primer tamaño de ventana que trae el cuerpo, o None.
+    Recorre objetos y listas, sin entrar en ``WALKFORWARD_FREE_KEYS``; la profundidad está
+    acotada (el cuerpo válido más profundo tiene 5 niveles)."""
+    if depth > 8:
+        return None
+    items: list[tuple[str, Any]]
+    if isinstance(value, dict):
+        for name in WALKFORWARD_FIXED_FIELDS:
+            if name in value:
+                return name
+        items = [(str(k), v) for k, v in value.items() if k not in WALKFORWARD_FREE_KEYS]
+    elif isinstance(value, list):
+        items = [(f"[{i}]", v) for i, v in enumerate(value)]
+    else:
+        return None
+    for key, child in items:
+        found = _fixed_window_field(child, depth + 1)
+        if found is not None:
+            return f"{key}{found}" if found.startswith("[") else f"{key}.{found}"
+    return None
+
+
 class WalkForwardRequest(BaseModel):
     """Avance por ventanas de un par: la configuración base (sección B). Las ventanas son fijas:
     504 observaciones de estimación y 126 de evaluación, con paso 126 (decisión H13)."""
@@ -1476,23 +1583,15 @@ class WalkForwardRequest(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def _fixed_windows(cls, data: Any) -> Any:
-        """E y V no se envían (B.1, H13): 422 con un mensaje que explica por qué."""
-        if not isinstance(data, dict):
-            return data
-        config = data.get("config")
-        places: list[Any] = [data, config]
-        if isinstance(config, dict):
-            places += [config.get("analysis"), config.get("strategy")]
-        for place in places:
-            if not isinstance(place, dict):
-                continue
-            for name in WALKFORWARD_FIXED_FIELDS:
-                if name in place:
-                    raise RequestValueError(
-                        WALKFORWARD_FIXED_MESSAGE.format(
-                            field=name, e=WF_ESTIMATION_OBS, v=WF_EVALUATION_OBS
-                        )
-                    )
+        """E y V no se envían (B.1, H13): 422 con un mensaje que explica por qué, en cualquier
+        nivel del cuerpo (H52). Los demás campos desconocidos dan «campo no permitido»."""
+        name = _fixed_window_field(data)
+        if name is not None:
+            raise RequestValueError(
+                WALKFORWARD_FIXED_MESSAGE.format(
+                    field=name, e=WF_ESTIMATION_OBS, v=WF_EVALUATION_OBS
+                )
+            )
         return data
 
     def core_config(self) -> RunConfig:
@@ -1904,8 +2003,8 @@ THRESHOLD_GRID_NOTE = (
     "rejilla (entrada → salida → stop, cada lista en el orden enviado). La celda señalada es el "
     "«mayor Sharpe de validación en la rejilla» entre las que tienen al menos 10 operaciones "
     "cerradas, no un umbral «correcto»: elegirla sobreajusta a la validación. La rejilla no "
-    "aplica nada; usar unos umbrales es una decisión tuya, que se registra como procedencia "
-    "(threshold_tuning)."
+    "aplica nada; usar unos umbrales es una decisión tuya, que queda registrada como "
+    "procedencia de los umbrales."
 )
 
 

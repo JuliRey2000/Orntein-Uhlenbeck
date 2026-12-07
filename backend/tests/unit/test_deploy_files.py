@@ -220,6 +220,17 @@ def test_nginx_template_proxy_cache_and_limits():
     assert "location = /healthz" in text
     # Errores del propio nginx con el formato de la API y en español.
     assert '"code":"API_NO_DISPONIBLE"' in text and '"code":"ARCHIVO_DEMASIADO_GRANDE"' in text
+    # Revisión de la fase 4 (H54): el 504 (la API no respondió a tiempo) no es «API no
+    # disponible»: tiene su propio código y dice cuánto esperó nginx.
+    api = text.split("location /api/ {", 1)[1].split("}", 1)[0]
+    timeout = re.search(r"proxy_read_timeout (\d+)s;", api)
+    assert timeout is not None
+    assert "error_page 502 503 = @api_no_disponible;" in api
+    assert "error_page 504 = @api_tiempo_agotado;" in api
+    late = text.split("location @api_tiempo_agotado {", 1)[1].split("}\n", 1)[0]
+    assert "return 504 " in late and '"code":"API_TIEMPO_AGOTADO"' in late
+    assert f"no respondió en {timeout.group(1)} s" in late
+    assert f'"limite_s":{timeout.group(1)}' in late
     # Sin recursos externos: nada de CDN ni fuentes remotas.
     assert "https://" not in text
     envsh = NGINX_ENVSH.read_text(encoding="utf-8")

@@ -22,6 +22,7 @@ from mrlab.analysis.thresholds import (
     GRID_SELECTION_NOTE,
     INCONSISTENT_CODE,
     INCONSISTENT_REASON,
+    MAX_GRID_RECALIBRATIONS,
     NO_HIGHEST_NOTE,
     SELECTION_BIAS_NOTE,
     ThresholdGrid,
@@ -39,6 +40,7 @@ from mrlab.data.registry import ProviderRegistry
 from mrlab.data.service import DataService
 from mrlab.domain.errors import ConfigError
 from mrlab.domain.models import PriceSeries, Segment
+from mrlab.model.recalibration import recalibration_count
 from mrlab.reporting.run_config import (
     RunConfig,
     SelectionRecord,
@@ -308,6 +310,87 @@ def test_con_recalibracion_cada_celda_es_la_validacion_recalibrada(recalibrated,
     assert (current.n_trades, current.sharpe, current.net_pnl) == (m.n_trades, m.sharpe, m.net_pnl)
     # El β por tramos cambia la validación respecto al β fijo.
     assert recalibrated.config.config_hash != config_hash(stub_config())
+
+
+# --------------------------------------------------------------------------- coste (H54)
+
+
+def _count_paths(monkeypatch) -> list[int]:
+    """Espía de ``recalibration_path``: anota el número de tramos de cada cálculo."""
+    calls: list[int] = []
+    real = runner_module.recalibration_path
+
+    def spy(*args, **kwargs):
+        path = real(*args, **kwargs)
+        calls.append(len(path.segments))
+        return path
+
+    monkeypatch.setattr(runner_module, "recalibration_path", spy)
+    return calls
+
+
+def test_los_tramos_de_la_recalibracion_se_calculan_una_sola_vez(pair, monkeypatch):
+    """Revisión de la fase 4: la rejilla volvía a estimar todos los tramos de la validación
+    después de ``run_pair`` (el doble del ajuste más caro). Ahora se reutilizan, y su número es
+    el que anticipa la cota de H54."""
+    calls = _count_paths(monkeypatch)
+    run = _grid(*pair, strategy=RECALIBRATED)
+    assert run.k_evaluated == 20
+    assert len(calls) == 1
+    assert run.analysis.split is not None
+    n_validation = run.analysis.split.n_validation
+    assert calls[0] == recalibration_count(n_validation, RECALIBRATED.beta_recalibration.every)
+
+
+def _every(every: int) -> StrategyParams:
+    return StrategyParams(beta_recalibration=BetaRecalibration(window=252, every=every))
+
+
+def test_demasiadas_recalibraciones_se_rechazan_antes_de_estimarlas(pair, monkeypatch):
+    """H54: con más de ``MAX_GRID_RECALIBRATIONS`` tramos en la validación, 400 en español con
+    el número de tramos y el «every» mínimo, sin estimar ninguno."""
+    monkeypatch.setattr(thresholds_module, "MAX_GRID_RECALIBRATIONS", 100)
+    calls = _count_paths(monkeypatch)
+    with pytest.raises(ConfigError) as info:
+        _grid(*pair, strategy=_every(1))
+    err = info.value
+    assert err.code == "CONFIGURACION_ESTRATEGIA_INVALIDA"
+    n_validation = err.details["n_validacion"]
+    assert n_validation == 300
+    assert err.details == {
+        "campo": "strategy.beta_recalibration.every",
+        "recalibraciones": 300,
+        "maximo": 100,
+        "n_validacion": 300,
+        "every_minimo": 3,
+    }
+    assert "volvería a estimar β 300 veces en la validación" in err.message
+    assert "como mucho 100 recalibraciones" in err.message
+    assert "Recalibra cada 3 observaciones o más" in err.message
+    assert "antes de simular las 20 celdas" in err.message
+    assert calls == []
+    # Con el «every» mínimo que propone el mensaje, cabe justo.
+    run = _grid(*pair, strategy=_every(3))
+    assert run.k_evaluated == 20 and calls == [100]
+
+
+def test_con_la_division_fijada_la_cota_se_comprueba_sin_leer_datos(base):
+    """Con ``frozen_split`` (la configuración fijada que reenvía la interfaz) el número de tramos
+    se conoce antes de cargar las series: la cota real (1.000) se aplica sin leer datos."""
+    assert MAX_GRID_RECALIBRATIONS == 1_000
+    frozen = base.config.frozen_split.model_copy(update={"n_validation": 1_512})
+    config = stub_config(strategy=_every(1), frozen_split=frozen)
+    with pytest.raises(ConfigError) as info:
+        run_threshold_grid(config, None, StubData([]), None)
+    assert info.value.code == "CONFIGURACION_ESTRATEGIA_INVALIDA"
+    assert info.value.details["recalibraciones"] == 1_512
+    assert info.value.details["every_minimo"] == 2
+    assert "1.512 veces" in info.value.message and "1.000 recalibraciones" in info.value.message
+    # Sin recalibración (o con «every» = 2) no hay cota que comprobar antes de los datos.
+    config = stub_config(strategy=_every(2), frozen_split=frozen)
+    with pytest.raises(Exception) as other:
+        run_threshold_grid(config, None, StubData([]), None)
+    assert getattr(other.value, "code", None) != "CONFIGURACION_ESTRATEGIA_INVALIDA"
 
 
 def test_combinaciones_incoherentes_se_omiten_y_k_cuenta_solo_las_evaluadas(pair):

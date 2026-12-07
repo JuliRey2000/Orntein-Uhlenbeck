@@ -417,6 +417,31 @@ def test_ida_y_vuelta_zip_replay_zip_identico(client, jobs):
     assert second.headers["content-disposition"] == first.headers["content-disposition"]
 
 
+def test_replay_con_una_instantanea_que_falta_se_detiene(client, jobs, lab_settings):
+    """H53 (revisión de la fase 4): si una instantánea fijada en ranking_config.json no está en
+    la caché, la reproducción NO clasifica un universo menor (otra familia, otro m, otro hash)
+    como si fuera el original: el trabajo termina con error SNAPSHOT_NO_ENCONTRADO, que nombra
+    la serie que falta y dice por qué se detiene."""
+    job = completed_ranking(client, jobs)
+    config = json.loads(zip_files(client.post(export_url(job["id"]), json={}).content)[CONFIG_FILE])
+    missing = config["series"][-1]["ref"]
+    removed = list(Path(lab_settings.cache_dir).glob(f"*/*/{missing['snapshot_id']}.parquet"))
+    assert len(removed) == 1
+    removed[0].unlink()
+    r = client.post(REPLAY, json=config)
+    assert r.status_code == 202, r.text
+    failed = finished(client, jobs, r.json()["job_id"])
+    assert failed["status"] == "error", failed
+    assert failed.get("result") is None
+    err = failed["error"]
+    assert err["code"] == "SNAPSHOT_NO_ENCONTRADO", err
+    assert "La reproducción del ranking se detuvo: 1 de las 4 series" in err["message"]
+    assert f"«{missing['symbol']}»" in err["message"]
+    assert "no reproduciría el ranking original" in err["message"]
+    assert [s["symbol"] for s in err["details"]["series_no_cargadas"]] == [missing["symbol"]]
+    assert (err["details"]["pedidas"], err["details"]["cargadas"]) == (4, 3)
+
+
 # --------------------------------------------------------------------------- exportación
 
 

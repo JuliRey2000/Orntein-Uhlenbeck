@@ -145,7 +145,7 @@
       }
     ],
     "test_history": [],
-    "code_version": "afcf8b5e54f9e4302f073b4a69eb76669a163ec7",
+    "code_version": "fixture-rejilla",
     "config_hash": "2456618c720d6fff76ba0c279d279a01d35d05bc291962f29ca86a005091ae03",
     "threshold_tuning": null,
     "selection_record": {
@@ -573,7 +573,7 @@
     "Además, esta validación ya se usó para elegir el par en un ranking de 91 pares: la rejilla vuelve a usarla, y el sesgo se acumula.",
     "La rejilla nunca cambia la estrategia: aplicar unos umbrales es una decisión tuya y queda registrada como procedencia (la validación de este par pasa a ser optimista)."
   ],
-  "note": "Cada celda simula la VALIDACIÓN con esos umbrales y los parámetros estimados en formación (el z no cambia entre celdas); la prueba nunca se simula. Las celdas siguen el orden de la rejilla (entrada → salida → stop, cada lista en el orden enviado). La celda señalada es el «mayor Sharpe de validación en la rejilla» entre las que tienen al menos 10 operaciones cerradas, no un umbral «correcto»: elegirla sobreajusta a la validación. La rejilla no aplica nada; usar unos umbrales es una decisión tuya, que se registra como procedencia (threshold_tuning).",
+  "note": "Cada celda simula la VALIDACIÓN con esos umbrales y los parámetros estimados en formación (el z no cambia entre celdas); la prueba nunca se simula. Las celdas siguen el orden de la rejilla (entrada → salida → stop, cada lista en el orden enviado). La celda señalada es el «mayor Sharpe de validación en la rejilla» entre las que tienen al menos 10 operaciones cerradas, no un umbral «correcto»: elegirla sobreajusta a la validación. La rejilla no aplica nada; usar unos umbrales es una decisión tuya, que queda registrada como procedencia de los umbrales.",
   "metric_help": {
     "n_trades": "Operaciones cerradas en el segmento (no incluye la que quede abierta al final).",
     "sharpe": "Rendimiento medio diario neto dividido por su volatilidad, anualizado (tasa libre de riesgo 0).",

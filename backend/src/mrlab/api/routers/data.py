@@ -205,6 +205,9 @@ _upload_router = APIRouter(route_class=UploadLimitRoute)
 class SeriesQueryIn(BaseModel):
     """Referencia a una serie: por instantánea de la caché o por proveedor + rango."""
 
+    # Un campo mal escrito (p. ej. «snapshotid») no se ignora: 422 (decisión H52).
+    model_config = ConfigDict(extra="forbid")
+
     provider: str = Field(
         min_length=1, max_length=40, description="Proveedor (p. ej. «yahoo», «csv», «synthetic»)."
     )

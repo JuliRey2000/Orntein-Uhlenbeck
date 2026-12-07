@@ -53,6 +53,12 @@ Precisiones de la implementación (decisiones de la fase 2 sobre estudios; ver D
 - ``update_config`` rechaza cambiar ``analysis.split`` (``DIVISION_CONGELADA``): la división
   está congelada en ``frozen_split`` y cambiarla no tendría efecto. Un cambio sin diferencias no
   se registra.
+- ``apply_config_update(id, sections, threshold_tuning, data)`` (revisión de la fase 4, H55):
+  ``sections(config)`` calcula las secciones nuevas DENTRO del lock del estudio a partir de la
+  configuración guardada (dos cambios parciales simultáneos no se pisan) y devuelve el cambio
+  registrado por esa llamada. Con ``data``, un cambio del análisis que conserva
+  ``analysis.fdr_family`` repite el análisis de formación (``analyze_config``) antes de
+  escribir: ``FAMILIA_FDR_NO_COINCIDE`` deja el estudio intacto, como al crearlo.
 - Procedencia de los umbrales (fase 4, decisiones H28 y H33; sección D.3 del diseño):
   ``update_config(..., threshold_tuning=registro)`` SUSTITUYE ``config.threshold_tuning`` (con
   ``None`` se borra; si no se pasa, se conserva). El registro no forma parte del hash, así que
@@ -102,7 +108,7 @@ import re
 import tempfile
 import threading
 import uuid
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from datetime import UTC, date, datetime
 from enum import Enum
 from pathlib import Path
@@ -111,7 +117,7 @@ from typing import Any, Literal, NamedTuple
 from pydantic import BaseModel, Field, ValidationError
 
 from mrlab.analysis.pair_pipeline import STRATEGY_BLOCKING_CODES, AnalysisConfig, PairStatus
-from mrlab.analysis.runner import RunResult, run_pair
+from mrlab.analysis.runner import RunResult, analyze_config, run_pair
 from mrlab.data.service import DataService
 from mrlab.domain.errors import AnalysisBlocked, ConfigError, DataError, LabError
 from mrlab.domain.models import Segment
@@ -852,12 +858,46 @@ class StudyStore:
         costs: CostParams | None = None,
         analysis: AnalysisConfig | None = None,
         threshold_tuning: ThresholdTuningRecord | None | _Keep = KEEP,
+        data: DataService | None = None,
     ) -> Study:
         """Cambia parámetros (y, con ``threshold_tuning``, sustituye la procedencia de los
-        umbrales; ``None`` la borra y ``KEEP``, por defecto, la conserva)."""
+        umbrales; ``None`` la borra y ``KEEP``, por defecto, la conserva). Con ``data``, un
+        cambio del análisis que deja una familia del ranking se comprueba antes de guardar
+        (ver ``apply_config_update``)."""
+        sections = {"strategy": strategy, "costs": costs, "analysis": analysis}
+        study, _ = self.apply_config_update(
+            study_id, lambda _config: sections, threshold_tuning=threshold_tuning, data=data
+        )
+        return study
+
+    def apply_config_update(
+        self,
+        study_id: str,
+        sections: Callable[[RunConfig], Mapping[str, BaseModel | None]],
+        *,
+        threshold_tuning: ThresholdTuningRecord | None | _Keep = KEEP,
+        data: DataService | None = None,
+    ) -> tuple[Study, StudyChange | None]:
+        """``update_config`` con las secciones calculadas DENTRO del lock del estudio
+        (revisión de la fase 4, decisión H55): ``sections(config)`` recibe la configuración
+        guardada en ese momento y devuelve las secciones nuevas (``strategy``, ``costs``,
+        ``analysis``; None = sin cambios). Así dos cambios parciales simultáneos de la misma
+        sección no se pisan (antes la API leía y mezclaba fuera del lock y la segunda escritura
+        borraba la primera). Devuelve el estudio y el cambio registrado por ESTA llamada (None
+        si no hubo diferencias), con el que la API decide su aviso.
+
+        Familia del ranking (H55): si el análisis cambia y la configuración nueva conserva
+        ``analysis.fdr_family``, con ``data`` se repite el análisis de formación con la
+        configuración nueva antes de escribir, con la misma comprobación que al crear el
+        estudio: una familia que ya no es la de este par con estos datos (o una inventada) da
+        ``FAMILIA_FDR_NO_COINCIDE`` y el estudio no cambia."""
         with self._study_lock(study_id):
             study = self.get(study_id)
             old = study.config
+            computed = sections(old)
+            strategy = computed.get("strategy")
+            costs = computed.get("costs")
+            analysis = computed.get("analysis")
             if analysis is not None and (
                 analysis.split.model_dump() != old.analysis.split.model_dump()
             ):
@@ -887,7 +927,15 @@ class StudyStore:
             hash_before, hash_after = _stored_hash(old), _stored_hash(new)
             provenance = threshold_tuning is not KEEP and threshold_tuning != old.threshold_tuning
             if not fields and hash_before == hash_after and not provenance:
-                return study
+                return study, None
+            if (
+                data is not None
+                and new.analysis.fdr_family is not None
+                and new.analysis.model_dump() != old.analysis.model_dump()
+            ):
+                # Misma comprobación que al crear el estudio (analyze_pair → _check_family):
+                # FAMILIA_FDR_NO_COINCIDE antes de escribir nada.
+                analyze_config(new, data)
             now = _now()
             # Una prueba del mismo par vista en otro estudio antes de este cambio también cuenta.
             self._sync_foreign_runs(study, now)
@@ -918,7 +966,7 @@ class StudyStore:
                     "muestra."
                 )
             self._write(study)
-            return study
+            return study, study.changes[-1]
 
     def run_test(self, study_id: str, data: DataService) -> tuple[Study, RunResult]:
         with self._study_lock(study_id):
