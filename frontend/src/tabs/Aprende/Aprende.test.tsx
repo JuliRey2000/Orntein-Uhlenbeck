@@ -265,6 +265,31 @@ describe('Aprende', () => {
     expect(beta).toHaveTextContent('unas 2,18 σ_eq');
   });
 
+  it('cierre de la fase 4: la lectura de m = 2N dice N, no K (H79)', () => {
+    render(<Aprende />);
+    const ranking = screen.getByTestId('aprende-ranking');
+    expect(
+      within(ranking).getByRole('img', {
+        name: 'm es dos veces N, el número de pares con Engle–Granger calculado en las dos direcciones',
+      }),
+    ).toBeInTheDocument();
+    // Ninguna lectura de una fórmula de los temas de la fase 4 llama K a los pares o las ventanas
+    // (K es el número de combinaciones de la rejilla).
+    for (const id of ['aprende-ranking', 'aprende-avance', 'aprende-beta']) {
+      for (const img of within(screen.getByTestId(id)).queryAllByRole('img')) {
+        expect(img.getAttribute('aria-label') ?? '', id).not.toMatch(/\bK\b/);
+      }
+    }
+  });
+
+  it('H83: la recalibración explica que con una ventana más larga el ADF gana potencia', () => {
+    render(<Aprende />);
+    const item = screen.getByTestId('aprende-beta-ventana-larga');
+    expect(item).toHaveTextContent('con λ = 0,05 y 504 observaciones, el 82 % de los tramos');
+    expect(item).toHaveTextContent('con una ventana de más de 252 observaciones');
+    expect(item).toHaveTextContent('ya no dice «con tan pocas»; la regla del tramo no cambia');
+  });
+
   it('recalibración de β: el ejemplo SINT-RUP usa solo la validación y el rebalanceo es al cierre siguiente', () => {
     render(<Aprende />);
     const beta = screen.getByTestId('aprende-beta');

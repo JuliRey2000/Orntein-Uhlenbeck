@@ -91,6 +91,21 @@ describe('β fijo frente a recalibrado', () => {
     expect(resumen).not.toHaveTextContent('baja potencia');
   });
 
+  it('H83: con una ventana de más de 252 observaciones no habla de «baja potencia»', async () => {
+    const usuario = userEvent.setup();
+    prepararPar();
+    labStore.getState().setEstrategia({ beta_recalibration: { window: 504, every: 21 } });
+    simularBacktests();
+    render(<ComparacionBeta />);
+    expect(screen.getByTestId('beta-textos-obligatorios')).not.toHaveTextContent('tan pocas');
+    await usuario.click(screen.getByTestId('comparar-beta'));
+    const resumen = await screen.findByTestId('resumen-tramos');
+    expect(resumen).toHaveTextContent(
+      'tramos en los que el ADF rechaza (informativo, con 504 observaciones): 15 de 15.',
+    );
+    expect(resumen).not.toHaveTextContent('baja potencia');
+  });
+
   it('hace dos POST /backtest (β fijo y recalibrado), sin la prueba', async () => {
     const usuario = userEvent.setup();
     prepararPar();

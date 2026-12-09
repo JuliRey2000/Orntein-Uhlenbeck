@@ -6934,12 +6934,12 @@
           "m": {
             "type": "integer",
             "title": "M",
-            "description": "Número de pruebas de la familia (2 × pares)"
+            "description": "Número de pruebas de la familia: m = 2N (dos por par)"
           },
           "n_pairs": {
             "type": "integer",
             "title": "N Pairs",
-            "description": "Pares en la familia (K)"
+            "description": "Pares en la familia (N; m = 2N)"
           },
           "n_rejected": {
             "type": "integer",
@@ -10861,7 +10861,7 @@
           "pair"
         ],
         "title": "RunConfig",
-        "description": "Configuración completa y reproducible de una ejecución (``run_config.json``)."
+        "description": "Configuración completa y reproducible de una ejecución (``run_config.json``). El\n``avance_config.json`` exportado por el avance por ventanas también vale tal cual: su clave\ninformativa ``avance_por_ventanas`` se admite solo con 504, 126 y 126, y no se lee."
       },
       "RunConfigIn": {
         "properties": {
@@ -11047,7 +11047,7 @@
           "pair"
         ],
         "title": "RunConfigIn",
-        "description": "Configuración completa y reproducible de una ejecución (``run_config.json``).",
+        "description": "Configuración completa y reproducible de una ejecución (``run_config.json``). El\n``avance_config.json`` exportado por el avance por ventanas también vale tal cual: su clave\ninformativa ``avance_por_ventanas`` se admite solo con 504, 126 y 126, y no se lee.",
         "examples": [
           {
             "pair": {

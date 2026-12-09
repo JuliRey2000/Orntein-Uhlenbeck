@@ -151,6 +151,7 @@ from mrlab.data.service import DataService, FailFastDataService, trim_series
 from mrlab.data.validation import clean_series, format_count
 from mrlab.domain.errors import ConfigError, DataError, LabError
 from mrlab.domain.models import DataOrigin, PriceSeries, Segment, SeriesMeta, SpreadType
+from mrlab.domain.numbers import format_pct
 from mrlab.model.ou import rolling_zscore
 from mrlab.reporting.run_config import (
     HASH_OMIT_IF_NONE,
@@ -390,8 +391,13 @@ def _p(p: float) -> str:
 
 
 def _pct(fraction: float) -> str:
-    """Porcentaje con a lo sumo un decimal y coma decimal: 0,6 → «60 %», 0,2727… → «27,3 %»."""
-    text = f"{100 * fraction:.1f}".rstrip("0").rstrip(".")
+    """Porcentaje de una proporción CALCULADA, con coma decimal: un decimal como mucho
+    (0,6 → «60 %», 0,2727… → «27,3 %», H75) y, por debajo del 1 %, dos cifras significativas
+    para que un valor distinto de 0 no salga «0 %» (0,0004 → «0,04 %», H81). Los valores que
+    elige el alumno (α, fracciones de la división) se escriben exactos con ``format_pct``."""
+    value = 100 * fraction
+    digits = 1 - math.floor(math.log10(abs(value))) if 0 < abs(value) < 1 else 1
+    text = f"{value:.{digits}f}".rstrip("0").rstrip(".")
     return ("0" if text in ("", "-0") else text).replace(".", ",") + " %"
 
 
@@ -553,7 +559,7 @@ def validate_ranking_request(
         )
     if analysis.split.validation <= 0:
         raise ConfigError(
-            "El ranking puntúa la validación (R1): elige una división con validación mayor que 0.",
+            "El ranking puntúa la validación: elige una división con validación mayor que 0.",
             code="CONFIGURACION_ANALISIS_INVALIDA",
             details={"campo": "analysis.split.validation", "valor": analysis.split.validation},
         )
@@ -894,8 +900,8 @@ class FamilyBlock(BaseModel):
         )
     )
     alpha_level: float = Field(description="Umbral del p ajustado que decide la evidencia")
-    m: int = Field(description="Número de pruebas de la familia (2 × pares)")
-    n_pairs: int = Field(description="Pares en la familia (K)")
+    m: int = Field(description="Número de pruebas de la familia: m = 2N (dos por par)")
+    n_pairs: int = Field(description="Pares en la familia (N; m = 2N)")
     n_rejected: int = Field(description="Pruebas con p ajustado ≤ alpha_level")
     n_pairs_rejected: int = Field(
         description="Pares con p ajustado ≤ alpha_level en la dirección elegida"
@@ -1403,9 +1409,9 @@ def universe_cut_dates(
     split = compute_split(index, split_cfg)
     if split.n_validation == 0 or split.validation_end is None:
         raise ConfigError(
-            "El ranking puntúa la validación (R1): con "
+            "El ranking puntúa la validación: con "
             f"{_int(n)} fechas comunes y una fracción de validación de "
-            f"{_pct(split_cfg.validation)}, la validación común queda vacía. Aumenta la "
+            f"{format_pct(split_cfg.validation)}, la validación común queda vacía. Aumenta la "
             "fracción de validación.",
             code="CONFIGURACION_ANALISIS_INVALIDA",
             details={"campo": "analysis.split.validation", "n_comunes": n},
@@ -1426,12 +1432,14 @@ def _short_history_error(
     min_train_obs: int,
     owners: Sequence[str] | None,
 ) -> DataError:
-    """``UNIVERSO_SIN_HISTORIAL_COMUN`` con la causa real (revisión de la fase 4, H66).
+    """``UNIVERSO_SIN_HISTORIAL_COMUN`` con la causa real (revisión de la fase 4, H66 y H82).
 
     Solo nombra una serie para quitarla (``serie_que_acorta``) si su historia acorta de verdad la
     intersección: la que, quitada sola, más fechas comunes añade. Si todas las series cubren las
     mismas fechas, quitar una no sirve y el mensaje lo dice; si una fracción de formación mayor
-    basta con las fechas comunes, la propone (``formacion_minima``)."""
+    basta con las fechas comunes, la propone (``formacion_minima``). Con solo dos series no se
+    puede quitar ninguna (el universo necesita al menos 2): el mensaje nombra la que más la
+    acorta y cuántas fechas tiene la otra, para sustituirla (H82)."""
     n = len(index)
     n_train = math.floor(n * split_cfg.train)
     needed = min_universe_dates(min_train_obs, split_cfg.train)
@@ -1441,12 +1449,12 @@ def _short_history_error(
         default=None,
     )
     shortest = min(dated, key=lambda item: len(item[1]))
-    # La serie del universo (con su ejecutable) cuya retirada más alarga la intersección; solo
-    # si quedan al menos 2 series (el mínimo del universo). Empate: la primera en el orden.
+    # La serie del universo (con su ejecutable) cuya retirada más alarga la intersección.
+    # Empate: la primera en el orden.
     owner_of = list(owners) if owners is not None else [name for name, _ in dated]
     candidates = list(dict.fromkeys(owner_of))
     best: tuple[str, int] | None = None
-    if len(candidates) > 2:
+    if len(candidates) >= 2:
         for candidate in candidates:
             kept = [
                 idx for (_, idx), owner in zip(dated, owner_of, strict=True) if owner != candidate
@@ -1456,12 +1464,23 @@ def _short_history_error(
                 rest = rest.intersection(pd.DatetimeIndex(other))
             if len(rest) > n and (best is None or len(rest) > best[1]):
                 best = (candidate, len(rest))
+    # Solo se ofrece quitarla si quedan al menos 2 series (el mínimo del universo).
+    removable = best if best is not None and len(candidates) > 2 else None
     same_dates = all(len(idx) == n for _, idx in dated)
     fraction = min_train_fraction(min_train_obs, n)
+
+    def with_exec(owner: str) -> str:
+        extra = [
+            name
+            for (name, _), series_owner in zip(dated, owner_of, strict=True)
+            if series_owner == owner and name != owner
+        ]
+        return "".join(f" (con «{name}»)" for name in extra)
+
     sentences = [
         f"El universo no tiene historial común suficiente: la intersección de las fechas de "
         f"todas las series y de sus instrumentos ejecutables tiene {_int(n)} fechas, con "
-        f"{_int(n_train)} en formación ({_pct(split_cfg.train)}); se necesitan al menos "
+        f"{_int(n_train)} en formación ({format_pct(split_cfg.train)}); se necesitan al menos "
         f"{_int(needed)} fechas comunes para llegar a {_int(min_train_obs)} en formación."
     ]
     if same_dates:
@@ -1469,17 +1488,11 @@ def _short_history_error(
             f"Todas las series tienen las mismas {_int(n)} fechas: quitar una serie no alarga la "
             "historia común."
         )
-    elif best is not None:
-        enough = math.floor(best[1] * split_cfg.train) >= min_train_obs
-        extra = [
-            name
-            for (name, _), owner in zip(dated, owner_of, strict=True)
-            if owner == best[0] and name != best[0]
-        ]
-        with_exec = "".join(f" (con «{name}»)" for name in extra)
+    elif removable is not None:
+        enough = math.floor(removable[1] * split_cfg.train) >= min_train_obs
         sentences.append(
-            f"La serie que más la acorta es «{best[0]}»{with_exec}: sin ella habría "
-            f"{_int(best[1])} fechas comunes"
+            f"La serie que más la acorta es «{removable[0]}»{with_exec(removable[0])}: sin ella "
+            f"habría {_int(removable[1])} fechas comunes"
             + (
                 ", suficientes. Quita esa serie del universo o elige series con más historia en "
                 "común."
@@ -1487,6 +1500,29 @@ def _short_history_error(
                 else ", aún no suficientes. Elige series con más historia en común."
             )
         )
+    elif len(candidates) == 2:
+        # Quitar una dejaría una sola serie: se dice cuál la acorta y cuántas fechas tiene la
+        # otra, sin afirmar que quitarla no alargue la historia (antes: «varias la acortan»).
+        sentence = (
+            "El universo tiene solo dos series y necesita al menos dos, así que no se puede "
+            "quitar ninguna."
+        )
+        if best is not None:
+            other = next(c for c in candidates if c != best[0])
+            enough = math.floor(best[1] * split_cfg.train) >= min_train_obs
+            sentence += (
+                f" La que más la acorta es «{best[0]}»{with_exec(best[0])}: «{other}»"
+                f"{with_exec(other)} tiene {_int(best[1])} fechas"
+                + (
+                    f", suficientes. Sustituye «{best[0]}» por una serie con más historia en "
+                    f"común con «{other}»."
+                    if enough
+                    else ", tampoco suficientes. Elige series con más historia en común."
+                )
+            )
+        else:
+            sentence += " Elige series con más historia en común."
+        sentences.append(sentence)
     elif latest is not None:
         sentences.append(
             f"Quitar una sola serie no alarga la historia común: varias la acortan a la vez (la "
@@ -1495,8 +1531,8 @@ def _short_history_error(
         )
     if fraction is not None and fraction > split_cfg.train:
         sentences.append(
-            f"Con estas {_int(n)} fechas basta una formación de al menos {_pct(fraction)} "
-            f"(ahora {_pct(split_cfg.train)}): súbela en la división."
+            f"Con estas {_int(n)} fechas basta una formación de al menos "
+            f"{format_pct(fraction)} (ahora {format_pct(split_cfg.train)}): súbela en la división."
         )
     elif same_dates:
         sentences.append("Elige series con más historia.")
@@ -1513,8 +1549,8 @@ def _short_history_error(
             "serie_mas_corta": shortest[0],
             "n_mas_corta": len(shortest[1]),
             "todas_las_mismas_fechas": same_dates,
-            "serie_que_acorta": best[0] if best else None,
-            "n_comunes_sin_ella": best[1] if best else None,
+            "serie_que_acorta": removable[0] if removable else None,
+            "n_comunes_sin_ella": removable[1] if removable else None,
             "formacion_minima": fraction,
         },
     )
@@ -1981,7 +2017,7 @@ def _family_summary(
     else:
         out = f" Fuera de la familia: ninguno de los {_int(n_pairs)} pares."
     tail = (
-        f" Rechazos con p ajustado ≤ {_pct(cfg.alpha_level)}: "
+        f" Rechazos con p ajustado ≤ {format_pct(cfg.alpha_level)}: "
         f"{_plural(n_rejected, 'prueba', 'pruebas')} "
         f"({_plural(n_pairs_rejected, 'par', 'pares')})."
     )

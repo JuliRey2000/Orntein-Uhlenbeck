@@ -60,6 +60,7 @@ from pydantic import BaseModel
 from mrlab.data.calendar import CLOSE_TIME_MISMATCH_WARNING, calendar_type, periods_per_year
 from mrlab.domain.errors import ConfigError, DataError
 from mrlab.domain.models import AssetClass, CalendarType, PriceSeries, SpreadType, coverage_of
+from mrlab.domain.numbers import format_pct
 
 #: Subida diaria máxima antes de marcar un salto; el umbral real es simétrico en
 #: logaritmos, |ln(P_t/P_{t−1})| > ln(1 + SUSPICIOUS_JUMP): +50 % o −33,3 %.
@@ -150,11 +151,6 @@ def format_count(n: int, singular: str, plural: str) -> str:
 def format_decimal(x: float, digits: int = 1) -> str:
     """Decimal con coma: 3.36 → «3,4»."""
     return f"{x:.{digits}f}".replace(".", ",")
-
-
-def format_pct(fraction: float) -> str:
-    """Porcentaje con espacio, como se escribe en español: 0.6 → «60 %»."""
-    return f"{fraction * 100:.0f} %"
 
 
 def _to_dates(idx: pd.Index) -> list[date]:

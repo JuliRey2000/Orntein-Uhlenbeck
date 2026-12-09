@@ -14,8 +14,11 @@ CONTRATO ``walkforward_zip_bytes(run, excel_es=False)``:
 
 Precisiones de la implementación:
 - ``avance_config.json`` lleva la clave ``avance_por_ventanas`` fuera del ``RunConfig``: al
-  cargarlo como ``run_config.json`` esa clave se ignora y el hash se verifica igual, y
-  POST /walkforward lo admite tal cual como ``config`` (la clave con 504/126/126, H70).
+  cargarlo como ``run_config.json`` esa clave se ignora y el hash se verifica igual, y toda ruta
+  que recibe una configuración (POST /walkforward, /pairs/analyze, /backtest, /backtest/compare,
+  /backtest/thresholds, /studies…) lo admite tal cual (la clave con 504/126/126, H70 y H84).
+- Los enteros del LEEME (observaciones, ventanas) llevan punto de miles, como la interfaz
+  («1.200 observaciones», cierre de la fase 4).
 - λ, μ, σ_eq y la vida media de una ventana solo se escriben si su OU es válido (§17).
 - Los ZIP de un par (``export.py``) no cambian.
 """
@@ -37,6 +40,7 @@ from mrlab.analysis.walkforward import (
 from mrlab.backtest.costs import DIVIDENDS_NOTE
 from mrlab.backtest.engine import EXECUTION_CONVENTION
 from mrlab.data.cache import safe_symbol
+from mrlab.data.validation import format_int
 from mrlab.domain.models import PRICE_TYPE_LABELS, PriceType
 from mrlab.reporting.export import (
     DAILY_HEADERS,
@@ -44,7 +48,6 @@ from mrlab.reporting.export import (
     SYNTHETIC_PREFIX,
     TRADE_COLUMNS,
     ZIP_DATE_TIME,
-    _cell,
     _csv,
 )
 from mrlab.reporting.run_config import run_config_bytes
@@ -355,16 +358,16 @@ def _split_lines(run: WalkForwardRun) -> list[str]:
     s = run.split
     lines = [
         f"- Formación de la configuración: {s.train_start} a {s.train_end} "
-        f"({_cell(s.n_train, False)} observaciones).",
+        f"({format_int(s.n_train)} observaciones).",
     ]
     if s.n_validation:
         lines.append(
             f"- Validación de la configuración: {s.validation_start} a {s.validation_end} "
-            f"({_cell(s.n_validation, False)} observaciones)."
+            f"({format_int(s.n_validation)} observaciones)."
         )
     if s.n_test:
         lines.append(
-            f"- Prueba: {s.test_start} a {s.test_end} ({_cell(s.n_test, False)} observaciones). "
+            f"- Prueba: {s.test_start} a {s.test_end} ({format_int(s.n_test)} observaciones). "
             "Reservada: el avance no lee ningún precio de ese periodo."
         )
     return lines
@@ -397,22 +400,22 @@ def readme_txt(run: WalkForwardRun, excel_es: bool = False) -> str:
         *_series_lines(run),
         "",
         "RANGO DEL AVANCE",
-        f"- {rng.start} a {rng.end}: {_cell(rng.n_obs, False)} observaciones comunes del par.",
+        f"- {rng.start} a {rng.end}: {format_int(rng.n_obs)} observaciones comunes del par.",
         *_split_lines(run),
     ]
     if rng.n_unused_start:
         lines.append(
-            f"- Observaciones sin usar al inicio: {_cell(rng.n_unused_start, False)} "
+            f"- Observaciones sin usar al inicio: {format_int(rng.n_unused_start)} "
             f"({rng.unused_start} a {rng.unused_end}); las ventanas se anclan al final del rango."
         )
     lines += [
         "",
         "VENTANAS",
-        f"- Ventana de estimación: {run.estimation_obs} observaciones; tramo de evaluación: "
-        f"{run.evaluation_obs}; paso: {run.step} (tramos contiguos y sin solapes). Son fijos en "
-        "esta versión.",
-        f"- Ventanas: {len(run.windows)}; operaron: {agg.n_windows_traded}; sin operar: "
-        f"{agg.n_windows_not_traded}.",
+        f"- Ventana de estimación: {format_int(run.estimation_obs)} observaciones; tramo de "
+        f"evaluación: {format_int(run.evaluation_obs)}; paso: {format_int(run.step)} (tramos "
+        "contiguos y sin solapes). Son fijos en esta versión.",
+        f"- Ventanas: {format_int(len(run.windows))}; operaron: "
+        f"{format_int(agg.n_windows_traded)}; sin operar: {format_int(agg.n_windows_not_traded)}.",
         "- Cada ventana decide solo con sus observaciones de estimación: integración, "
         "Engle–Granger en las dos direcciones (la dirección se elige de nuevo por el menor p, "
         "salvo que la configuración la fije), α y β por MCO, el spread, el OU y la estabilidad. "

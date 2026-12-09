@@ -35,7 +35,8 @@ end_idx=None) -> RecalibrationPath``:
 la entrada del motor (``RecalibrationInput``) y ``zscore(index)`` el z por tramos de un segmento.
 
 Textos obligatorios de la sección C.5 (``RECALIBRATION_EXPLANATION`` y
-``RECALIBRATION_POWER_NOTE``) y del resumen de tramos (``segments_summary``).
+``recalibration_power_note``, que adapta la nota de potencia a la ventana, H83) y del resumen de
+tramos (``segments_summary``).
 """
 
 from __future__ import annotations
@@ -67,7 +68,12 @@ RECALIBRATION_EXPLANATION = (
     "pestaña 4 se refieren al spread con β fijo de formación. Recalibrar adapta β a lo que pase, "
     "también a una relación que se está rompiendo, y cada ajuste paga costes de rebalanceo."
 )
-#: Texto obligatorio de potencia (sección C.5, análogo a B.5).
+#: Ventana más larga para la que la nota de potencia dice «con tan pocas»: la de la medición
+#: publicada (MATEMATICAS §10.2, ``scripts/potencia_tramos.py``). Con menos, el ADF aún tiene
+#: menos potencia; con más, la gana (cierre de la fase 4, H83).
+SHORT_WINDOW_MAX = 252
+#: Texto obligatorio de potencia (sección C.5, análogo a B.5) con una ventana de 252
+#: observaciones o menos. ``recalibration_power_note`` elige entre este y el de ventana larga.
 RECALIBRATION_POWER_NOTE = (
     "Potencia. Cada β de la recalibración se estima con las {window} observaciones anteriores a "
     "su tramo de recalibración. Con tan pocas, la prueba ADF tiene poca potencia: con un OU "
@@ -78,10 +84,28 @@ RECALIBRATION_POWER_NOTE = (
     "teniendo 0 < b̂ < 1. La evidencia de cointegración del par es la de la formación; la "
     "recalibración no la renueva."
 )
-#: Resumen de los tramos (sección C.2): la validez y, aparte, el ADF informativo.
+#: La misma nota con una ventana de más de 252 observaciones: el ADF gana potencia (no «tan
+#: pocas»), pero la regla del tramo no cambia y su validez sigue sin probar que la relación siga
+#: viva (cierre de la fase 4, H83).
+RECALIBRATION_POWER_NOTE_LONG_WINDOW = (
+    "Potencia. Cada β de la recalibración se estima con las {window} observaciones anteriores a "
+    "su tramo de recalibración. Con más de 252, la prueba ADF gana potencia: con un OU verdadero "
+    "de vida media de 14 días, rechaza la raíz unitaria en un tercio de las ventanas de 252 y en "
+    "el 82 % de las de 504. Aun así, la regla no cambia con la ventana: un tramo de recalibración "
+    "solo exige 0 < b̂ < 1 y el ADF de su ventana se muestra sin decidir. La otra cara: un tramo "
+    "de recalibración válido no prueba que la relación siga viva. Con una relación rota, casi "
+    "todos los tramos de recalibración siguen teniendo 0 < b̂ < 1. La evidencia de cointegración "
+    "del par es la de la formación; la recalibración no la renueva."
+)
+#: Resumen de los tramos (sección C.2): la validez y, aparte, el ADF informativo («baja potencia»
+#: solo con 252 observaciones o menos, H83).
 SEGMENTS_SUMMARY = (
     "tramos válidos: {n_valid} de {n}; tramos en los que el ADF rechaza (informativo, baja "
     "potencia con {window} observaciones): {n_rejects} de {n}"
+)
+SEGMENTS_SUMMARY_LONG_WINDOW = (
+    "tramos válidos: {n_valid} de {n}; tramos en los que el ADF rechaza (informativo, con "
+    "{window} observaciones): {n_rejects} de {n}"
 )
 #: Resumen cuando ningún tramo llegó a estimar b̂ (todos con datos insuficientes): no hubo
 #: ningún ADF con {window} observaciones del que hablar.
@@ -119,16 +143,26 @@ def _int(n: int) -> str:
     return f"{n:,}".replace(",", ".")
 
 
+def recalibration_power_note(window: int | None) -> str:
+    """Nota obligatoria de potencia (C.5) para la ventana de la recalibración: «con tan pocas»
+    solo hasta ``SHORT_WINDOW_MAX`` observaciones; con más, ``RECALIBRATION_POWER_NOTE_LONG_WINDOW``
+    (H83). ``window`` None (desconocida) se escribe «—» con el texto de 252."""
+    if window is not None and window > SHORT_WINDOW_MAX:
+        return RECALIBRATION_POWER_NOTE_LONG_WINDOW.format(window=_int(window))
+    return RECALIBRATION_POWER_NOTE.format(window="—" if window is None else _int(window))
+
+
 def segments_summary(segments: Sequence[RecalibrationSegment], window: int | None) -> str:
     """«tramos válidos: K_v de K; tramos en los que el ADF rechaza (informativo, …): K_r de K».
 
     K_r cuenta los tramos con ``adf_rejects`` verdadero (un ADF no calculable no rechaza).
     ``window`` None (desconocida) se escribe «—». Si ningún tramo estimó b̂ (todos con datos
     insuficientes), ``SEGMENTS_SUMMARY_NO_DATA``: no se habla de la potencia de un ADF que no se
-    calculó."""
+    calculó. «Baja potencia» solo con 252 observaciones o menos (H83)."""
     if segments and all(s.b_hat is None for s in segments):
         return SEGMENTS_SUMMARY_NO_DATA.format(n_valid=0, n=len(segments))
-    return SEGMENTS_SUMMARY.format(
+    long_window = window is not None and window > SHORT_WINDOW_MAX
+    return (SEGMENTS_SUMMARY_LONG_WINDOW if long_window else SEGMENTS_SUMMARY).format(
         n_valid=sum(1 for s in segments if s.valid),
         n=len(segments),
         n_rejects=sum(1 for s in segments if s.adf_rejects),

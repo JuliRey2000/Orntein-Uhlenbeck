@@ -27,8 +27,9 @@ import {
   figuraPnl,
   figuraZ,
 } from './graficos';
-import { textoBetaSegmento } from './fase4';
+import { resumenTramos, textoBetaSegmento } from './fase4';
 import { Metricas } from './Metricas';
+import { etiquetaAdfTramos } from './textos';
 import { columnaNumerica, columnaTexto, drawdown, etiquetaEvento } from './utilidades';
 
 export interface UmbralesBacktest {
@@ -52,12 +53,15 @@ export function VistaSegmento({
   umbrales,
   sintetico,
   idBase,
+  ventanaRecalibracion = null,
 }: {
   seg: BacktestSegmentOut;
   moneda: string | null;
   umbrales: UmbralesBacktest;
   sintetico: boolean;
   idBase: string;
+  /** Ventana de la recalibración de β (observaciones), para el resumen de los tramos. */
+  ventanaRecalibracion?: number | null;
 }) {
   const m = seg.metrics ?? null;
   const capitalInicial = m?.initial_capital ?? 0;
@@ -203,7 +207,12 @@ export function VistaSegmento({
       )}
 
       {seg.rebalancing && (
-        <RebalanceosSegmento rebalanceo={seg.rebalancing} moneda={moneda} idBase={idBase} />
+        <RebalanceosSegmento
+          rebalanceo={seg.rebalancing}
+          moneda={moneda}
+          idBase={idBase}
+          ventana={ventanaRecalibracion}
+        />
       )}
 
       <Tarjeta titulo="Operaciones">
@@ -216,19 +225,24 @@ export function VistaSegmento({
   );
 }
 
-/** Rebalanceos de β del segmento (solo con β recalibrado) y su coste, separados (C.3). */
+/**
+ * Rebalanceos de β del segmento (solo con β recalibrado) y su coste, separados (C.3). El resumen
+ * de los tramos dice lo mismo que `segments_summary` del backend: si ningún tramo tuvo datos
+ * para estimar b̂, lo dice en vez de hablar de la potencia de un ADF que no se calculó, y «baja
+ * potencia» solo con una ventana de 252 observaciones o menos (H83).
+ */
 function RebalanceosSegmento({
   rebalanceo,
   moneda,
   idBase,
+  ventana,
 }: {
   rebalanceo: RebalanceSummary;
   moneda: string | null;
   idBase: string;
+  ventana: number | null;
 }) {
-  const validos = rebalanceo.segments.filter((t) => t.valid).length;
-  const adf = rebalanceo.segments.filter((t) => t.adf_rejects === true).length;
-  const total = rebalanceo.segments.length;
+  const tramos = resumenTramos(rebalanceo.segments);
   return (
     <Tarjeta titulo="Rebalanceos de β (β recalibrado)">
       <div className="space-y-2" data-testid={`${idBase}-rebalanceos`}>
@@ -257,11 +271,21 @@ function RebalanceosSegmento({
             }
           />
         </ListaDatos>
-        <p className="text-sm">
-          Tramos válidos (0 &lt; b̂ &lt; 1): {formatEntero(validos)} de {formatEntero(total)}; tramos
-          en los que el ADF rechaza (informativo, baja potencia): {formatEntero(adf)} de{' '}
-          {formatEntero(total)}. La serie completa no es un único OU: cada tramo tiene su μ_k,
-          σ_eq,k y λ_k.
+        <p className="text-sm" data-testid={`${idBase}-resumen-tramos`}>
+          Tramos válidos (0 &lt; b̂ &lt; 1): {formatEntero(tramos.validos)} de{' '}
+          {formatEntero(tramos.total)};{' '}
+          {tramos.total > 0 && tramos.conEstimacion === 0 ? (
+            <>
+              ningún tramo tuvo datos suficientes para estimar b̂ ni el ADF (el motivo de cada uno
+              está en los eventos del motor).
+            </>
+          ) : (
+            <>
+              tramos en los que el ADF rechaza ({etiquetaAdfTramos(ventana)}):{' '}
+              {formatEntero(tramos.adfRechaza)} de {formatEntero(tramos.total)}. La serie completa
+              no es un único OU: cada tramo tiene su μ_k, σ_eq,k y λ_k.
+            </>
+          )}
         </p>
       </div>
     </Tarjeta>

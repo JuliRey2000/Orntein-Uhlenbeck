@@ -180,6 +180,7 @@ from mrlab.domain.models import (
     Segment,
     SpreadType,
 )
+from mrlab.domain.numbers import format_level
 from mrlab.model.diagnostics import (
     OUStability,
     ResidualDiagnostics,
@@ -1152,7 +1153,7 @@ def _evidence_cause(
             status=PairStatus.EVIDENCE,
             message=(
                 f"El p-value ajustado de Engle–Granger {where} es {_fmt_p(p_adj)} ≤ "
-                f"{_fmt(decision.alpha_level, 2)} {detail}: hay evidencia de cointegración "
+                f"{format_level(decision.alpha_level)} {detail}: hay evidencia de cointegración "
                 f"{SAMPLE_EVALUATED[sample]}. No garantiza que la relación se mantenga."
             ),
         )
@@ -1167,7 +1168,7 @@ def _evidence_cause(
         status=PairStatus.INSUFFICIENT_EVIDENCE,
         message=(
             f"El p-value ajustado de Engle–Granger {where} es {_fmt_p(p_adj)} > "
-            f"{_fmt(decision.alpha_level, 2)} {detail}: no hay evidencia suficiente de "
+            f"{format_level(decision.alpha_level)} {detail}: no hay evidencia suficiente de "
             f"cointegración {SAMPLE_EVALUATED_SHORT[sample]}."
         ),
     )

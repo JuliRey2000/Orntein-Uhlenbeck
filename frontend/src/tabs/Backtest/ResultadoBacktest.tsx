@@ -25,7 +25,12 @@ import {
   formatRangoFechas,
 } from '@/lib/format';
 
-import { monedaDeConfig, segmentosOrdenados, umbralesDe } from './utilidades';
+import {
+  monedaDeConfig,
+  segmentosOrdenados,
+  umbralesDe,
+  ventanaRecalibracionDe,
+} from './utilidades';
 import { VistaSegmento } from './VistaSegmento';
 
 /** Tabla resumen: una fila por segmento (en orden cronológico). */
@@ -222,6 +227,7 @@ export function ResultadoBacktest({ backtest }: { backtest: BacktestOut }) {
               umbrales={umbrales}
               sintetico={backtest.synthetic ?? false}
               idBase={`bt-${actual.segment}`}
+              ventanaRecalibracion={ventanaRecalibracionDe(backtest)}
             />
           )}
         </Seccion>

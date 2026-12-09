@@ -347,8 +347,8 @@ def check_grid_config(config: RunConfig, grid: ThresholdGrid) -> list[GridCombin
     )
     if no_validation:
         raise ConfigError(
-            "La rejilla de umbrales se calcula solo con la validación (§8.1): elige una división "
-            "con validación mayor que 0.",
+            "La rejilla de umbrales se calcula solo con la validación: elige una división con "
+            "validación mayor que 0.",
             code="CONFIGURACION_ANALISIS_INVALIDA",
             details={"campo": "analysis.split.validation"},
         )
@@ -741,8 +741,8 @@ def run_threshold_grid(
     assert split is not None
     if split.n_validation == 0:
         raise ConfigError(
-            "La rejilla de umbrales se calcula solo con la validación (§8.1), y con estos datos "
-            "la validación queda vacía: aumenta la fracción de validación o el rango de fechas.",
+            "La rejilla de umbrales se calcula solo con la validación, y con estos datos la "
+            "validación queda vacía: aumenta la fracción de validación o el rango de fechas.",
             code="CONFIGURACION_ANALISIS_INVALIDA",
             details={"campo": "analysis.split.validation", "n_validacion": 0},
         )

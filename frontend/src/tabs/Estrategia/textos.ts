@@ -27,10 +27,29 @@ export function textoNoEsUnUnicoOU(every: number): string {
 }
 
 /**
+ * Ventana más larga (en observaciones) para la que la nota de potencia dice «Con tan pocas»: la de la
+ * medición publicada (`SHORT_WINDOW_MAX` del backend). Con más, el ADF gana potencia (decisión H83).
+ */
+export const VENTANA_CORTA_MAX = 252;
+
+/**
  * Texto obligatorio de potencia de la ventana de cada recalibración (C.5, análogo a B.5), el mismo que
- * `RECALIBRATION_POWER_NOTE` del backend, con la ventana elegida.
+ * `recalibration_power_note` del backend con la ventana elegida: con más de 252 observaciones no dice
+ * «Con tan pocas» (H83).
  */
 export function textoPotenciaTramos(window: number): string {
+  if (window > VENTANA_CORTA_MAX) {
+    return (
+      `Potencia. Cada β de la recalibración se estima con las ${formatEntero(window)} observaciones ` +
+      'anteriores a su tramo de recalibración. Con más de 252, la prueba ADF gana potencia: con un OU ' +
+      'verdadero de vida media de 14 días, rechaza la raíz unitaria en un tercio de las ventanas de 252 ' +
+      'y en el 82 % de las de 504. Aun así, la regla no cambia con la ventana: un tramo de recalibración ' +
+      'solo exige 0 < b̂ < 1 y el ADF de su ventana se muestra sin decidir. La otra cara: un tramo de ' +
+      'recalibración válido no prueba que la relación siga viva. Con una relación rota, casi todos los ' +
+      'tramos de recalibración siguen teniendo 0 < b̂ < 1. La evidencia de cointegración del par es la ' +
+      'de la formación; la recalibración no la renueva.'
+    );
+  }
   return (
     `Potencia. Cada β de la recalibración se estima con las ${formatEntero(window)} observaciones ` +
     'anteriores a su tramo de recalibración. Con tan pocas, la prueba ADF tiene poca potencia: con ' +

@@ -220,9 +220,8 @@ PHASE4_TERMS: dict[str, GlossaryTermOut] = {
     "walk_forward": GlossaryTermOut(
         term="Walk-forward",
         definition=(
-            "Nombre en inglés del avance por ventanas, el que usan la especificación (sección "
-            "8.3) y la bibliografía. En el laboratorio se llama «avance por ventanas»: ver ese "
-            "concepto."
+            "Nombre en inglés del avance por ventanas, el que usa la bibliografía. En el "
+            "laboratorio se llama «avance por ventanas»: ver ese concepto."
         ),
         related=["avance_por_ventanas"],
     ),
@@ -242,8 +241,8 @@ PHASE4_TERMS: dict[str, GlossaryTermOut] = {
         term="Tramo de evaluación",
         definition=(
             f"Las {_V} observaciones que siguen a una ventana de estimación, simuladas con los "
-            "parámetros ya estimados, sin volver a estimar nada; se numeran T1, T2… La "
-            "especificación (sección 8.3) llama «prueba» a estos tramos, pero el laboratorio "
+            "parámetros ya estimados, sin volver a estimar nada; se numeran T1, T2… En la "
+            "bibliografía del walk-forward se les suele llamar «prueba», pero el laboratorio "
             "reserva esa palabra para el periodo final que solo se ejecuta una vez, dentro de un "
             "estudio: los tramos caen dentro de formación y validación. No es el tramo de "
             "recalibración de β (cada bloque de sesiones con su propio β)."

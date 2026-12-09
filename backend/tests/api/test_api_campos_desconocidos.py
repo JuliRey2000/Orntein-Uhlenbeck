@@ -10,17 +10,22 @@ Toda configuración que el laboratorio devuelve se puede reenviar tal cual (ida 
 
 from __future__ import annotations
 
+import io
+import json
+import zipfile
 from typing import Any
 
 import pytest
 from api_support import pair_config
 
 from mrlab.api.jobs import JobManager
+from mrlab.reporting.walkforward_export import CONFIG_FILE, CONFIG_KEY
 
 TIMEOUT = 60.0
 WALKFORWARD = "/api/walkforward"
 WALKFORWARD_EXPORT = "/api/walkforward/export"
 THRESHOLDS = "/api/backtest/thresholds"
+COMPARE = "/api/backtest/compare"
 RANK = "/api/universe/rank"
 UNIVERSE = ("KO", "PEP", "XOM", "CVX")
 
@@ -192,3 +197,80 @@ def test_los_metadatos_de_las_series_admiten_claves_nuevas(client):
     fixed["series"][0]["nota_futura"] = "texto"
     r = client.post("/api/backtest", json=fixed)
     assert r.status_code == 200, r.text
+
+
+# ------------------------------------------------- avance_config.json en cualquier ruta (H84)
+
+
+def _avance_config(client) -> dict[str, Any]:
+    """El ``SINTETICO_avance_config.json`` del ZIP del avance, tal cual: el run_config.json base
+    más la clave informativa ``avance_por_ventanas`` (504/126/126 y su nota)."""
+    r = client.post(
+        WALKFORWARD_EXPORT,
+        json={"config": pair_config("SINT-COI-A", "SINT-COI-B", provider="synthetic")},
+    )
+    assert r.status_code == 200, r.text
+    with zipfile.ZipFile(io.BytesIO(r.content)) as zf:
+        config = json.loads(zf.read(f"SINTETICO_{CONFIG_FILE}"))
+    assert set(config[CONFIG_KEY]) == {
+        "observaciones_estimacion",
+        "observaciones_evaluacion",
+        "paso",
+        "nota",
+    }
+    return config
+
+
+def test_avance_config_se_reenvia_tal_cual_a_cualquier_ruta(client, jobs):
+    """Cierre de la fase 4 (H84): en 7a25e7d el avance_config.json exportado se podía enviar tal
+    cual a /pairs/analyze, /backtest y /backtest/thresholds (200); H52 lo convirtió en 422
+    «avance_por_ventanas: campo no permitido», aunque su LEEME lo describe «como
+    run_config.json». La clave informativa con los tamaños fijos se descarta en todas las rutas
+    que reciben una configuración, sin cambiar el hash."""
+    config = _avance_config(client)
+    base = {k: v for k, v in config.items() if k != CONFIG_KEY}
+    expected = config["config_hash"]
+
+    r = client.post("/api/pairs/analyze", json=config)
+    assert r.status_code == 200, r.text
+    assert r.json()["config"]["config_hash"] == expected
+    assert CONFIG_KEY not in r.json()["config"]
+    r = client.post("/api/backtest", json=config)
+    assert r.status_code == 200, r.text
+    assert r.json()["config"]["config_hash"] == expected
+    # Mismo resultado que con el run_config.json base.
+    assert r.json()["segments"] == client.post("/api/backtest", json=base).json()["segments"]
+    r = client.post(THRESHOLDS, json={"config": config})
+    assert r.status_code == 200, r.text
+    r = client.post(COMPARE, json={"configs": [config, base]})
+    assert r.status_code == 202, r.text
+    jobs.wait(r.json()["job_id"], timeout=TIMEOUT)
+    r = client.post("/api/studies", json={"config": config})
+    assert r.status_code == 201, r.text
+    assert r.json()["study"]["config"]["config_hash"] == expected
+
+
+@pytest.mark.parametrize(
+    "route", ["/api/pairs/analyze", "/api/backtest", THRESHOLDS, "/api/studies"]
+)
+def test_avance_config_editado_no_pasa_en_silencio(client, route):
+    """Sin reabrir la puerta de H52: con otro tamaño, 422 con el mensaje de H13 (nunca se
+    calcula creyendo que se usó otra ventana); con otra clave dentro, «campo no permitido»."""
+    config = _avance_config(client)
+    bare = route in ("/api/pairs/analyze", "/api/backtest")  # el cuerpo ES la configuración
+    prefix = "" if bare else "config."
+
+    def send(cfg: dict[str, Any]):
+        return client.post(route, json=cfg if bare else {"config": cfg})
+
+    edited = {**config, CONFIG_KEY: {**config[CONFIG_KEY], "paso": 63}}
+    r = send(edited)
+    assert r.status_code == 422, r.text
+    message = r.json()["error"]["message"]
+    assert f"«{CONFIG_KEY}.paso» no se admite" in message
+    assert message.endswith("(decisión H13).")
+    inner = {**config, CONFIG_KEY: {**config[CONFIG_KEY], "ventanas": 3}}
+    unknown_field(send(inner), f"{prefix}{CONFIG_KEY}")
+    # Una clave mal escrita junto a la informativa sigue dando «campo no permitido».
+    typo = {**config, "costs": {**config["costs"], "slipage_bps_equity": 50}}
+    unknown_field(send(typo), f"{prefix}costs.slipage_bps_equity")

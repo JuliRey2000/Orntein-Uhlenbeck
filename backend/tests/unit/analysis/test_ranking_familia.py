@@ -303,3 +303,60 @@ def test_resumen_de_la_familia_concuerda_en_numero():
     assert uno.endswith("1 prueba (1 par).")
     varios = ranking._family_summary(cfg, 3, 3, [], 2, 1)
     assert "ninguno de los 3 pares" in varios and varios.endswith("2 pruebas (1 par).")
+
+
+def test_historial_comun_con_dos_series_dice_la_verdad_con_las_cifras():
+    """Cierre de la fase 4 (H82): con un universo de dos series (SINT-COI-A y TARDIA), el
+    mensaje decía «Quitar una sola serie no alarga la historia común: varias la acortan a la
+    vez», cuando solo la acorta TARDIA y sin ella la otra tiene 1.200 fechas. Ahora dice que no
+    se puede quitar ninguna (mínimo 2), cuál la acorta y cuántas fechas tiene la otra."""
+    dated = [("AAA", _idx("2016-01-04", 1200)), ("TARDE", _idx("2019-01-01", 600))]
+    with pytest.raises(DataError) as err:
+        universe_cut_dates(dated, SplitConfig(), 500)
+    message = err.value.message
+    assert "no alarga" not in message and "varias la acortan" not in message
+    assert "El universo tiene solo dos series y necesita al menos dos" in message
+    assert (
+        "La que más la acorta es «TARDE»: «AAA» tiene 1.200 fechas, suficientes. Sustituye "
+        "«TARDE» por una serie con más historia en común con «AAA»."
+    ) in message
+    assert err.value.details["serie_que_acorta"] is None  # no se ofrece «Quitar»
+    # Si la otra tampoco llega, lo dice con su cifra.
+    short = [("AAA", _idx("2016-01-04", 700)), ("TARDE", _idx("2016-06-01", 600))]
+    with pytest.raises(DataError) as err:
+        universe_cut_dates(short, SplitConfig(), 500)
+    assert "«AAA» tiene 700 fechas, tampoco suficientes" in err.value.message
+    # Con ejecutables: cada serie cuenta con el suyo.
+    with_exec = [*dated, ("XA (ejecutable de AAA)", _idx("2016-01-04", 1100))]
+    with pytest.raises(DataError) as err:
+        universe_cut_dates(with_exec, SplitConfig(), 500, owners=["AAA", "TARDE", "AAA"])
+    assert "«AAA» (con «XA (ejecutable de AAA)») tiene 1.100 fechas" in err.value.message
+
+
+@pytest.mark.parametrize(
+    ("fraction", "expected"),
+    [(0.6, "60 %"), (3 / 11, "27,3 %"), (0.0004, "0,04 %"), (0.000123, "0,012 %"), (0, "0 %")],
+)
+def test_pct_no_redondea_a_cero(fraction, expected):
+    """Cierre de la fase 4 (H81): con un decimal fijo, 0,0004 salía «0 %»."""
+    assert ranking._pct(fraction) == expected
+
+
+def test_resumen_de_la_familia_escribe_alfa_exacto():
+    """H81: con α = 0,0001 (el mínimo de la interfaz) el resumen decía «Rechazos con p ajustado
+    ≤ 0 %»; con α = 0,0125, «≤ 1,2 %», un umbral distinto del que decide."""
+    for alpha, text in ((0.0001, "0,01 %"), (0.0125, "1,25 %"), (0.05, "5 %")):
+        summary = ranking._family_summary(AnalysisConfig(alpha_level=alpha), 1, 1, [], 1, 1)
+        assert f"Rechazos con p ajustado ≤ {text}: 1 prueba (1 par)." in summary
+
+
+def test_validacion_comun_vacia_escribe_la_fraccion_exacta():
+    """H81: con una validación de 0,0004 el mensaje decía «fracción de validación de 0 %»."""
+    dated = [("AAA", _idx("2016-01-04", 1000)), ("BBB", _idx("2016-01-04", 1000))]
+    split = SplitConfig(train=0.7, validation=0.0004, test=0.2996)
+    with pytest.raises(ConfigError) as err:
+        universe_cut_dates(dated, split, 500)
+    assert "una fracción de validación de 0,04 %, la validación común queda vacía" in (
+        err.value.message
+    )
+    assert "(R1)" not in err.value.message

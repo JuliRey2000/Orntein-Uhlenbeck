@@ -5276,3 +5276,133 @@ prueba estadística como ADF o Engle–Granger).
   remitía a un documento que no tiene. Pruebas: `AjusteUmbrales.test.tsx`, `Ranking.test.tsx`,
   `archivos.test.ts`, `Aprende.test.tsx` y `test_integration_ranking_export.py`.
 - **Fecha:** 2026-12-07
+
+## Cierre de la fase 4
+
+### H81 — Números en los textos: exacto lo que elige el alumno, nunca «0 %» lo calculado (cierre de la fase 4; precisa H75 y H78)
+- **Decisión:**
+  - `mrlab.domain.numbers` escribe sin redondear los valores que elige el alumno.
+    `format_pct` sirve para las fracciones de la división, α como porcentaje y el máximo
+    tolerado de ventanas fallidas. `format_level` escribe α con coma decimal, al menos dos
+    decimales y los que haga falta (0,05; 0,10; 0,0125; 0,0001). Lo usan `ranking.py`,
+    `data/validation.py`, `stats/cointegration.py`, `stats/integration.py` y
+    `pair_pipeline.py`.
+  - Las proporciones calculadas del ranking (`_pct`, p. ej. la fracción de ventanas
+    fallidas) siguen con un decimal como mucho (H75). Por debajo del 1 % llevan dos cifras
+    significativas: 0,0004 → «0,04 %», nunca «0 %».
+  - El LEEME del avance por ventanas escribe los enteros con punto de miles, como la
+    interfaz: «1.200 observaciones comunes del par».
+- **Alternativas:** más decimales fijos; notación científica; no tocar los textos con los
+  valores por defecto.
+- **Justificación:**
+  - Con α = 0,0001, el mínimo de la interfaz, el resumen de la familia decía «Rechazos con
+    p ajustado ≤ 0 %» y la decisión «el nivel 0,00».
+  - Con α = 0,0125 decía «(0,0120) no supera el nivel 0,01», un umbral distinto del que
+    decide. Una validación de 0,0004 salía «fracción de validación de 0 %».
+  - Con los valores por defecto (0,05; 60/20/20; 40 %) los textos no cambian, así que los
+    ZIP de referencia de la fase 3 tampoco cambian (H24). El LEEME de un par no se toca.
+  - Pruebas: `test_domain_numbers.py`; `test_ranking_familia.py` (`_pct`, α y validación);
+    `test_stats_cointegration.py` (nivel exacto); `test_integration_walkforward.py` (miles
+    del LEEME).
+- **Fecha:** 2026-12-09
+
+### H82 — Historial común corto con dos series: cuál lo acorta y cuántas fechas tiene la otra (cierre de la fase 4; precisa H66)
+- **Decisión:** si el universo tiene dos series, `UNIVERSO_SIN_HISTORIAL_COMUN` dice que no
+  se puede quitar ninguna, porque el universo necesita al menos dos. Nombra la que más acorta
+  la historia común (con su ejecutable) y dice cuántas fechas tiene la otra:
+  - si bastan: «…«AAA» tiene 1.200 fechas, suficientes. Sustituye «TARDE» por una serie con
+    más historia en común con «AAA».»;
+  - si no bastan: «…, tampoco suficientes. Elige series con más historia en común.»
+
+  `details.serie_que_acorta` sigue siendo null, así que la pestaña 3 no ofrece «Quitar».
+- **Alternativas:** ofrecer quitarla aunque el universo se quede con una serie; mantener el
+  mensaje genérico.
+- **Justificación:** el mensaje decía «Quitar una sola serie no alarga la historia común:
+  varias la acortan a la vez». Era falso: quitar la serie tardía sí alargaba la historia, pero
+  el universo no puede quedarse con una sola serie. Con más de dos series, esa frase solo
+  aparece cuando ninguna retirada alarga la historia, y entonces es cierta. Pruebas:
+  `test_ranking_familia.py` (`test_historial_comun_con_dos_series_dice_la_verdad_con_las_cifras`,
+  también con ejecutable y sin fechas suficientes).
+- **Fecha:** 2026-12-09
+
+### H83 — Potencia de la recalibración según la ventana (cierre de la fase 4; precisa H32 y H73)
+- **Decisión:**
+  - `recalibration_power_note(window)` devuelve el texto de C.5 de siempre con una ventana de
+    hasta `SHORT_WINDOW_MAX = 252` observaciones. Con más, devuelve
+    `RECALIBRATION_POWER_NOTE_LONG_WINDOW`, que no dice «Con tan pocas»: «Con más de 252,
+    la prueba ADF gana potencia: … en un tercio de las ventanas de 252 y en el 82 % de las
+    de 504. Aun así, la regla no cambia con la ventana…». Mantiene la misma «otra cara».
+  - `segments_summary` dice «(informativo, baja potencia con N observaciones)» solo si
+    N ≤ 252, y «(informativo, con N observaciones)» si N es mayor.
+  - La interfaz hace lo mismo: `textoPotenciaTramos` en sus dos copias y
+    `etiquetaAdfTramos` en la comparación y en la tarjeta «Rebalanceos de β» de cada
+    segmento. Esa tarjeta ahora recibe la ventana del backtest
+    (`ventanaRecalibracionDe`).
+  - Si ningún tramo tuvo datos para estimar b̂, la tarjeta dice «ningún tramo tuvo datos
+    suficientes para estimar b̂ ni el ADF (el motivo de cada uno está en los eventos del
+    motor)» en lugar de «informativo, baja potencia: 0 de 15», como ya hacía la comparación
+    (H73).
+  - Aprende lo explica con la fila de 504 de su tabla, MATEMATICAS §10.2 cita las dos
+    variantes y GUIA 3.5 habla de la ventana de cada recalibración.
+- **Alternativas:** dar la potencia medida para cada ventana (exige simular cada una al
+  responder); no nombrar la potencia.
+- **Justificación:**
+  - Con una ventana de 2.520 la nota decía «Con tan pocas, la prueba ADF tiene poca
+    potencia» y la tarjeta, «baja potencia». Ninguna de las dos cosas es cierta:
+    `scripts/potencia_tramos.py` (λ = 0,05) da 0,33 con 252, 0,82 con 504 y 1 con 1.008.
+  - Solo se afirma la baja potencia en el punto medido. La regla del tramo (0 < b̂ < 1) es
+    la misma con cualquier ventana, igual que el 99 % de tramos válidos con una relación
+    rota.
+  - El texto con 252 no cambia, así que los ZIP de referencia tampoco (H24).
+  - Pruebas: `test_model_recalibration.py` (dos casos); `fase4.test.ts`, que compara el
+    texto con el del servidor y las dos copias; `VistaSegmento.test.tsx` (dos casos);
+    `ComparacionBeta.test.tsx`; `Aprende.test.tsx`.
+- **Fecha:** 2026-12-09
+
+### H84 — `avance_config.json` vale tal cual en toda ruta que recibe una configuración (cierre de la fase 4; precisa H52 y H70)
+- **Decisión:**
+  - `RunConfigIn` quita la clave informativa `avance_por_ventanas` antes de validar, con
+    las mismas reglas que H70 en POST /walkforward. Se acepta solo si trae exactamente
+    504, 126 y 126 (y su `nota`); no se lee.
+  - Esto vale en todas las rutas que reciben una configuración: `/pairs/analyze`,
+    `/backtest`, `/backtest/compare`, `/backtest/thresholds`, `/studies`, las exportaciones
+    y `/walkforward`.
+  - Un tamaño distinto (o un booleano) responde el 422 de H13 con la ruta
+    `avance_por_ventanas.<campo>`. Una clave desconocida dentro de `avance_por_ventanas`, o
+    una clave mal escrita al lado, responde «campo no permitido» (H52).
+- **Alternativas:**
+  - Volver a ignorar las claves desconocidas solo en la raíz. Reabre la puerta a los
+    campos mal escritos.
+  - Pedir al alumno que borre la clave a mano.
+  - Aceptar `avance_por_ventanas` con cualquier contenido. Haría creer que se pueden pedir
+    otros tamaños.
+- **Justificación:**
+  - Antes de H52 (7a25e7d), el `avance_config.json` que exporta el laboratorio se aceptaba
+    tal cual en `/pairs/analyze`, `/backtest` y `/backtest/thresholds` (200). Después daba
+    422, así que la afirmación de H52 «toda configuración que devuelve el laboratorio se
+    puede reenviar tal cual» no se cumplía para este archivo.
+  - Con esta regla vuelve a aceptarse, con el mismo hash y los mismos tramos que el
+    `run_config.json` base, sin aceptar nada que pueda ser un error de escritura.
+  - Pruebas: `test_api_campos_desconocidos.py`. Un caso cubre las cinco rutas; otro,
+    parametrizado en cuatro rutas, cubre paso 63, una clave interna y una errata al lado.
+- **Fecha:** 2026-12-09
+
+### H85 — Ninguna remisión a la especificación y una letra por concepto, también en el contrato y en las lecturas (cierre de la fase 4; precisa H79 y H80)
+- **Decisión:**
+  - El glosario (`walk_forward`, `tramo_evaluacion`) ya no cita «la especificación
+    (sección 8.3)». Tampoco la citan los errores de la rejilla sin validación («(§8.1)») ni
+    los del ranking sin validación («(R1)»).
+  - Las lecturas para lector de pantalla de las fórmulas dicen «m es dos veces N» (Aprende,
+    familia del universo) y «El número de ventanas, n_ventanas, …» (pestaña 6).
+  - El contrato OpenAPI de `FamilyBlock` dice «Pares en la familia (N; m = 2N)» y «m = 2N
+    (dos por par)».
+- **Alternativas:** dejar las remisiones (el alumno no tiene la especificación); usar
+  subíndices.
+- **Justificación:** son los restos de H79 y H80 que quedaban en textos que el alumno lee o
+  escucha: el glosario de la API, dos mensajes de error, dos `aria-label` y la descripción
+  del contrato. Pruebas:
+  - `test_textos_alumno.py`: el glosario entero sin «§», «sección N», «especificación» ni
+    «(R…)», y `FamilyBlock` con N.
+  - `test_umbrales_rejilla.py` y `test_ranking_puntaje.py`: los mensajes exactos.
+  - `fase4.test.ts` y `Aprende.test.tsx`: las lecturas.
+- **Fecha:** 2026-12-09

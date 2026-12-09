@@ -1,4 +1,5 @@
 import type { BacktestOut, WalkForwardWindowOut } from '@/api';
+import { textoPotenciaTramos as textoPotenciaTramosEstrategia } from '@/tabs/Estrategia/textos';
 
 import {
   cambiaDireccion,
@@ -14,6 +15,7 @@ import betaRecalibrado from './fixtures/backtest-beta-recalibrado.json';
 import {
   AYUDAS_AVANCE,
   contarVentanas,
+  etiquetaAdfTramos,
   MINIMO_AVANCE,
   NOTA_RANGO_AVANCE,
   textoNoEsUnUnicoOU,
@@ -90,6 +92,35 @@ describe('textos obligatorios: los mismos que el servidor', () => {
     expect(textoPotenciaTramos(252)).toMatch(
       /^Potencia\. Cada β de la recalibración se estima con las 252 observaciones anteriores/,
     );
+  });
+
+  it('H83: la nota de potencia y el ADF de los tramos se adaptan a la ventana', () => {
+    expect(textoPotenciaTramos(252)).toContain('Con tan pocas, la prueba ADF tiene poca potencia');
+    // El texto de ventana larga es el de `recalibration_power_note` del backend, con 504.
+    expect(textoPotenciaTramos(504)).toBe(
+      'Potencia. Cada β de la recalibración se estima con las 504 observaciones anteriores a su tramo de recalibración. Con más de 252, la prueba ADF gana potencia: con un OU verdadero de vida media de 14 días, rechaza la raíz unitaria en un tercio de las ventanas de 252 y en el 82 % de las de 504. Aun así, la regla no cambia con la ventana: un tramo de recalibración solo exige 0 < b̂ < 1 y el ADF de su ventana se muestra sin decidir. La otra cara: un tramo de recalibración válido no prueba que la relación siga viva. Con una relación rota, casi todos los tramos de recalibración siguen teniendo 0 < b̂ < 1. La evidencia de cointegración del par es la de la formación; la recalibración no la renueva.',
+    );
+    for (const [ventana, texto] of [
+      [253, '253'],
+      [2520, '2.520'],
+    ] as const) {
+      const nota = textoPotenciaTramos(ventana);
+      expect(nota).toContain(`con las ${texto} observaciones anteriores`);
+      expect(nota).not.toContain('tan pocas');
+    }
+    // La copia de «5. Estrategia» (las pestañas no se importan entre sí) dice lo mismo.
+    for (const ventana of [60, 252, 253, 504, 2520]) {
+      expect(textoPotenciaTramosEstrategia(ventana)).toBe(textoPotenciaTramos(ventana));
+    }
+    expect(etiquetaAdfTramos(252)).toBe('informativo, baja potencia con 252 observaciones');
+    expect(etiquetaAdfTramos(1008)).toBe('informativo, con 1.008 observaciones');
+    expect(etiquetaAdfTramos(null)).toBe('informativo');
+  });
+
+  it('H79: la lectura de la fórmula del número de ventanas dice n_ventanas, no K', () => {
+    expect(AYUDAS_AVANCE.etiquetaFormulaVentanas).toMatch(/^El número de ventanas, n_ventanas, es/);
+    expect(AYUDAS_AVANCE.etiquetaFormulaVentanas).not.toMatch(/\bK\b/);
+    expect(AYUDAS_AVANCE.formulaVentanas).toContain('n_{\\text{ventanas}}');
   });
 
   it('nota de selección (H28) idéntica a la del servidor', () => {

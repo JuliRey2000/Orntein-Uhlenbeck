@@ -10,15 +10,18 @@
 
 from __future__ import annotations
 
+import json
 import re
 
 import pytest
 
+from mrlab.analysis.ranking import FamilyBlock
 from mrlab.analysis.runner import SELECTION_NOTE
 from mrlab.analysis.thresholds import GRID_SELECTION_NOTE
 from mrlab.analysis.walkforward import POWER_NOTE, power_note
 from mrlab.api.dto import THRESHOLD_GRID_NOTE, WALKFORWARD_NOTE
 from mrlab.api.routers.meta import PHASE4_TERMS as GLOSSARY_TERMS
+from mrlab.api.routers.meta import glossary
 from mrlab.config import REPO_ROOT
 
 #: Identificadores del código que no deben llegar a un texto para el alumno.
@@ -147,3 +150,27 @@ def test_el_glosario_nombra_la_salida_por_su_etiqueta():
     text = GLOSSARY_TERMS["beta_recalibrado"].definition
     assert "«recalibracion»" not in text
     assert "motivo de salida «Recalibración de β»" in text
+
+
+# --------------------------------------------------------------------------------------------
+# Cierre de la fase 4 (H85): el alumno no tiene la especificación ni la letra K.
+
+#: Remisiones a la especificación interna: el alumno no la tiene.
+SPEC_REFERENCE = re.compile(r"§|[Ss]ecci[oó]n \d|especificaci[oó]n|\(R\d+\)")
+
+
+def test_el_glosario_no_remite_a_la_especificacion():
+    """«walk_forward» y «tramo_evaluacion» citaban «la especificación (sección 8.3)»."""
+    text = json.dumps(glossary().model_dump(), ensure_ascii=False)
+    assert not SPEC_REFERENCE.search(text), SPEC_REFERENCE.search(text)
+    assert "el que usa la bibliografía" in GLOSSARY_TERMS["walk_forward"].definition
+
+
+def test_la_familia_fdr_cuenta_pares_con_n():
+    """El contrato OpenAPI decía «Pares en la familia (K)»; la interfaz y MATEMATICAS usan N
+    pares y m = 2N pruebas; K es solo el número de combinaciones de la rejilla (H79)."""
+    fields = FamilyBlock.model_fields
+    assert fields["n_pairs"].description == "Pares en la familia (N; m = 2N)"
+    assert "m = 2N" in fields["m"].description
+    for field in fields.values():
+        assert "(K)" not in (field.description or "") and "2K" not in (field.description or "")

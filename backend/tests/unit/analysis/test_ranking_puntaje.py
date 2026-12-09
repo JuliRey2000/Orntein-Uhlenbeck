@@ -288,7 +288,10 @@ def test_peticion_sin_validacion() -> None:
     split = SplitConfig(train=0.8, validation=0.0, test=0.2)
     code, message = _codigo(symbols=SYMBOLS, analysis=AnalysisConfig(split=split))
     assert code == "CONFIGURACION_ANALISIS_INVALIDA"
-    assert message.startswith("El ranking puntúa la validación (R1)")
+    # Sin «(R1)»: el alumno no tiene la especificación (cierre de la fase 4, H80 y H85).
+    assert message == (
+        "El ranking puntúa la validación: elige una división con validación mayor que 0."
+    )
 
 
 def test_peticion_con_recalibracion() -> None:

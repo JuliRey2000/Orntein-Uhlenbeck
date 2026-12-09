@@ -565,13 +565,25 @@ class SelectionRecordIn(SelectionRecord):
 
 
 class RunConfigIn(RunConfig):
-    """Configuración completa y reproducible de una ejecución (``run_config.json``)."""
+    """Configuración completa y reproducible de una ejecución (``run_config.json``). El
+    ``avance_config.json`` exportado por el avance por ventanas también vale tal cual: su clave
+    informativa ``avance_por_ventanas`` se admite solo con 504, 126 y 126, y no se lee."""
 
     model_config = ConfigDict(
         extra="forbid",
         allow_inf_nan=False,
         json_schema_extra=_with_example(RUN_CONFIG_FIELDS, RUN_CONFIG_EXAMPLE),
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _avance_config_info(cls, data: Any) -> Any:
+        """El ``avance_config.json`` es el ``run_config.json`` base más la clave informativa
+        ``avance_por_ventanas`` (504/126/126 y su nota): se descarta antes de validar en todas
+        las rutas que reciben una configuración, no solo en /walkforward (cierre de la fase 4,
+        H84; precisa H52 y H70). Un tamaño distinto da el 422 de H13 y otra clave dentro, «campo
+        no permitido»: ningún campo mal escrito pasa en silencio."""
+        return _drop_window_info(data)
 
     pair: PairSpecIn
     analysis: AnalysisConfigIn = AnalysisConfigIn()
@@ -1583,32 +1595,37 @@ def _fixed_window_field(value: Any, depth: int = 0) -> str | None:
     return None
 
 
-def _without_window_info(data: Any) -> Any:
-    """``data`` sin ``config.avance_por_ventanas`` cuando esa clave trae exactamente lo que
-    escribe ``avance_config.json`` (los tamaños fijos y su nota): es informativa y no se lee.
-    Un tamaño distinto → ``RequestValueError`` con el mensaje de H13; otra forma se deja tal
-    cual para que el modelo responda «campo no permitido» con su ruta."""
-    if not isinstance(data, dict):
-        return data
-    config = data.get("config")
+def _drop_window_info(config: Any, prefix: str = "") -> Any:
+    """``config`` sin ``avance_por_ventanas`` cuando esa clave trae exactamente lo que escribe
+    ``avance_config.json`` (los tamaños fijos y su nota): es informativa y no se lee (H70, H84).
+    Un tamaño distinto → ``RequestValueError`` con el mensaje de H13 y la ruta
+    ``<prefix>avance_por_ventanas.<campo>``; otra forma se deja tal cual para que el modelo
+    responda «campo no permitido» con su ruta (H52)."""
     if not isinstance(config, dict) or WALKFORWARD_INFO_KEY not in config:
-        return data
+        return config
     info = config[WALKFORWARD_INFO_KEY]
     allowed = {*WALKFORWARD_INFO_SIZES, WALKFORWARD_INFO_TEXT}
     if not isinstance(info, dict) or not set(info) <= allowed:
-        return data
+        return config
     for name, fixed in WALKFORWARD_INFO_SIZES.items():
         value = info.get(name, fixed)
         if isinstance(value, bool) or value != fixed:
             raise RequestValueError(
                 WALKFORWARD_FIXED_MESSAGE.format(
-                    field=f"config.{WALKFORWARD_INFO_KEY}.{name}",
+                    field=f"{prefix}{WALKFORWARD_INFO_KEY}.{name}",
                     e=WF_ESTIMATION_OBS,
                     v=WF_EVALUATION_OBS,
                 )
             )
-    rest = {key: value for key, value in config.items() if key != WALKFORWARD_INFO_KEY}
-    return {**data, "config": rest}
+    return {key: value for key, value in config.items() if key != WALKFORWARD_INFO_KEY}
+
+
+def _without_window_info(data: Any) -> Any:
+    """``data`` sin ``config.avance_por_ventanas`` con los tamaños fijos (``_drop_window_info``
+    con la ruta completa ``config.…`` en el mensaje de H13)."""
+    if not isinstance(data, dict) or not isinstance(data.get("config"), dict):
+        return data
+    return {**data, "config": _drop_window_info(data["config"], "config.")}
 
 
 class WalkForwardRequest(BaseModel):

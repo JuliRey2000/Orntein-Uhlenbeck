@@ -114,7 +114,7 @@ export const AYUDAS_AVANCE = {
     'El backtest normal estima una sola vez, con la formación, y simula la validación con esos parámetros. El avance por ventanas (walk-forward) repite ese proceso: en cada ventana vuelve a elegir la dirección y a estimar α, β y el OU con las 504 observaciones anteriores (unos dos años de bolsa) y simula el medio año siguiente sin re-estimar nada. Así se ve qué habría dado la regla «re-estimar cada seis meses» en distintos periodos, y cuánto cambian los parámetros de una ventana a otra.',
   formulaVentanas: String.raw`n_{\text{ventanas}} = \left\lfloor \frac{n - E}{V} \right\rfloor,\qquad r = (n - E) \bmod V,\qquad E = 504,\ V = 126`,
   etiquetaFormulaVentanas:
-    'El número de ventanas K es la parte entera de n menos E, dividido entre V; las r observaciones que sobran, las más antiguas, no se usan',
+    'El número de ventanas, n_ventanas, es la parte entera de n menos E, dividido entre V; las r observaciones que sobran, las más antiguas, no se usan',
   formulaVentanaK: String.raw`\text{estimación}_k = [\,r + (k-1)V,\ r + (k-1)V + E\,),\qquad \text{evaluación}_k = [\,r + (k-1)V + E,\ r + kV + E\,)`,
   etiquetaFormulaVentanaK:
     'La ventana de estimación k empieza r más k menos uno por V observaciones después del inicio y dura E; su tramo de evaluación son las V observaciones siguientes',
@@ -188,10 +188,28 @@ export function textoNoEsUnUnicoOU(every: number): string {
 }
 
 /**
- * Texto obligatorio de potencia de la ventana de cada recalibración (C.5), el mismo que `RECALIBRATION_POWER_NOTE`
- * del backend, con la ventana de recalibración.
+ * Ventana más larga (en observaciones) para la que la nota de potencia dice «Con tan pocas»: la de la
+ * medición publicada (`SHORT_WINDOW_MAX` del backend). Con más, el ADF gana potencia (decisión H83).
+ */
+export const VENTANA_CORTA_MAX = 252;
+
+/**
+ * Texto obligatorio de potencia de la ventana de cada recalibración (C.5), el mismo que
+ * `recalibration_power_note` del backend: con más de 252 observaciones no dice «Con tan pocas» (H83).
  */
 export function textoPotenciaTramos(window: number): string {
+  if (window > VENTANA_CORTA_MAX) {
+    return (
+      `Potencia. Cada β de la recalibración se estima con las ${formatEntero(window)} observaciones ` +
+      'anteriores a su tramo de recalibración. Con más de 252, la prueba ADF gana potencia: con un OU ' +
+      'verdadero de vida media de 14 días, rechaza la raíz unitaria en un tercio de las ventanas de 252 ' +
+      'y en el 82 % de las de 504. Aun así, la regla no cambia con la ventana: un tramo de recalibración ' +
+      'solo exige 0 < b̂ < 1 y el ADF de su ventana se muestra sin decidir. La otra cara: un tramo de ' +
+      'recalibración válido no prueba que la relación siga viva. Con una relación rota, casi todos los ' +
+      'tramos de recalibración siguen teniendo 0 < b̂ < 1. La evidencia de cointegración del par es la ' +
+      'de la formación; la recalibración no la renueva.'
+    );
+  }
   return (
     `Potencia. Cada β de la recalibración se estima con las ${formatEntero(window)} observaciones ` +
     'anteriores a su tramo de recalibración. Con tan pocas, la prueba ADF tiene poca potencia: con ' +
@@ -202,6 +220,17 @@ export function textoPotenciaTramos(window: number): string {
     'teniendo 0 < b̂ < 1. La evidencia de cointegración del par es la de la formación; la ' +
     'recalibración no la renueva.'
   );
+}
+
+/**
+ * Paréntesis del ADF informativo en el resumen de los tramos, como `segments_summary` del backend:
+ * «baja potencia» solo con 252 observaciones o menos (H83). Sin ventana conocida, solo «informativo».
+ */
+export function etiquetaAdfTramos(ventana: number | null | undefined): string {
+  if (ventana === null || ventana === undefined) return 'informativo';
+  return ventana > VENTANA_CORTA_MAX
+    ? `informativo, con ${formatEntero(ventana)} observaciones`
+    : `informativo, baja potencia con ${formatEntero(ventana)} observaciones`;
 }
 
 /** Ayudas de la comparación de β fijo frente a recalibrado (C.4). */

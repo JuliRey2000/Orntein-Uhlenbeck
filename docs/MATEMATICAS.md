@@ -1354,8 +1354,19 @@ laboratorio lo dice así:
 > 0 < b̂ < 1. La evidencia de cointegración del par es la de la formación; la
 > recalibración no la renueva.»
 
-**En el código:** `mrlab.model.recalibration` (`RECALIBRATION_POWER_NOTE`) y
-`backend/scripts/potencia_tramos.py` (la misma tabla; con `--json`, en JSON).
+Ese texto es el de una ventana de 252 observaciones o menos. Con una ventana más
+larga el ADF gana potencia (con λ = 0,05, rechaza en el 82 % de las ventanas de
+504), así que la nota ya no dice «con tan pocas»: dice «Con más de 252, la prueba
+ADF gana potencia: … rechaza la raíz unitaria en un tercio de las ventanas de 252 y
+en el 82 % de las de 504. Aun así, la regla no cambia con la ventana…», y sigue con
+la misma «otra cara». Del mismo modo, el resumen de los tramos solo llama «baja
+potencia» al ADF informativo con 252 observaciones o menos («informativo, con 504
+observaciones» con una ventana de 504).
+
+**En el código:** `mrlab.model.recalibration` (`recalibration_power_note`, que elige
+entre `RECALIBRATION_POWER_NOTE` y `RECALIBRATION_POWER_NOTE_LONG_WINDOW`, y
+`segments_summary`) y `backend/scripts/potencia_tramos.py` (la misma tabla; con
+`--json`, en JSON).
 
 ---
 

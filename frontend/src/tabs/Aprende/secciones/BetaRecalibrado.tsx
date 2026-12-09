@@ -39,6 +39,7 @@ export function BetaRecalibrado() {
   const diez = derivaBetaFijo(0.4, 0.1, se);
   const cinco = derivaBetaFijo(0.4, 0.05, se);
   const fila252 = POTENCIA_TRAMOS.find((f) => f.lam === 0.05 && f.ventana === 252)!;
+  const fila504 = POTENCIA_TRAMOS.find((f) => f.lam === 0.05 && f.ventana === 504)!;
 
   return (
     <SeccionAprende
@@ -219,6 +220,13 @@ export function BetaRecalibrado() {
               <strong>La regla completa filtra por potencia:</strong> con λ = 0,05 y 252
               observaciones, solo el {formatNumber(fila252.o7 * 100, 0)} % de los tramos de un OU
               verdadero lo pasaría (un tercio).
+            </li>
+            <li data-testid="aprende-beta-ventana-larga">
+              <strong>Con una ventana más larga, el ADF gana potencia:</strong> con λ = 0,05 y 504
+              observaciones, el {formatNumber(fila504.o7 * 100, 0)} % de los tramos la pasaría. Por
+              eso, con una ventana de más de 252 observaciones, la nota de potencia de las pestañas
+              «5. Estrategia» y «6. Backtest y riesgo» ya no dice «con tan pocas»; la regla del
+              tramo no cambia.
             </li>
             <li>
               <strong>0 &lt; b̂ &lt; 1 no inventa rupturas:</strong> el 100 % de los tramos de un OU

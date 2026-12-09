@@ -21,7 +21,9 @@ from mrlab.model.recalibration import (
     PATH_COLUMNS,
     RECALIBRATION_EXPLANATION,
     RECALIBRATION_POWER_NOTE,
+    SHORT_WINDOW_MAX,
     recalibration_path,
+    recalibration_power_note,
     segments_summary,
 )
 
@@ -203,8 +205,9 @@ def test_resumen_sin_ningun_tramo_con_datos_no_habla_de_la_potencia_del_adf():
         "ADF (motivo de cada uno en la tabla de tramos)"
     )
     assert "potencia" not in summary
-    # Con algún tramo estimado se mantiene la frase de la potencia.
-    assert "baja potencia con 600 observaciones" in segments_summary(
+    # Con algún tramo estimado se mantiene el ADF informativo; con 600 observaciones (más de
+    # 252) ya no se le llama «baja potencia» (cierre de la fase 4, H83).
+    assert "(informativo, con 600 observaciones)" in segments_summary(
         _path(f_y, f_x, window=600).segments, 600
     )
 
@@ -263,3 +266,32 @@ def test_textos_obligatorios_de_la_seccion_c5():
     assert "Cada β de la recalibración se estima con las 252 observaciones anteriores" in power
     assert "un tramo de recalibración válido no prueba que la relación siga viva" in power
     assert "la recalibración no la renueva" in power
+
+
+def test_la_nota_de_potencia_se_adapta_a_la_ventana():
+    """Cierre de la fase 4 (H83): la nota decía «Con tan pocas, la prueba ADF tiene poca
+    potencia» y citaba la medición con 252 para cualquier ventana, también con 2.520."""
+    assert SHORT_WINDOW_MAX == 252
+    # Hasta 252, el texto de siempre (el que cita MATEMATICAS §10.2).
+    assert recalibration_power_note(252) == RECALIBRATION_POWER_NOTE.format(window=252)
+    assert recalibration_power_note(126) == RECALIBRATION_POWER_NOTE.format(window=126)
+    assert recalibration_power_note(None) == RECALIBRATION_POWER_NOTE.format(window="—")
+    for window, shown in ((253, "253"), (504, "504"), (2520, "2.520")):
+        note = recalibration_power_note(window)
+        assert f"con las {shown} observaciones anteriores" in note
+        assert "tan pocas" not in note and "poca potencia" not in note
+        assert "Con más de 252, la prueba ADF gana potencia" in note
+        # La regla del tramo y la otra cara se mantienen.
+        assert "solo exige 0 < b̂ < 1" in note
+        assert "un tramo de recalibración válido no prueba que la relación siga viva" in note
+
+
+def test_resumen_de_tramos_solo_dice_baja_potencia_hasta_252():
+    """H83: «informativo, baja potencia con 2.520 observaciones» era falso con ventanas largas."""
+    f_y, f_x = _log_series()
+    segments = _path(f_y, f_x).segments  # ventana de 252
+    short = segments_summary(segments, 252)
+    assert "(informativo, baja potencia con 252 observaciones)" in short
+    long = segments_summary(segments, 1008)
+    assert "(informativo, con 1.008 observaciones)" in long and "potencia" not in long
+    assert long.split(";")[0] == short.split(";")[0]

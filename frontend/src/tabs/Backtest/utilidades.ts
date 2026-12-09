@@ -14,6 +14,7 @@ import type {
   StudyUpdate,
 } from '@/api';
 import { formatNumber } from '@/lib/format';
+import { DEFECTOS_RECALIBRACION } from '@/store';
 import type { AnalisisEfectivo, CostesEfectivos, EstrategiaEfectiva } from '@/store';
 
 /** Número mínimo de operaciones para no avisar de «muestra insuficiente» (decisión A10). */
@@ -158,6 +159,16 @@ export function umbralesDe(b: Pick<BacktestOut, 'config'>): {
     stop_z: s?.stop_z ?? 3.5,
     max_leverage: s?.max_leverage ?? 2,
   };
+}
+
+/**
+ * Ventana de la recalibración de β con la que se simuló un backtest (la de la API, o la por defecto si
+ * no vino), o null con β fijo.
+ */
+export function ventanaRecalibracionDe(b: Pick<BacktestOut, 'config'>): number | null {
+  const recal = b.config.strategy?.beta_recalibration;
+  if (recal === null || recal === undefined) return null;
+  return recal.window ?? DEFECTOS_RECALIBRACION.window;
 }
 
 const ORDEN_SEGMENTOS: Segment[] = ['formacion', 'validacion', 'prueba'];

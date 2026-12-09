@@ -45,6 +45,7 @@ from statsmodels.tsa.adfvalues import mackinnonp
 from statsmodels.tsa.stattools import adfuller, kpss
 
 from mrlab.domain.errors import DataError
+from mrlab.domain.numbers import format_level
 
 IntegrationClass = Literal["compatible_I1", "posiblemente_estacionaria", "ambiguo"]
 
@@ -283,7 +284,7 @@ def integration_tests(
     classification = _classify(level_adf, level_kpss, diff_adf, diff_kpss)
 
     explanation = (
-        f"{symbol}: {INTEGRATION_LABELS[classification]} (nivel de significancia {_fmt(alpha, 2)}). "
+        f"{symbol}: {INTEGRATION_LABELS[classification]} (nivel de significancia {format_level(alpha)}). "
         f"En niveles, {_describe(level_adf)} y {_describe(level_kpss)}. "
         f"En primeras diferencias, {_describe(diff_adf)} y {_describe(diff_kpss)}. "
         f"{_INTUITION[classification]}"

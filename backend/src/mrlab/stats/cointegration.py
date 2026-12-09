@@ -62,6 +62,7 @@ from statsmodels.tsa.stattools import adfuller, coint
 from statsmodels.tsa.tsatools import add_trend
 
 from mrlab.domain.errors import ConfigError, DataError
+from mrlab.domain.numbers import format_level, format_pct
 from mrlab.stats.integration import mackinnon_critical_values
 from mrlab.stats.multitest import FDR_METHOD_LABELS, adjust_pvalues
 from mrlab.stats.windows import rolling_windows
@@ -382,7 +383,7 @@ def eg_decision(
     message = (
         f"Dirección usada: {label}, {why}. Con la corrección de {FDR_METHOD_LABELS[fdr_method]} "
         f"sobre {family_desc}, el p-value ajustado ({_fmt_p(p_adjusted[direction])}) "
-        f"{'no supera' if below else 'supera'} el nivel {_fmt(alpha_level, 2)}{verdict}"
+        f"{'no supera' if below else 'supera'} el nivel {format_level(alpha_level)}{verdict}"
     )
 
     return EGDecision(
@@ -493,7 +494,7 @@ def rolling_eg_stability(
         failures = (
             f"En {n_fail} de {n_windows} ventanas de {window} observaciones "
             f"({_fmt_pct(frac_fail)}) el p-value de Engle–Granger superó el nivel "
-            f"{_fmt(alpha_level, 2)}; el máximo tolerado es {_fmt_pct(max_fail_frac)}."
+            f"{format_level(alpha_level)}; el máximo tolerado es {format_pct(max_fail_frac)}."
         )
     else:
         listed = "; ".join(
@@ -510,8 +511,8 @@ def rolling_eg_stability(
         )
         failures = (
             f"Fallaron {n_fail} de {n_windows} ventanas de {window} observaciones "
-            f"({_fmt_pct(frac_fail)}); el máximo tolerado es {_fmt_pct(max_fail_frac)}. En "
-            f"{n_fail - k} el p-value de Engle–Granger superó el nivel {_fmt(alpha_level, 2)} y "
+            f"({_fmt_pct(frac_fail)}); el máximo tolerado es {format_pct(max_fail_frac)}. En "
+            f"{n_fail - k} el p-value de Engle–Granger superó el nivel {format_level(alpha_level)} y "
             f"{k} {verb}: {listed}{more}."
         )
     if too_many_failures:

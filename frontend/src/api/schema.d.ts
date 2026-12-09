@@ -2788,12 +2788,12 @@ export interface components {
             alpha_level: number;
             /**
              * M
-             * @description Número de pruebas de la familia (2 × pares)
+             * @description Número de pruebas de la familia: m = 2N (dos por par)
              */
             m: number;
             /**
              * N Pairs
-             * @description Pares en la familia (K)
+             * @description Pares en la familia (N; m = 2N)
              */
             n_pairs: number;
             /**
@@ -5000,7 +5000,9 @@ export interface components {
         };
         /**
          * RunConfig
-         * @description Configuración completa y reproducible de una ejecución (``run_config.json``).
+         * @description Configuración completa y reproducible de una ejecución (``run_config.json``). El
+         *     ``avance_config.json`` exportado por el avance por ventanas también vale tal cual: su clave
+         *     informativa ``avance_por_ventanas`` se admite solo con 504, 126 y 126, y no se lee.
          */
         RunConfig: {
             /**
@@ -5118,7 +5120,9 @@ export interface components {
         };
         /**
          * RunConfigIn
-         * @description Configuración completa y reproducible de una ejecución (``run_config.json``).
+         * @description Configuración completa y reproducible de una ejecución (``run_config.json``). El
+         *     ``avance_config.json`` exportado por el avance por ventanas también vale tal cual: su clave
+         *     informativa ``avance_por_ventanas`` se admite solo con 504, 126 y 126, y no se lee.
          * @example {
          *       "pair": {
          *         "a": {

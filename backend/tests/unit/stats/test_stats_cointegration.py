@@ -243,6 +243,17 @@ def test_decision_alpha_level_and_boundary() -> None:
     assert eg_decision(results(0.025, 0.9)).evidence  # p ajustado = 0,05 exacto → evidencia (≤)
 
 
+def test_decision_writes_the_chosen_level_exactly() -> None:
+    """Cierre de la fase 4 (H81): con dos decimales fijos α = 0,0125 salía «el nivel 0,01»
+    (un umbral distinto del que decide) y α = 0,0001, «el nivel 0,00»."""
+    # p ajustado 0,012 ≤ 0,0125: antes decía «(0,0120) no supera el nivel 0,01».
+    dec = eg_decision(results(0.006, 0.9), alpha_level=0.0125)
+    assert dec.evidence and "(0,0120) no supera el nivel 0,0125" in dec.message
+    dec = eg_decision(results(0.03, 0.9), alpha_level=0.0001)
+    assert "supera el nivel 0,0001" in dec.message and "nivel 0,00 " not in dec.message
+    assert "el nivel 0,05" in eg_decision(results(0.03, 0.9)).message
+
+
 def test_decision_override_is_reported() -> None:
     dec = eg_decision(results(0.01, 0.3), override=B)
     assert dec.direction == B and not dec.direction_was_auto

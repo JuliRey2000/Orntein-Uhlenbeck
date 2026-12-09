@@ -484,8 +484,9 @@ Estrategia»: sin recalibración activada, la comparación usa los valores por d
   operaciones. Recalibrado: 15 tramos con β entre 0,36 y 0,46, 3 rebalanceos que
   cuestan 0,40 en total, y Sharpe 2,56 con 8 operaciones.
 - El aviso «β recalibrado: lo que hay que saber»: el spread recalibrado **no es un único
-  OU** (cada tramo tiene su β y su OU) y un tramo de 252 observaciones tiene poca
-  potencia para la prueba de raíz unitaria.
+  OU** (cada tramo tiene su β y su OU) y la ventana de 252 observaciones de cada
+  recalibración tiene poca potencia para la prueba de raíz unitaria (con una ventana de
+  más de 252 la nota cambia: el ADF gana potencia, pero la regla del tramo es la misma).
 
 **No concluyas:** que recalibrar β es preferible para este par. Con 6 y 8 operaciones, las
 dos cifras están por debajo de 10 y no permiten conclusiones estadísticas; además, la

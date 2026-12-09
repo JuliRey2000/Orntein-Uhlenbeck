@@ -149,7 +149,7 @@ export function RankingUniverso() {
             {
               tex: 'm = 2N,\\qquad N = \\text{pares con Engle–Granger calculado en las dos direcciones}',
               etiqueta:
-                'm es dos veces K, el número de pares con Engle–Granger calculado en las dos direcciones',
+                'm es dos veces N, el número de pares con Engle–Granger calculado en las dos direcciones',
             },
             {
               tex: '\\tilde p_{(i)} = \\min_{k \\ge i}\\ \\min\\!\\left(1,\\ \\frac{m\\,p_{(k)}}{k}\\right)\\quad\\text{(BH)};\\qquad c(m) = \\sum_{k=1}^{m} \\frac{1}{k}\\quad\\text{(BY multiplica por } c(m)\\text{)}',

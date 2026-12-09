@@ -68,6 +68,7 @@ import {
   AYUDAS_COMPARACION_BETA,
   PREFIJO_NOTA_SELECCION,
   textoNoEsUnUnicoOU,
+  etiquetaAdfTramos,
   textoPotenciaTramos,
   textoSeleccionRanking,
 } from './textos';
@@ -515,9 +516,8 @@ function Rebalanceos({
             </>
           ) : (
             <>
-              tramos en los que el ADF rechaza (informativo, baja potencia con{' '}
-              {formatEntero(ventana)} observaciones): {formatEntero(tramos.adfRechaza)} de{' '}
-              {formatEntero(tramos.total)}.
+              tramos en los que el ADF rechaza ({etiquetaAdfTramos(ventana)}):{' '}
+              {formatEntero(tramos.adfRechaza)} de {formatEntero(tramos.total)}.
             </>
           )}
         </p>

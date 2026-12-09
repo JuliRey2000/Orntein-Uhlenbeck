@@ -781,6 +781,16 @@ def test_zip_determinista_byte_a_byte(pair, base, monkeypatch):
     assert list(daily.columns[4:]) == list(DAILY_HEADERS.values())
 
 
+def test_leeme_agrupa_los_miles_del_rango_y_las_ventanas(base):
+    """Cierre de la fase 4 (H81; precisa H78): el LEEME del avance escribía «1200 observaciones
+    comunes del par», sin el separador de miles que usan la interfaz y el resto del LEEME."""
+    readme = walkforward_export_files(base)["LEEME.txt"].decode("utf-8")
+    assert "1.200 observaciones comunes del par." in readme
+    part = readme.split("RANGO DEL AVANCE\n", 1)[1].split("\n\nRESULTADO DEL AGREGADO", 1)[0]
+    without_dates = re.sub(r"\d{4}-\d{2}-\d{2}", "", part)
+    assert not re.search(r"\d{4,}", without_dates), without_dates
+
+
 def test_leeme_da_el_agregado_con_el_formato_de_la_interfaz(base):
     """A11: la sección RESULTADO DEL AGREGADO del LEEME usa el formato de la pestaña 6 (coma
     decimal, 2 decimales en moneda y Sharpe, porcentajes en retornos y drawdown), no floats con

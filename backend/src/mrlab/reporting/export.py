@@ -89,7 +89,7 @@ from mrlab.data.cache import safe_symbol
 from mrlab.domain.models import PRICE_TYPE_LABELS, PriceType, Segment
 from mrlab.model.recalibration import (
     RECALIBRATION_EXPLANATION,
-    RECALIBRATION_POWER_NOTE,
+    recalibration_power_note,
     segments_summary,
 )
 from mrlab.reporting.run_config import run_config_bytes
@@ -840,10 +840,9 @@ def recalibration_texts(result: RunResult) -> tuple[str, str]:
     (el spread recalibrado no es un único OU, potencia del ADF por tramo)."""
     params = recalibration_params(result)
     every = _param_text(params.every if params else None)
-    window = _param_text(params.window if params else None)
     return (
         RECALIBRATION_EXPLANATION.format(every=every),
-        RECALIBRATION_POWER_NOTE.format(window=window),
+        recalibration_power_note(params.window if params else None),
     )
 
 

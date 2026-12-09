@@ -207,6 +207,11 @@ def test_division_sin_validacion():
     with pytest.raises(ConfigError) as info:
         check_grid_config(_config(analysis=no_val), ThresholdGrid())
     assert info.value.code == "CONFIGURACION_ANALISIS_INVALIDA"
+    # Sin «(§8.1)»: el alumno no tiene la especificación (cierre de la fase 4, H85).
+    assert info.value.message == (
+        "La rejilla de umbrales se calcula solo con la validación: elige una división con "
+        "validación mayor que 0."
+    )
     frozen = SampleSplit.model_validate(
         {
             "train_start": "2012-01-02",

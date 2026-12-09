@@ -51,6 +51,7 @@ import {
   segmentosOrdenados,
   textoValor,
   umbralesDe,
+  ventanaRecalibracionDe,
   type DiferenciaParametro,
 } from './utilidades';
 import { VistaSegmento } from './VistaSegmento';
@@ -537,6 +538,7 @@ function ResultadoPrueba({
           umbrales={umbralesDe(b)}
           sintetico={b.synthetic ?? false}
           idBase="prueba"
+          ventanaRecalibracion={ventanaRecalibracionDe(b)}
         />
       )}
     </section>
